@@ -1,0 +1,227 @@
+/* Enough to see the mask and read the framerate. Styling is out of scope. */
+
+:root {
+  --bg: #0b0f14;
+  --panel: #121821;
+  --line: #1e2833;
+  --text: #dfe6ee;
+  --dim: #7c8b9c;
+  --signal: #6fd7e0;
+  --warn: #e3a857;
+  --bad: #e06c75;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.mirror__bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.mirror__bar h1 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.readout {
+  font-variant-numeric: tabular-nums;
+}
+.readout--ok {
+  color: var(--signal);
+}
+.readout--warn {
+  color: var(--warn);
+}
+.readout--dim {
+  color: var(--dim);
+}
+
+.mirror__bar button {
+  margin-left: auto;
+}
+
+.stage {
+  position: relative;
+  max-width: 960px;
+  margin: 18px auto;
+  background: #000;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+  min-height: 320px;
+}
+
+.stage__source {
+  display: none;
+}
+
+.stage__canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px;
+  background: var(--panel);
+  text-align: left;
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.panel p {
+  margin: 0;
+  max-width: 52ch;
+  color: var(--dim);
+}
+
+.panel--error h2 {
+  color: var(--bad);
+}
+
+.detail {
+  font-size: 11px;
+  color: #5c6a7a;
+}
+
+.diag {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 18px;
+  max-width: 960px;
+  margin: 0 auto 24px;
+  padding: 12px 18px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.diag div {
+  display: flex;
+  flex-direction: column;
+}
+
+.diag dt {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.diag dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.diag dd.bad {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.phases {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto 32px;
+  padding: 0 18px;
+  border-collapse: collapse;
+}
+
+.phases caption {
+  caption-side: top;
+  text-align: left;
+  padding: 0 18px 10px;
+  color: var(--dim);
+  font-size: 11px;
+  max-width: 76ch;
+}
+
+.phases th,
+.phases td {
+  text-align: right;
+  padding: 5px 18px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.phases thead th,
+.phases tbody th {
+  text-align: left;
+  color: var(--dim);
+}
+
+.phases thead th {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.phases thead th:not(:first-child) {
+  text-align: right;
+}
+
+.phases__total th,
+.phases__total td {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.phases__rest th,
+.phases__rest td {
+  color: var(--dim);
+  font-style: italic;
+}
+
+button {
+  align-self: flex-start;
+  font: inherit;
+  background: #1a2230;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--signal);
+}
+
+button.primary {
+  background: var(--signal);
+  color: #06232a;
+  border-color: var(--signal);
+  font-weight: 600;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}

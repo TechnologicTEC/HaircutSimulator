@@ -47,7 +47,8 @@ docs/
 ## Commands
 
 ```
-npm run dev        # vite, https required for getUserMedia
+npm run dev        # vite on localhost — a secure context, so plain http is fine
+npm run dev:lan    # https over the LAN, for testing on a phone
 npm run test       # unit
 npm run test:cam   # camera fixtures — see the camera-testing skill
 npm run build
@@ -67,3 +68,14 @@ npm run build
   spec. Do not silently diverge.
 - The rejected approaches in `docs/decisions/` are load-bearing for this project's purpose.
   Do not delete them as dead weight.
+
+## Commits
+
+Commit at the end of each task, before reporting back. One task, one
+commit. Include the measured number in the message where the task
+produced one — "34.8ms mean" not "improved performance".
+
+Push to origin/main after committing.
+
+Don't commit mid-task or bundle unrelated changes. If a task produced
+no working state, say so instead of committing something broken.

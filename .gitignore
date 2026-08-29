@@ -1,0 +1,38 @@
+# --- Images of real people. Never commit these. ---
+#
+# tests/fixtures/camera/ holds video of real faces used as fake-webcam input
+# (see the camera-testing skill). Captured frames and generated output are the
+# same category. This block is the reason this file exists; everything below it
+# is ordinary housekeeping.
+tests/fixtures/camera/*
+!tests/fixtures/camera/.gitkeep
+captures/
+generated/
+*.y4m
+*.webm
+*.mp4
+
+# --- Vendored MediaPipe runtime (restored by `npm run vendor`) ---
+public/mediapipe/
+public/models/
+
+# --- Build + tooling ---
+node_modules/
+dist/
+dist-ssr/
+coverage/
+.vite/
+*.local
+
+# Self-signed dev certificates
+.cert/
+*.pem
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
+npm-debug.log*
