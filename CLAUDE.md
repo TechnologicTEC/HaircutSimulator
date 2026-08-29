@@ -1,0 +1,69 @@
+# CLAUDE.md
+
+Virtual hairstyle try-on. Browser app, camera-based. Male styles, v1.
+
+Read `docs/SPEC.md` before starting work on anything architectural. It contains the measured
+findings and the decisions that follow from them, each labelled D1–D11. Reference decisions
+by label in commits and PRs.
+
+## Two modes, and why
+
+The camera shows the user's real hair. Covering it with longer hair is cheap; deleting it to
+show a shorter cut is not achievable in real time. So:
+
+- **Mirror** — live camera, fully client-side, free, unlimited. Colour work only in v1.
+- **Studio** — frozen frames sent to a GPU for generative restyle. Handles short cuts.
+
+Never blur this line. If a feature needs deletion, it belongs in Studio.
+
+## Hard rules
+
+These are non-negotiable and each has its own skill with the detail:
+
+1. **No frame from Mirror mode leaves the device.** Ever. See the `privacy-boundary` skill.
+2. **Per-pixel work goes in a fragment shader, not a JS loop.** D1. Measured at 25fps cost.
+   See the `hair-pipeline` skill.
+3. **GPU is scarce.** Visitors have 2–5 minutes of daily quota. Never regenerate on slider
+   change, never retry blindly. See the `gpu-budget` skill.
+4. **Colour is measured relative to skin, never absolutely.** D6. See the `hair-pipeline` skill.
+
+## Layout
+
+```
+src/
+  vision/       MediaPipe setup, mask extraction, landmarks
+  pipeline/     WebGL2 shaders and the render graph — all per-pixel work lives here
+  colour/       measurement, clustering, neutrality detection
+  mirror/       live mode UI
+  studio/       capture, upload, generation UI
+  shared/
+server/         Hugging Face Space (separate deploy)
+tools/          spikes and diagnostics, not shipped
+docs/
+  SPEC.md
+  decisions/    one ADR per significant call, including rejected approaches
+```
+
+## Commands
+
+```
+npm run dev        # vite, https required for getUserMedia
+npm run test       # unit
+npm run test:cam   # camera fixtures — see the camera-testing skill
+npm run build
+```
+
+## Conventions
+
+- TypeScript strict. No `any` in `vision/` or `pipeline/`.
+- Colour maths in OKLab. Never do colour arithmetic in sRGB.
+- Masks are `Float32Array` in 0..1, never binary booleans, even before feathering.
+- Anything measured gets a number in the commit message, not an adjective.
+
+## Working style
+
+- Small PRs. One decision per PR.
+- When a change contradicts a decision in `docs/SPEC.md`, say so and propose amending the
+  spec. Do not silently diverge.
+- The rejected approaches in `docs/decisions/` are load-bearing for this project's purpose.
+  Do not delete them as dead weight.

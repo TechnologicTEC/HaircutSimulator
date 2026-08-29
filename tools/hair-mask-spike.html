@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hair mask spike</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #121821;
+    --line: #1e2833;
+    --text: #dfe6ee;
+    --dim: #7c8b9c;
+    --signal: #6fd7e0;
+    --warn: #e3a857;
+    --bad: #e06c75;
+    --good: #8bc98b;
+    --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: var(--mono); font-size: 13px; line-height: 1.5;
+  }
+  header {
+    padding: 14px 20px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
+  }
+  h1 { font-size: 13px; margin: 0; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+  .status { color: var(--dim); }
+  .status.err { color: var(--bad); }
+  .status.ok { color: var(--good); }
+  main { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 20px; padding: 20px; align-items: start; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .stage { position: relative; background: #000; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+  .stage canvas { display: block; width: 100%; height: auto; }
+  video { display: none; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 3px; padding: 14px; margin-bottom: 14px; }
+  .panel h2 {
+    font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--dim); margin: 0 0 10px; font-weight: 600;
+  }
+  .row { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
+  .row .k { color: var(--dim); }
+  .row .v { font-variant-numeric: tabular-nums; }
+  .v.signal { color: var(--signal); }
+  .v.warn { color: var(--warn); }
+  .v.bad { color: var(--bad); }
+  .v.good { color: var(--good); }
+  .modes { display: flex; gap: 6px; flex-wrap: wrap; }
+  button, select, input[type=text] {
+    font-family: var(--mono); font-size: 12px;
+    background: #1a2230; color: var(--text);
+    border: 1px solid var(--line); border-radius: 2px;
+    padding: 6px 10px; cursor: pointer;
+  }
+  button:hover { border-color: var(--signal); }
+  button[aria-pressed="true"] { background: var(--signal); color: #06232a; border-color: var(--signal); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+  input[type=range] { width: 100%; accent-color: var(--signal); }
+  input[type=text] { width: 100%; cursor: text; }
+  label { display: block; color: var(--dim); font-size: 11px; margin: 10px 0 4px; }
+  .swatches { display: flex; flex-direction: column; gap: 5px; }
+  .sw { display: flex; align-items: center; gap: 9px; }
+  .chip { width: 26px; height: 26px; border-radius: 2px; border: 1px solid #ffffff22; flex: none; }
+  .bar { flex: 1; height: 5px; background: #ffffff12; border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--signal); }
+  .hex { color: var(--dim); font-size: 11px; min-width: 68px; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 500; }
+  td.n { font-variant-numeric: tabular-nums; }
+  .note { color: var(--dim); font-size: 11px; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Hair mask spike</h1>
+  <span class="status" id="status">Idle. Press start.</span>
+  <button id="start">Start camera</button>
+</header>
+
+<main>
+  <div class="stage">
+    <canvas id="out"></canvas>
+    <video id="cam" playsinline muted></video>
+  </div>
+
+  <div>
+    <div class="panel">
+      <h2>View</h2>
+      <div class="modes">
+        <button data-mode="overlay" aria-pressed="true">Overlay</button>
+        <button data-mode="mask" aria-pressed="false">Mask only</button>
+        <button data-mode="edge" aria-pressed="false">Edge</button>
+        <button data-mode="recolour" aria-pressed="false">Recolour</button>
+      </div>
+      <label for="hue">Recolour hue shift</label>
+      <input type="range" id="hue" min="-180" max="180" value="0">
+      <label for="feather">Mask feather (px)</label>
+      <input type="range" id="feather" min="0" max="6" value="0">
+      <label for="smooth">Temporal smoothing</label>
+      <input type="range" id="smooth" min="0" max="90" value="0">
+    </div>
+
+    <div class="panel">
+      <h2>Live readings</h2>
+      <div class="row"><span class="k">Frame rate</span><span class="v" id="fps">—</span></div>
+      <div class="row"><span class="k">Mask resolution</span><span class="v" id="maskres">—</span></div>
+      <div class="row"><span class="k">Hair coverage</span><span class="v signal" id="cover">—</span></div>
+      <div class="row"><span class="k">Jitter (30f CV)</span><span class="v" id="jitter">—</span></div>
+      <div class="row"><span class="k">Edge softness</span><span class="v" id="soft">—</span></div>
+      <div class="row"><span class="k">Verdict</span><span class="v" id="verdict">—</span></div>
+    </div>
+
+    <div class="panel">
+      <h2>Colour clusters (OKLab, k=4)</h2>
+      <div class="swatches" id="swatches"></div>
+      <div class="note" id="colnote">Waiting for hair pixels.</div>
+    </div>
+
+    <div class="panel">
+      <h2>Test log</h2>
+      <label for="label">Subject / condition</label>
+      <input type="text" id="label" placeholder="e.g. coily hair, dark background">
+      <div style="margin-top:8px"><button id="log">Record reading</button></div>
+      <table id="table">
+        <thead><tr><th>Condition</th><th>FPS</th><th>Cover</th><th>Jitter</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="note">Run the same set on every hair type you can find. The comparison is the point, not any single number.</div>
+    </div>
+  </div>
+</main>
+
+<script type="module">
+import { ImageSegmenter, FilesetResolver }
+  from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10/vision_bundle.mjs";
+
+const HAIR_CLASS = 1; // selfie_multiclass: 0 bg, 1 hair, 2 body-skin, 3 face-skin, 4 clothes, 5 other
+
+const video = document.getElementById("cam");
+const canvas = document.getElementById("out");
+const ctx = canvas.getContext("2d", { willReadFrequently: true });
+const statusEl = document.getElementById("status");
+
+let segmenter = null, running = false, mode = "overlay";
+let prevMask = null;                 // Float32Array for temporal smoothing
+let coverHistory = [];               // for jitter
+let frameTimes = [];
+let lastClusterAt = 0, clusters = [];
+let latest = { fps: 0, cover: 0, jitter: 0 };
+
+function setStatus(msg, cls = "") { statusEl.textContent = msg; statusEl.className = "status " + cls; }
+
+/* ---------- OKLab ---------- */
+const f = c => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+const g = c => c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+
+function srgbToOklab(r8, g8, b8) {
+  const r = f(r8 / 255), gg = f(g8 / 255), b = f(b8 / 255);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * gg + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * gg + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * gg + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+  ];
+}
+
+function oklabToSrgb(L, A, B) {
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+  const s = (L - 0.0894841775 * A - 1.2914855480 * B) ** 3;
+  const r = g(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s);
+  const gg = g(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s);
+  const b = g(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
+  const cl = v => Math.max(0, Math.min(255, Math.round(v * 255)));
+  return [cl(r), cl(gg), cl(b)];
+}
+
+const hex = ([r, gg, b]) =>
+  "#" + [r, gg, b].map(v => v.toString(16).padStart(2, "0")).join("");
+
+/* ---------- k-means in OKLab ---------- */
+function kmeans(samples, k = 4, iters = 12) {
+  if (samples.length < k) return [];
+  // seed by luminance spread so clusters map to lowlight -> highlight
+  const sorted = [...samples].sort((a, b) => a[0] - b[0]);
+  let cent = Array.from({ length: k }, (_, i) =>
+    sorted[Math.floor((i + 0.5) / k * sorted.length)].slice());
+
+  let assign = new Array(samples.length).fill(0);
+  for (let it = 0; it < iters; it++) {
+    for (let i = 0; i < samples.length; i++) {
+      let best = 0, bd = Infinity;
+      for (let c = 0; c < k; c++) {
+        const d = (samples[i][0] - cent[c][0]) ** 2
+                + (samples[i][1] - cent[c][1]) ** 2
+                + (samples[i][2] - cent[c][2]) ** 2;
+        if (d < bd) { bd = d; best = c; }
+      }
+      assign[i] = best;
+    }
+    const sum = Array.from({ length: k }, () => [0, 0, 0, 0]);
+    for (let i = 0; i < samples.length; i++) {
+      const c = assign[i];
+      sum[c][0] += samples[i][0]; sum[c][1] += samples[i][1];
+      sum[c][2] += samples[i][2]; sum[c][3]++;
+    }
+    for (let c = 0; c < k; c++)
+      if (sum[c][3]) cent[c] = [sum[c][0] / sum[c][3], sum[c][1] / sum[c][3], sum[c][2] / sum[c][3]];
+  }
+  const counts = new Array(k).fill(0);
+  assign.forEach(c => counts[c]++);
+  return cent
+    .map((c, i) => ({ lab: c, share: counts[i] / samples.length }))
+    .filter(c => c.share > 0.01)
+    .sort((a, b) => a.lab[0] - b.lab[0]);
+}
+
+/* ---------- startup ---------- */
+document.getElementById("start").addEventListener("click", async () => {
+  if (running) return;
+  try {
+    setStatus("Loading model…");
+    const vision = await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10/wasm");
+    segmenter = await ImageSegmenter.createFromOptions(vision, {
+      baseOptions: {
+        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite",
+        delegate: "GPU"
+      },
+      runningMode: "VIDEO",
+      outputCategoryMask: true,
+      outputConfidenceMasks: false
+    });
+
+    setStatus("Requesting camera…");
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" }
+    });
+    video.srcObject = stream;
+    await video.play();
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    running = true;
+    setStatus("Running", "ok");
+    requestAnimationFrame(loop);
+  } catch (e) {
+    setStatus("Failed: " + e.message, "err");
+    console.error(e);
+  }
+});
+
+/* ---------- main loop ---------- */
+function loop() {
+  if (!running) return;
+  segmenter.segmentForVideo(video, performance.now(), result => {
+    try { render(result); } finally { result.close(); }
+  });
+  requestAnimationFrame(loop);
+}
+
+function render(result) {
+  const now = performance.now();
+  frameTimes.push(now);
+  while (frameTimes.length && now - frameTimes[0] > 1000) frameTimes.shift();
+  latest.fps = frameTimes.length;
+
+  const cm = result.categoryMask;
+  const mw = cm.width, mh = cm.height;
+  const cats = cm.getAsUint8Array();
+  document.getElementById("maskres").textContent = `${mw}\u00d7${mh}`;
+
+  // binary hair mask at mask resolution
+  const raw = new Float32Array(mw * mh);
+  let hairCount = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const v = cats[i] === HAIR_CLASS ? 1 : 0;
+    raw[i] = v; hairCount += v;
+  }
+
+  // temporal smoothing (exponential moving average)
+  const alpha = 1 - (+document.getElementById("smooth").value / 100);
+  if (!prevMask || prevMask.length !== raw.length) prevMask = raw.slice();
+  else for (let i = 0; i < raw.length; i++)
+    prevMask[i] = alpha * raw[i] + (1 - alpha) * prevMask[i];
+  let mask = prevMask;
+
+  // spatial feather (separable box blur)
+  const fr = +document.getElementById("feather").value;
+  if (fr > 0) mask = blur(mask, mw, mh, fr);
+
+  // jitter = coefficient of variation of coverage over last 30 frames
+  const cover = hairCount / raw.length;
+  coverHistory.push(cover);
+  if (coverHistory.length > 30) coverHistory.shift();
+  const mean = coverHistory.reduce((a, b) => a + b, 0) / coverHistory.length;
+  const sd = Math.sqrt(coverHistory.reduce((a, b) => a + (b - mean) ** 2, 0) / coverHistory.length);
+  const jitter = mean > 0.001 ? sd / mean : 0;
+  latest.cover = cover; latest.jitter = jitter;
+
+  // edge softness: share of mask pixels strictly between 0 and 1
+  let soft = 0;
+  for (let i = 0; i < mask.length; i++) if (mask[i] > 0.02 && mask[i] < 0.98) soft++;
+  const softShare = hairCount ? soft / hairCount : 0;
+
+  // draw
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const px = img.data;
+  const sx = mw / canvas.width, sy = mh / canvas.height;
+  const hueShift = (+document.getElementById("hue").value) * Math.PI / 180;
+  const samples = [];
+  const stride = Math.max(1, Math.floor(canvas.width * canvas.height / 3000));
+
+  for (let y = 0, p = 0, n = 0; y < canvas.height; y++) {
+    const my = Math.min(mh - 1, (y * sy) | 0) * mw;
+    for (let x = 0; x < canvas.width; x++, p += 4, n++) {
+      const a = mask[my + Math.min(mw - 1, (x * sx) | 0)];
+      if (a < 0.02) {
+        if (mode === "mask") { px[p] = px[p + 1] = px[p + 2] = 12; }
+        continue;
+      }
+      if (n % stride === 0 && a > 0.9)
+        samples.push(srgbToOklab(px[p], px[p + 1], px[p + 2]));
+
+      if (mode === "mask") {
+        const v = (a * 255) | 0; px[p] = px[p + 1] = px[p + 2] = v;
+      } else if (mode === "edge") {
+        const e = a > 0.02 && a < 0.98 ? 1 : 0;
+        px[p] = e ? 224 : px[p] * 0.25;
+        px[p + 1] = e ? 108 : px[p + 1] * 0.25;
+        px[p + 2] = e ? 117 : px[p + 2] * 0.25;
+      } else if (mode === "overlay") {
+        px[p]     = px[p]     * (1 - a * 0.55) + 111 * a * 0.55;
+        px[p + 1] = px[p + 1] * (1 - a * 0.55) + 215 * a * 0.55;
+        px[p + 2] = px[p + 2] * (1 - a * 0.55) + 224 * a * 0.55;
+      } else if (mode === "recolour") {
+        // rotate chroma in OKLab, keep L untouched so strand detail survives
+        const [L, A, B] = srgbToOklab(px[p], px[p + 1], px[p + 2]);
+        const cs = Math.cos(hueShift), sn = Math.sin(hueShift);
+        const [r, gg, b] = oklabToSrgb(L, A * cs - B * sn, A * sn + B * cs);
+        px[p]     = px[p]     * (1 - a) + r  * a;
+        px[p + 1] = px[p + 1] * (1 - a) + gg * a;
+        px[p + 2] = px[p + 2] * (1 - a) + b  * a;
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // clusters at most twice a second
+  if (now - lastClusterAt > 500 && samples.length > 50) {
+    clusters = kmeans(samples, 4);
+    lastClusterAt = now;
+    paintSwatches(samples.length);
+  }
+  paintReadings(softShare);
+}
+
+function blur(src, w, h, r) {
+  const tmp = new Float32Array(src.length), out = new Float32Array(src.length);
+  const win = r * 2 + 1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let s = 0;
+    for (let k = -r; k <= r; k++) s += src[y * w + Math.max(0, Math.min(w - 1, x + k))];
+    tmp[y * w + x] = s / win;
+  }
+  for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
+    let s = 0;
+    for (let k = -r; k <= r; k++) s += tmp[Math.max(0, Math.min(h - 1, y + k)) * w + x];
+    out[y * w + x] = s / win;
+  }
+  return out;
+}
+
+function paintReadings(softShare) {
+  const set = (id, txt, cls = "") => {
+    const el = document.getElementById(id);
+    el.textContent = txt; el.className = "v " + cls;
+  };
+  set("fps", latest.fps + " fps", latest.fps >= 24 ? "good" : latest.fps >= 15 ? "warn" : "bad");
+  set("cover", (latest.cover * 100).toFixed(1) + "%", "signal");
+  set("jitter", (latest.jitter * 100).toFixed(1) + "%",
+      latest.jitter < 0.02 ? "good" : latest.jitter < 0.06 ? "warn" : "bad");
+  set("soft", (softShare * 100).toFixed(1) + "%");
+
+  let verdict = "usable", cls = "good";
+  if (latest.cover < 0.005) { verdict = "no hair found"; cls = "warn"; }
+  else if (latest.jitter > 0.06) { verdict = "too jittery"; cls = "bad"; }
+  else if (latest.fps < 15) { verdict = "too slow"; cls = "bad"; }
+  set("verdict", verdict, cls);
+}
+
+function paintSwatches(sampleCount) {
+  const box = document.getElementById("swatches");
+  box.innerHTML = "";
+  for (const c of clusters) {
+    const rgb = oklabToSrgb(...c.lab);
+    const row = document.createElement("div");
+    row.className = "sw";
+    row.innerHTML =
+      `<span class="chip" style="background:${hex(rgb)}"></span>` +
+      `<span class="hex">${hex(rgb)}</span>` +
+      `<span class="bar"><i style="width:${(c.share * 100).toFixed(0)}%"></i></span>` +
+      `<span class="hex">${(c.share * 100).toFixed(0)}%</span>`;
+    box.appendChild(row);
+  }
+  document.getElementById("colnote").textContent =
+    `${sampleCount} samples, sorted dark to light. Do these match what you'd say out loud?`;
+}
+
+/* ---------- controls ---------- */
+document.querySelectorAll("[data-mode]").forEach(b =>
+  b.addEventListener("click", () => {
+    mode = b.dataset.mode;
+    document.querySelectorAll("[data-mode]").forEach(o =>
+      o.setAttribute("aria-pressed", String(o === b)));
+  }));
+
+document.getElementById("log").addEventListener("click", () => {
+  const label = document.getElementById("label").value.trim() || "unlabelled";
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td>${label}</td>` +
+    `<td class="n">${latest.fps}</td>` +
+    `<td class="n">${(latest.cover * 100).toFixed(1)}%</td>` +
+    `<td class="n">${(latest.jitter * 100).toFixed(1)}%</td>`;
+  document.querySelector("#table tbody").appendChild(tr);
+});
+</script>
+</body>
+</html>
