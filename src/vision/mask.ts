@@ -20,6 +20,16 @@ export interface ClassMask {
 /**
  * Turn MediaPipe's per-pixel class indices into a float mask for one class.
  *
+ * NOT IN THE PER-FRAME PATH, and must not be put back into it. Reaching this
+ * function means calling `getAsUint8Array()`, which forces a GPU->CPU sync
+ * measured at 25.66ms of a 30.34ms frame — see the D1 amendment in
+ * docs/SPEC.md. The live pipeline samples the mask as a texture and never
+ * brings it to the CPU.
+ *
+ * Retained because colour measurement (D6) will need mask-aligned CPU samples
+ * at some point, and that is a per-measurement cost rather than a per-frame
+ * one. If that turns out not to be how D6 lands, delete this and its tests.
+ *
  * `width`/`height` are always passed in from `categoryMask.width/height`. The
  * model runs at 256x256 internally but MediaPipe upscales the mask to input
  * resolution — measured at 640x480 for 640x480 input (SPEC §4). Nothing

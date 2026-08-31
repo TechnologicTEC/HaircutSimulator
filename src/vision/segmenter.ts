@@ -17,10 +17,21 @@ export interface HairSegmenter {
   close(): void;
 }
 
-async function create(delegate: SegmenterDelegate): Promise<ImageSegmenter> {
+async function create(
+  delegate: SegmenterDelegate,
+  canvas: HTMLCanvasElement,
+): Promise<ImageSegmenter> {
   const fileset = await FilesetResolver.forVisionTasks(WASM_DIR);
 
   return ImageSegmenter.createFromOptions(fileset, {
+    // Binding the task to our visible canvas is what makes the mask usable
+    // without a CPU round-trip: MediaPipe initialises WebGL2 on this canvas,
+    // so getAsWebGLTexture() returns a texture in the context we render with.
+    // WebGL has no way to share a texture between contexts, so this is not an
+    // optimisation but the only route.
+    //
+    // The canvas must not already carry a 2D context — MediaPipe throws.
+    canvas,
     baseOptions: {
       modelAssetPath: MODEL_PATH,
       delegate,
@@ -50,14 +61,17 @@ export function liveSegmenterCount(): number {
   return live;
 }
 
-export async function createHairSegmenter(): Promise<HairSegmenter> {
+export async function createHairSegmenter(canvas: HTMLCanvasElement): Promise<HairSegmenter> {
   let segmenter: ImageSegmenter;
   let delegate: SegmenterDelegate = 'GPU';
 
   try {
-    segmenter = await create('GPU');
+    segmenter = await create('GPU', canvas);
   } catch {
-    segmenter = await create('CPU');
+    // Still works: getAsWebGLTexture() uploads when the mask only exists as a
+    // CPU array. It costs an upload per frame instead of costing nothing, so
+    // the delegate is surfaced in the diagnostics rather than hidden.
+    segmenter = await create('CPU', canvas);
     delegate = 'CPU';
   }
 

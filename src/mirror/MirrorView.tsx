@@ -13,10 +13,10 @@ const TIMING_LABEL = {
 const PHASE_LABEL = {
   iteration: 'iteration (total)',
   inference: 'inference',
-  readback: 'getAsUint8Array',
-  extract: 'extract to Float32',
-  alpha: 'overlay: alpha loop',
-  blit: 'overlay: canvas blit',
+  texture: 'getAsWebGLTexture',
+  feather: 'feather (2 passes)',
+  composite: 'composite',
+  sync: 'finish() [?sync=1]',
 } as const;
 
 const ms = (value: number): string => value.toFixed(2);
@@ -126,32 +126,80 @@ export function MirrorView() {
             </div>
             <div>
               <dt>Mask arrived as</dt>
-              <dd>{state.maskStorage === null || state.maskStorage === '' ? '—' : state.maskStorage}</dd>
-            </div>
-            <div>
-              <dt>Readback allocates</dt>
-              <dd className={state.readbackAllocShare > 0.5 ? 'bad' : undefined}>
-                {(state.readbackAllocShare * 100).toFixed(0)}% of frames
+              <dd>
+                {state.maskStorage === null || state.maskStorage === '' ? '—' : state.maskStorage}
               </dd>
             </div>
             <div>
-              <dt>Float32 buffer allocs</dt>
-              <dd className={state.maskAllocations > 1 ? 'bad' : undefined}>
-                {state.maskAllocations}
+              <dt>Feather radius</dt>
+              <dd>
+                {state.featherRadius.toFixed(1)} px{state.sync ? ' · sync' : ''}
+              </dd>
+            </div>
+            <div>
+              <dt>Mask flip</dt>
+              <dd>
+                {state.flipMaskY ? 'Y' : '—'} / {state.flipMaskX ? 'X' : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt>Iterations vs frames</dt>
+              <dd
+                className={
+                  state.distinctFramesPerSecond > 0 &&
+                  state.iterationsPerSecond > state.distinctFramesPerSecond * 1.25
+                    ? 'bad'
+                    : undefined
+                }
+              >
+                {state.iterationsPerSecond.toFixed(1)} / {state.distinctFramesPerSecond.toFixed(1)}
+                {' per s'}
+              </dd>
+            </div>
+            <div>
+              <dt>Frames in flight</dt>
+              <dd className={state.worstFramesInFlight > 2 ? 'bad' : undefined}>
+                {state.framesInFlight} now, {state.worstFramesInFlight} worst
+              </dd>
+            </div>
+            <div>
+              <dt>GPU latency (fence)</dt>
+              <dd>
+                {state.gpuLatencyMs.mean.toFixed(2)} / {state.gpuLatencyMs.worst.toFixed(2)} ms
+              </dd>
+            </div>
+            <div>
+              <dt>GPU time: inference</dt>
+              <dd>
+                {state.gpuTimingAvailable
+                  ? `${state.gpuInferenceMs.mean.toFixed(2)} / ${state.gpuInferenceMs.worst.toFixed(2)} ms`
+                  : 'unavailable'}
+              </dd>
+            </div>
+            <div>
+              <dt>GPU time: render</dt>
+              <dd>
+                {state.gpuTimingAvailable
+                  ? `${state.gpuRenderMs.mean.toFixed(2)} / ${state.gpuRenderMs.worst.toFixed(2)} ms`
+                  : 'unavailable'}
               </dd>
             </div>
             <div>
               <dt>Live segmenters</dt>
               <dd className={state.segmenters > 1 ? 'bad' : undefined}>{state.segmenters}</dd>
             </div>
+            <div>
+              <dt>Live render graphs</dt>
+              <dd className={state.renderGraphs > 1 ? 'bad' : undefined}>{state.renderGraphs}</dd>
+            </div>
           </dl>
 
           {phases !== null ? (
             <table className="phases">
               <caption>
-                Per-frame cost by phase. Canvas commands are queued, not completed, when
-                drawImage returns — the blit&apos;s real cost can surface inside a later phase
-                that forces a GPU sync. Compare against ?overlay=off before attributing.
+                Per-frame cost by phase. GL calls queue work rather than completing it, so
+                feather and composite measure submission — the real GPU cost appears in
+                finish() under ?sync=1, and is otherwise visible only in the frame interval.
               </caption>
               <thead>
                 <tr>

@@ -7,26 +7,26 @@ import { Stat } from '../shared/stat';
  *              callback returns. Sum the rest and subtract to find time nobody
  *              is claiming.
  *   inference  segmentForVideo entry to callback entry. Video upload + model.
- *   readback   getAsUint8Array(). GPU->CPU sync plus a 307,200-byte allocation.
- *   extract    the Uint8 -> Float32 loop over every mask pixel.
- *   alpha      the Float32 -> alpha byte loop, inside the overlay.
- *   blit       putImageData plus two drawImage calls, inside the overlay.
+ *   texture    getAsWebGLTexture(). Should be near zero under the GPU
+ *              delegate, where the mask is already a texture. This replaced
+ *              getAsUint8Array, which was 25.66ms of a 30.34ms frame because
+ *              it forced a GPU->CPU sync (SPEC D1).
+ *   feather    D3 separable blur, two passes. Submission only.
+ *   composite  final draw to the screen. Submission only.
+ *   sync       finish(), and zero unless ?sync=1.
  *
- * A hazard worth stating, because it will otherwise be read wrong: GPU work is
- * asynchronous. drawImage returns once the command is queued, not once it is
- * done, so `blit` measures submission and the real cost surfaces later — most
- * likely inside the NEXT frame's `readback`, which forces a sync. A high
- * readback number is therefore not proof that readback is expensive. That is
- * what ?overlay=off is for: if disabling the overlay drops readback too, the
- * readback figure was carrying the overlay's GPU work.
+ * The hazard, restated because it still applies: GL calls queue work, they do
+ * not complete it, so `feather` and `composite` measure submission. The real
+ * GPU cost lands in `sync` when ?sync=1 is on, and is otherwise invisible here
+ * — visible only in the frame interval.
  */
 export const PHASE_NAMES = [
   'iteration',
   'inference',
-  'readback',
-  'extract',
-  'alpha',
-  'blit',
+  'texture',
+  'feather',
+  'composite',
+  'sync',
 ] as const;
 
 export type PhaseName = (typeof PHASE_NAMES)[number];
@@ -66,9 +66,9 @@ export class PhaseTimer {
 export function unaccountedMs(report: PhaseReport): number {
   const parts =
     report.inference.mean +
-    report.readback.mean +
-    report.extract.mean +
-    report.alpha.mean +
-    report.blit.mean;
+    report.texture.mean +
+    report.feather.mean +
+    report.composite.mean +
+    report.sync.mean;
   return report.iteration.mean - parts;
 }

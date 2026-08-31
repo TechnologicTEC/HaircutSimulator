@@ -1,0 +1,286 @@
+import fullscreenVert from './shaders/fullscreen.vert?raw';
+import classifyFrag from './shaders/classify.frag?raw';
+import blurFrag from './shaders/blur.frag?raw';
+import compositeFrag from './shaders/composite.frag?raw';
+import {
+  createFrameTexture,
+  createProgram,
+  createRenderTarget,
+  deleteRenderTarget,
+  drawFullscreen,
+  uniforms,
+} from './gl';
+import type { RenderTarget, UniformMap } from './gl';
+import { FenceTracker } from './gpuProbe';
+
+/**
+ * The Mirror render graph. Three passes, no CPU round-trip.
+ *
+ *   1 classify + feather-H   category mask -> hair mask, blurred horizontally
+ *   2 feather-V              vertical half of the separable blur
+ *   3 composite              camera frame tinted by the mask, to the screen
+ *
+ * The mask arrives as a WebGLTexture from MPMask.getAsWebGLTexture() and never
+ * touches the CPU. That is the whole point: the measured pre-shader cost was
+ * 25.66ms of a 30.34ms frame spent inside getAsUint8Array, which is a forced
+ * GPU->CPU sync, not arithmetic (SPEC D1).
+ */
+
+/** Overlay tint, matching what the CPU path used. */
+const TINT: readonly [number, number, number] = [111 / 255, 215 / 255, 224 / 255];
+const STRENGTH = 0.55;
+
+export interface RenderOptions {
+  /** Feather radius in mask pixels (D3). Zero still runs the pass; the mask is never hard. */
+  featherRadius: number;
+  /** False draws the camera frame alone — the control for attributing GPU cost. */
+  showMask: boolean;
+  /** Call finish() and time it, so queued GPU work is attributed to this frame. */
+  sync: boolean;
+  /** Per-axis mirror of the mask before classification. See devFlags. */
+  flipMaskX: boolean;
+  flipMaskY: boolean;
+}
+
+export interface RenderTiming {
+  featherMs: number;
+  compositeMs: number;
+  syncMs: number;
+  /** GPU commands submitted but not yet completed, from the fence tracker. */
+  framesInFlight: number;
+}
+
+/** Live instances, so a leak in teardown/restart shows up as a number rather than as heat. */
+let live = 0;
+
+export function liveRenderGraphCount(): number {
+  return live;
+}
+
+export class RenderGraph {
+  private readonly classifyProgram: WebGLProgram;
+  private readonly blurProgram: WebGLProgram;
+  private readonly compositeProgram: WebGLProgram;
+
+  private readonly classifyUniforms: UniformMap;
+  private readonly blurUniforms: UniformMap;
+  private readonly compositeUniforms: UniformMap;
+
+  private readonly vao: WebGLVertexArrayObject;
+  private readonly frameTexture: WebGLTexture;
+
+  private readonly fences: FenceTracker;
+
+  private ping: RenderTarget | null = null;
+  private pong: RenderTarget | null = null;
+  private disposed = false;
+
+  constructor(private readonly gl: WebGL2RenderingContext) {
+    this.fences = new FenceTracker(gl);
+    this.classifyProgram = createProgram(gl, fullscreenVert, classifyFrag, 'classify');
+    this.blurProgram = createProgram(gl, fullscreenVert, blurFrag, 'blur');
+    this.compositeProgram = createProgram(gl, fullscreenVert, compositeFrag, 'composite');
+
+    this.classifyUniforms = uniforms(gl, this.classifyProgram, [
+      'uMask',
+      'uTexel',
+      'uRadius',
+      'uTargetClass',
+      'uMaskFlip',
+    ]);
+    this.blurUniforms = uniforms(gl, this.blurProgram, ['uSource', 'uTexel', 'uRadius']);
+    this.compositeUniforms = uniforms(gl, this.compositeProgram, [
+      'uFrame',
+      'uMask',
+      'uTint',
+      'uStrength',
+      'uMaskAmount',
+    ]);
+
+    const vao = gl.createVertexArray();
+    if (vao === null) {
+      throw new Error('Could not allocate a vertex array object.');
+    }
+    // Bound before every draw so MediaPipe's attribute state cannot leak in.
+    this.vao = vao;
+    this.frameTexture = createFrameTexture(gl);
+
+    live += 1;
+  }
+
+  private ensureTargets(width: number, height: number): { ping: RenderTarget; pong: RenderTarget } {
+    if (
+      this.ping !== null &&
+      this.pong !== null &&
+      this.ping.width === width &&
+      this.ping.height === height
+    ) {
+      return { ping: this.ping, pong: this.pong };
+    }
+
+    if (this.ping !== null) deleteRenderTarget(this.gl, this.ping);
+    if (this.pong !== null) deleteRenderTarget(this.gl, this.pong);
+
+    this.ping = createRenderTarget(this.gl, width, height);
+    this.pong = createRenderTarget(this.gl, width, height);
+    return { ping: this.ping, pong: this.pong };
+  }
+
+  /**
+   * Reset the state this graph depends on.
+   *
+   * Everything here is global GL state that MediaPipe also writes. Not
+   * resetting it produces failures that look like shader bugs — a blank frame
+   * because scissor is still enabled from someone else's pass, for instance.
+   */
+  private resetState(): void {
+    const { gl } = this;
+    gl.bindVertexArray(this.vao);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.STENCIL_TEST);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+    gl.colorMask(true, true, true, true);
+  }
+
+  private uploadFrame(frame: HTMLVideoElement): void {
+    const { gl } = this;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.frameTexture);
+
+    // MediaPipe toggles this flag around its own uploads, so it is set here
+    // every frame rather than once. Bottom-origin matches the mask texture.
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  }
+
+  render(
+    frame: HTMLVideoElement,
+    maskTexture: WebGLTexture,
+    maskWidth: number,
+    maskHeight: number,
+    targetClass: number,
+    options: RenderOptions,
+  ): RenderTiming {
+    if (this.disposed) {
+      throw new Error('RenderGraph used after dispose().');
+    }
+
+    const { gl } = this;
+    const { ping, pong } = this.ensureTargets(maskWidth, maskHeight);
+
+    this.resetState();
+    this.uploadFrame(frame);
+
+    const featherStart = performance.now();
+
+    // Pass 1 — classify and blur horizontally.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, ping.framebuffer);
+    gl.viewport(0, 0, maskWidth, maskHeight);
+    gl.useProgram(this.classifyProgram);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, maskTexture);
+    // NEAREST is load-bearing: interpolating class 0 against class 2 lands on
+    // exactly 1.0, the hair class. See classify.frag.
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.uniform1i(this.classifyUniforms.uMask ?? null, 0);
+    gl.uniform2f(this.classifyUniforms.uTexel ?? null, 1 / maskWidth, 1 / maskHeight);
+    gl.uniform1f(this.classifyUniforms.uRadius ?? null, options.featherRadius);
+    gl.uniform1f(this.classifyUniforms.uTargetClass ?? null, targetClass);
+    gl.uniform2f(
+      this.classifyUniforms.uMaskFlip ?? null,
+      options.flipMaskX ? 1 : 0,
+      options.flipMaskY ? 1 : 0,
+    );
+    drawFullscreen(gl);
+
+    // Pass 2 — blur vertically.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, pong.framebuffer);
+    gl.viewport(0, 0, maskWidth, maskHeight);
+    gl.useProgram(this.blurProgram);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, ping.texture);
+    gl.uniform1i(this.blurUniforms.uSource ?? null, 0);
+    gl.uniform2f(this.blurUniforms.uTexel ?? null, 1 / maskWidth, 1 / maskHeight);
+    gl.uniform1f(this.blurUniforms.uRadius ?? null, options.featherRadius);
+    drawFullscreen(gl);
+
+    const featherEnd = performance.now();
+
+    // Pass 3 — composite to the screen.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.useProgram(this.compositeProgram);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.frameTexture);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, pong.texture);
+    gl.uniform1i(this.compositeUniforms.uFrame ?? null, 0);
+    gl.uniform1i(this.compositeUniforms.uMask ?? null, 1);
+    gl.uniform3f(this.compositeUniforms.uTint ?? null, TINT[0], TINT[1], TINT[2]);
+    gl.uniform1f(this.compositeUniforms.uStrength ?? null, STRENGTH);
+    gl.uniform1f(this.compositeUniforms.uMaskAmount ?? null, options.showMask ? 1 : 0);
+    drawFullscreen(gl);
+
+    const compositeEnd = performance.now();
+
+    // Fence goes in after the last draw and before any optional stall, so it
+    // measures the queue this frame actually built rather than one finish()
+    // has already emptied.
+    this.fences.submit(compositeEnd);
+    const framesInFlight = this.fences.poll(compositeEnd);
+
+    // Every number above is command submission, not GPU completion. finish()
+    // blocks until the queue drains, so the difference between a ?sync=1 run
+    // and a normal one is the real GPU cost.
+    let syncMs = 0;
+    if (options.sync) {
+      gl.finish();
+      syncMs = performance.now() - compositeEnd;
+    }
+
+    gl.bindVertexArray(null);
+
+    return {
+      featherMs: featherEnd - featherStart,
+      compositeMs: compositeEnd - featherEnd,
+      syncMs,
+      framesInFlight,
+    };
+  }
+
+  /** Fence latency: submission to GPU completion, in ms. */
+  get gpuLatency(): { mean: number; worst: number } {
+    return { mean: this.fences.latency.mean, worst: this.fences.latency.worst };
+  }
+
+  get worstFramesInFlight(): number {
+    return this.fences.depthWorst;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+
+    const { gl } = this;
+    this.fences.dispose();
+    if (this.ping !== null) deleteRenderTarget(gl, this.ping);
+    if (this.pong !== null) deleteRenderTarget(gl, this.pong);
+    this.ping = null;
+    this.pong = null;
+
+    gl.deleteTexture(this.frameTexture);
+    gl.deleteVertexArray(this.vao);
+    gl.deleteProgram(this.classifyProgram);
+    gl.deleteProgram(this.blurProgram);
+    gl.deleteProgram(this.compositeProgram);
+
+    live -= 1;
+  }
+}

@@ -14,16 +14,17 @@ import { onEachVideoFrame } from '../vision/frameSource';
 import type { FrameSource, FrameTiming } from '../vision/frameSource';
 import { describeMaskStorage } from '../vision/maskStorage';
 import { SelfieClass } from '../vision/classes';
-import { extractClassMask } from '../vision/mask';
+import { acquireGl } from '../pipeline/gl';
+import { RenderGraph, liveRenderGraphCount } from '../pipeline/renderGraph';
+import { GpuTimer } from '../pipeline/gpuProbe';
 import { FpsMeter } from '../shared/fps';
 import { PhaseTimer } from './phases';
 import type { PhaseReport } from './phases';
 import { readDevFlags } from './devFlags';
-import { MaskOverlayRenderer } from './maskOverlay';
 
 export type MirrorPhase = 'idle' | 'starting' | 'running' | 'error';
 
-export type MirrorFailure = CameraFailure | 'model';
+export type MirrorFailure = CameraFailure | 'model' | 'webgl' | 'context-lost';
 
 export interface MirrorState {
   phase: MirrorPhase;
@@ -38,15 +39,30 @@ export interface MirrorState {
   camera: CameraSettings | null;
   timing: FrameTiming | null;
   segmenters: number;
+  renderGraphs: number;
   overlay: boolean;
+  featherRadius: number;
+  sync: boolean;
+  flipMaskX: boolean;
+  flipMaskY: boolean;
   phases: PhaseReport | null;
   /** Which backing store the mask arrived in, probed before we touch it. */
   maskStorage: string | null;
-  /** Share of frames where getAsUint8Array handed back a different object. */
-  readbackAllocShare: number;
-  /** Times the Float32 mask buffer was reallocated. Should be 1, at startup. */
-  maskAllocations: number;
+  /** Loop iterations per second — with ?clock=unguarded this exceeds the camera rate. */
+  iterationsPerSecond: number;
+  /** Distinct camera frames per second, counted regardless of which clock drives the loop. */
+  distinctFramesPerSecond: number;
+  /** GPU commands submitted but not yet completed. Rising means the queue is backing up. */
+  framesInFlight: number;
+  worstFramesInFlight: number;
+  gpuLatencyMs: { mean: number; worst: number };
+  /** True GPU time, when EXT_disjoint_timer_query_webgl2 is available. */
+  gpuTimingAvailable: boolean;
+  gpuInferenceMs: { mean: number; worst: number };
+  gpuRenderMs: { mean: number; worst: number };
 }
+
+const NO_STAT = { mean: 0, worst: 0 } as const;
 
 const INITIAL: MirrorState = {
   phase: 'idle',
@@ -61,11 +77,22 @@ const INITIAL: MirrorState = {
   camera: null,
   timing: null,
   segmenters: 0,
+  renderGraphs: 0,
   overlay: true,
+  featherRadius: 0,
+  sync: false,
+  flipMaskX: false,
+  flipMaskY: false,
   phases: null,
   maskStorage: null,
-  readbackAllocShare: 0,
-  maskAllocations: 0,
+  iterationsPerSecond: 0,
+  distinctFramesPerSecond: 0,
+  framesInFlight: 0,
+  worstFramesInFlight: 0,
+  gpuLatencyMs: NO_STAT,
+  gpuTimingAvailable: false,
+  gpuInferenceMs: NO_STAT,
+  gpuRenderMs: NO_STAT,
 };
 
 /** Publish to React at 4Hz. Re-rendering per frame would distort the number being measured. */
@@ -86,15 +113,14 @@ export function useMirror(): {
   const streamRef = useRef<MediaStream | null>(null);
   const segmenterRef = useRef<HairSegmenter | null>(null);
   const sourceRef = useRef<FrameSource | null>(null);
-  const maskBufferRef = useRef<Float32Array | null>(null);
-  const rendererRef = useRef<MaskOverlayRenderer | null>(null);
+  const graphRef = useRef<RenderGraph | null>(null);
+  const gpuTimerRef = useRef<GpuTimer | null>(null);
 
-  // Set synchronously on entry to start(), unlike the old liveRef which was
-  // only set after two awaits — leaving the whole model-load window unguarded.
   const busyRef = useRef(false);
-  // Bumped by every teardown, so a start() in flight can detect it was
-  // superseded and bail rather than leaving an orphan running.
   const runIdRef = useRef(0);
+  // Lets the context-restored listener, which is attached once on mount, call
+  // the current start without re-registering itself on every render.
+  const startRef = useRef<() => void>(() => {});
 
   const teardown = useCallback(() => {
     runIdRef.current += 1;
@@ -106,6 +132,16 @@ export function useMirror(): {
     stopStream(streamRef.current);
     streamRef.current = null;
 
+    // Order matters. The render graph holds GL objects in the context the
+    // segmenter owns, so it is released first; the segmenter's close() is what
+    // decrements liveSegmenterCount, and both counters are expected to read 0
+    // between a stop and the next start.
+    gpuTimerRef.current?.dispose();
+    gpuTimerRef.current = null;
+
+    graphRef.current?.dispose();
+    graphRef.current = null;
+
     segmenterRef.current?.close();
     segmenterRef.current = null;
 
@@ -113,9 +149,6 @@ export function useMirror(): {
     if (video !== null) {
       video.srcObject = null;
     }
-
-    maskBufferRef.current = null;
-    rendererRef.current = null;
   }, []);
 
   const stop = useCallback(() => {
@@ -135,11 +168,28 @@ export function useMirror(): {
       setState({ ...INITIAL, phase: 'error', failure, detail });
     };
 
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (video === null || canvas === null) {
+      busyRef.current = false;
+      return;
+    }
+
     setState({ ...INITIAL, phase: 'starting', step: 'model' });
+
+    // Claim the WebGL2 context before MediaPipe does, so the attributes are
+    // ours. MediaPipe's own getContext('webgl2') then returns this same object.
+    let gl: WebGL2RenderingContext;
+    try {
+      gl = acquireGl(canvas);
+    } catch (err) {
+      fail('webgl', err instanceof Error ? err.message : String(err));
+      return;
+    }
 
     let segmenter: HairSegmenter;
     try {
-      segmenter = await createHairSegmenter();
+      segmenter = await createHairSegmenter(canvas);
     } catch (err) {
       if (superseded()) return;
       fail('model', err instanceof Error ? err.message : String(err));
@@ -170,13 +220,6 @@ export function useMirror(): {
     }
     streamRef.current = stream;
 
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    if (video === null || canvas === null) {
-      teardown();
-      return;
-    }
-
     try {
       await attachStream(video, stream);
     } catch (err) {
@@ -196,97 +239,94 @@ export function useMirror(): {
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
 
-    const ctx = canvas.getContext('2d');
-    if (ctx === null) {
-      fail('unknown', '2D canvas context unavailable.');
+    let graph: RenderGraph;
+    try {
+      graph = new RenderGraph(gl);
+    } catch (err) {
+      if (superseded()) return;
+      fail('webgl', err instanceof Error ? err.message : String(err));
       return;
     }
+    graphRef.current = graph;
 
     const camera = readCameraSettings(stream);
     const flags = readDevFlags(window.location.search);
 
-    const renderer = new MaskOverlayRenderer();
-    rendererRef.current = renderer;
-
     const meter = new FpsMeter();
+    // Counted separately from loop iterations. With ?clock=unguarded the loop
+    // runs at display rate while the camera delivers at its own, so a gap
+    // between these two is inference being spent on frames already segmented.
+    const frameMeter = new FpsMeter();
     const timer = new PhaseTimer();
+    const gpuTimer = new GpuTimer(gl);
+    gpuTimerRef.current = gpuTimer;
 
     let lastReadout = 0;
     let maskSize = '';
     let maskStorage = '';
-
-    // Allocation probe. If MediaPipe hands back a different object every frame,
-    // that is 307,200 bytes of garbage per frame and there is no reusable-buffer
-    // fix on this side of the API. Holding one previous reference is enough to
-    // compare identity and costs one array's worth of retention.
-    let lastBytes: Uint8Array | null = null;
-    let frames = 0;
-    let freshBuffers = 0;
-    let maskAllocations = 0;
+    let lastVideoTime = -1;
+    let framesInFlight = 0;
 
     const onFrame = (): void => {
       const tStart = performance.now();
 
+      if (video.currentTime !== lastVideoTime) {
+        lastVideoTime = video.currentTime;
+        frameMeter.tick(tStart);
+      }
+
+      gpuTimer.poll();
+      // Two sequential spans, never nested: this one ends the moment the
+      // callback is entered, before the render span begins.
+      gpuTimer.begin('inference');
+
       segmenter.segmenter.segmentForVideo(video, tStart, (result) => {
         const tCallback = performance.now();
+        gpuTimer.end();
         timer.record('inference', tCallback - tStart);
 
         try {
           const categoryMask = result.categoryMask;
           if (categoryMask === undefined) return;
 
-          // Probe before touching the mask: getAsUint8Array populates the CPU
-          // store, so asking afterwards would always answer "uint8" and tell us
-          // nothing about where it started.
           if (maskStorage === '') {
             maskStorage = describeMaskStorage(categoryMask);
           }
 
           // Never hardcode 256x256. The model runs at 256x256 internally but
-          // MediaPipe upscales to input resolution (SPEC §4).
+          // MediaPipe upscales to input resolution (SPEC section 4).
           const width = categoryMask.width;
           const height = categoryMask.height;
-
-          const tReadback = performance.now();
-          const bytes = categoryMask.getAsUint8Array();
-          timer.record('readback', performance.now() - tReadback);
-
-          frames += 1;
-          if (bytes !== lastBytes) {
-            freshBuffers += 1;
-            lastBytes = bytes;
-          }
-
-          const previousBuffer = maskBufferRef.current;
-          const tExtract = performance.now();
-          const mask = extractClassMask(
-            bytes,
-            width,
-            height,
-            SelfieClass.Hair,
-            previousBuffer ?? undefined,
-          );
-          timer.record('extract', performance.now() - tExtract);
-
-          if (mask.data !== previousBuffer) {
-            maskAllocations += 1;
-          }
-          maskBufferRef.current = mask.data;
           maskSize = `${width}x${height}`;
 
-          if (flags.overlay) {
-            const overlayTiming = renderer.draw(ctx, video, mask);
-            timer.record('alpha', overlayTiming.alphaMs);
-            timer.record('blit', overlayTiming.blitMs);
-          } else {
-            timer.record('alpha', 0);
-            timer.record('blit', renderer.drawFrameOnly(ctx, video));
-          }
+          const tTexture = performance.now();
+          const maskTexture = categoryMask.getAsWebGLTexture();
+          timer.record('texture', performance.now() - tTexture);
+
+          gpuTimer.begin('render');
+          const drawn = graph.render(video, maskTexture, width, height, SelfieClass.Hair, {
+            featherRadius: flags.featherRadius,
+            showMask: flags.overlay,
+            sync: flags.sync,
+            flipMaskX: flags.flipMaskX,
+            flipMaskY: flags.flipMaskY,
+          });
+          gpuTimer.end();
+
+          timer.record('feather', drawn.featherMs);
+          timer.record('composite', drawn.compositeMs);
+          timer.record('sync', drawn.syncMs);
+          framesInFlight = drawn.framesInFlight;
         } finally {
-          // Unconditional. Leaking these stalls the pipeline within seconds.
+          // Unconditional, and after every use of the texture: close() releases
+          // the mask's GPU resources.
           result.close();
         }
       });
+
+      // Only fires if the callback never ran; leaving a query open would block
+      // every later begin() and silently stop all GPU timing.
+      gpuTimer.end();
 
       const now = performance.now();
       timer.record('iteration', now - tStart);
@@ -294,6 +334,7 @@ export function useMirror(): {
 
       if (now - lastReadout > READOUT_INTERVAL_MS) {
         lastReadout = now;
+        const gpu = gpuTimer.snapshot();
         setState((prev) =>
           prev.phase === 'running'
             ? {
@@ -304,9 +345,16 @@ export function useMirror(): {
                 maskSize,
                 maskStorage: maskStorage === '' ? null : maskStorage,
                 phases: timer.snapshot(),
-                readbackAllocShare: frames === 0 ? 0 : freshBuffers / frames,
-                maskAllocations,
                 segmenters: liveSegmenterCount(),
+                renderGraphs: liveRenderGraphCount(),
+                iterationsPerSecond: meter.fps,
+                distinctFramesPerSecond: frameMeter.fps,
+                framesInFlight,
+                worstFramesInFlight: graph.worstFramesInFlight,
+                gpuLatencyMs: graph.gpuLatency,
+                gpuTimingAvailable: gpuTimer.available,
+                gpuInferenceMs: gpu.inference,
+                gpuRenderMs: gpu.render,
               }
             : prev,
         );
@@ -323,8 +371,56 @@ export function useMirror(): {
       camera,
       timing: source.timing,
       overlay: flags.overlay,
+      featherRadius: flags.featherRadius,
+      sync: flags.sync,
+      flipMaskX: flags.flipMaskX,
+      flipMaskY: flags.flipMaskY,
+      gpuTimingAvailable: gpuTimer.available,
       segmenters: liveSegmenterCount(),
+      renderGraphs: liveRenderGraphCount(),
     }));
+  }, [teardown]);
+
+  startRef.current = () => {
+    void start();
+  };
+
+  /**
+   * Context loss takes the segmenter with it.
+   *
+   * MediaPipe's GL context is this canvas's context, so a lost context
+   * invalidates its internal resources as well as ours. Partial recovery would
+   * mean reasoning about which half of someone else's state survived, so this
+   * tears down completely and restarts. The camera permission is already
+   * granted, so the restart does not re-prompt.
+   */
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (canvas === null) return;
+
+    const onLost = (event: Event): void => {
+      // Without preventDefault the context is never restored at all.
+      event.preventDefault();
+      teardown();
+      setState({
+        ...INITIAL,
+        phase: 'error',
+        failure: 'context-lost',
+        detail: 'The WebGL context was lost.',
+      });
+    };
+
+    const onRestored = (): void => {
+      startRef.current();
+    };
+
+    canvas.addEventListener('webglcontextlost', onLost);
+    canvas.addEventListener('webglcontextrestored', onRestored);
+
+    return () => {
+      canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('webglcontextrestored', onRestored);
+    };
   }, [teardown]);
 
   useEffect(() => teardown, [teardown]);

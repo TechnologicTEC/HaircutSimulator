@@ -99,6 +99,43 @@ Additional observations:
 - **Hue rotation had no visible effect** on grey hair or on dark hair.
 - **Sample counts fell to 74–75** for a k=4 fit at low coverage.
 
+## 4.1 Pre-shader baseline
+
+Measured in the scaffolded app (not the spike), 640×480, GPU delegate, camera negotiated
+at 30fps so the frame budget is 33.3ms. This is the state of the CPU-overlay
+implementation immediately before the WebGL2 pipeline replaced it.
+
+Clock comparison, where "clock" is what drives the segmentation loop:
+
+| Clock | fps | Iteration mean | Iteration worst |
+|---|---|---|---|
+| rAF, skip repeat frames | 20 | — | — |
+| rAF, every tick | 27–28 | 34.8ms | 47.0ms |
+| requestVideoFrameCallback | 20 | 50.2ms | 73.2ms |
+
+The pipeline was 1.5ms (4%) over the 33.3ms budget, so every iteration overran its frame
+and caught the one after. That is why the frame-skipping clock sat at 20 rather than 30.
+Scheduling was not the cause and rVFC could not recover it — the work did not fit either
+way.
+
+Phase split, from the every-tick clock:
+
+| Phase | Mean ms | Share |
+|---|---|---|
+| iteration (total) | 30.34 | |
+| `getAsUint8Array` | 25.66 | 85% |
+| inference | 2.39 | 8% |
+| overlay (alpha loop + canvas blit) | 1.68 | 6% |
+
+With the overlay disabled, readback fell only to 24.02ms. The mask was reported as
+arriving in texture storage, and `getAsUint8Array` returned a freshly allocated array on
+100% of frames. See the amendment to D1.
+
+**The 36–38fps in §4 is not a comparable baseline.** `tools/hair-mask-spike.html` has no
+duplicate-frame guard and counts inference passes inside the segmentation callback,
+including repeat passes on a frame it had already segmented. The numbers above count
+distinct camera frames. Do not compare the two figures without accounting for this.
+
 ### What was not established
 
 - The bias risk on coily hair did **not** appear, but n=1. Not a general claim.
@@ -113,6 +150,21 @@ Additional observations:
 **D1 — Per-pixel work runs in a fragment shader, never a JS loop over ImageData.**
 JS feather plus OKLab round-trips cost 25fps. Both are free on the GPU. Applies to
 feathering, recolouring, compositing, and any future per-pixel operation.
+
+*Amended after the phase split in §4.1.* The original rationale named the arithmetic as
+the cost, and that was measured but secondary. The dominant cost is the **forced GPU→CPU
+sync**: under the GPU delegate the mask is produced as a WebGL texture, and
+`getAsUint8Array()` blocks until the GPU drains so it can copy 307,200 bytes into a fresh
+allocation. That was 25.66ms of a 30.34ms frame — 85% — against 1.68ms for all the
+per-pixel JS in the overlay combined. Disabling the overlay moved the readback only
+25.66 → 24.02ms, so it was not absorbing queued compositing work; the stall is the
+readback itself.
+
+So the operative rule is stronger and simpler than "do the arithmetic on the GPU":
+**any CPU touch of the mask stalls the pipeline, so the mask must never leave the GPU.**
+Use `getAsWebGLTexture()` and sample it in a shader. This is why colour measurement (D6)
+cannot be implemented by reading mask pixels back per frame — it needs a GPU reduction or
+a sampling strategy that does not run every frame.
 
 **D2 — Coverage is normalised against face area from landmarks, never frame area.**
 The 4× spread on one head makes frame-relative coverage useless as a signal, including for

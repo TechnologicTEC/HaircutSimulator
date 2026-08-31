@@ -62,6 +62,18 @@ export function failureCopy(failure: MirrorFailure): FailureCopy {
         body: 'The model files are missing or unreadable. Run npm run vendor to restore them, then reload.',
         retryable: false,
       };
+    case 'webgl':
+      return {
+        title: 'WebGL2 is not available',
+        body: 'The mask is composited on the GPU, so this needs WebGL2. It may be disabled in your browser settings, or unavailable on this hardware.',
+        retryable: false,
+      };
+    case 'context-lost':
+      return {
+        title: 'The graphics context was lost',
+        body: 'This usually follows a driver reset or the machine waking from sleep. It should recover on its own; if it does not, reload the page.',
+        retryable: true,
+      };
     case 'unknown':
       return {
         title: 'The camera would not start',
