@@ -151,7 +151,8 @@ distinct camera frames. Do not compare the two figures without accounting for th
 JS feather plus OKLab round-trips cost 25fps. Both are free on the GPU. Applies to
 feathering, recolouring, compositing, and any future per-pixel operation.
 
-*Amended after the phase split in §4.1.* The original rationale named the arithmetic as
+*Amended after the phase split in §4.1. Full reasoning, including the false starts, is in
+`docs/decisions/0001-mask-never-leaves-the-gpu.md`.* The original rationale named the arithmetic as
 the cost, and that was measured but secondary. The dominant cost is the **forced GPU→CPU
 sync**: under the GPU delegate the mask is produced as a WebGL texture, and
 `getAsUint8Array()` blocks until the GPU drains so it can copy 307,200 bytes into a fresh
