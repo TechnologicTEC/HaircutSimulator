@@ -71,6 +71,11 @@ currently **untested**:
 - **No dark-hair-on-dark-background fixture.** Low contrast at the mask boundary is untested,
   and SPEC §4 records that background alone changed the colour reading.
 - **No fast-movement fixture.** Temporal smoothing lag (D4) is untested.
+- **No static-subject fixture.** This is what blocks the wobble gate. Every current fixture has
+  a moving head, so the measured wobble (2,000–2,600px) is mostly subject motion rather than
+  boundary instability — against ~480px in `docs/SPEC.md` §4 for a near-static subject. Until
+  this exists, or wobble is normalised against landmark motion, D5 can only be asserted finite
+  and non-negative, not thresholded.
 
 ## Thresholds
 
@@ -86,11 +91,56 @@ measurement.
   are contaminated by illuminant and will pass or fail depending on the room the fixture was
   shot in.
 
+## Measurement traps
+
+Two mistakes have each been made twice in this repo, and neither produced a number that looked
+suspicious — they produced confident, plausible, wrong numbers that were reported before being
+caught. **Check both whenever adding or changing a timing.**
+
+### 1. Warmup inside the measured window
+
+A model's first inference costs ~1.9s against a steady-state ~1ms. If that sample lands inside
+the averaging window, the mean is dominated by a cost that never recurs. This was reported as
+19.02ms of inference; warming both models during startup moved it to **0.97ms** — a 20× error,
+entirely fictional.
+
+What exposed it was a cross-check, not inspection: the phase table's `unaccounted` row went
+**negative**, which is arithmetically impossible. Keep a residual like that in any phase
+breakdown. It is the only thing that catches this class of error automatically.
+
+Warm every model before the measured window opens. This includes models added later — a second
+model warms independently of the first.
+
+### 2. Averaging two quantities over different denominators
+
+`landmarks` was averaged over invocations while `iteration` was averaged over frames. With the
+landmarker at 10Hz and the camera at 30fps those are different denominators, so subtracting one
+from the other is meaningless — the phase table was summing per-call cost into a per-frame
+total.
+
+The fix is to pick one denominator and record a **zero** on frames where the work did not run,
+which gives a valid amortised mean, and to publish the per-invocation cost as its own separate
+figure. `unaccounted` returned to +0.25ms once this was right.
+
+Any phase that runs at a rate other than once per frame has this problem. If two numbers are
+ever added, subtracted, or compared, confirm they are averaged over the same thing first.
+
+### Related: rate limiting against a matching frame rate
+
+`?landmarks=30` against a 30fps camera silently ran at ~15Hz, because a fixed 33.33ms interval
+straddles the frame gap and every other frame misses. Intervals are set at 0.9× nominal for
+this reason. Check the achieved rate rather than the requested one.
+
 ## What to assert
 
-Good assertions: mask is present, coverage is in range, wobble is under threshold, neutrality
-detector fires on the grey fixture, suggestion is suppressed on the bald fixture, Studio
-handoff triggers on the thin fixture.
+Good assertions: mask is present, coverage is in range, neutrality detector fires on the grey
+fixture, suggestion is suppressed on the bald fixture, Studio handoff triggers on the thin
+fixture.
+
+**Wobble is not currently one of them.** It is the right gate in principle and D5 states it,
+but no fixture isolates boundary instability from subject motion — see "Missing from the set".
+Asserting a threshold today would gate on how much the person in the clip moved. It is
+asserted finite and non-negative until a static-subject fixture exists.
 
 Bad assertions: exact pixel counts, exact hex values, exact frame rates. All of these vary
 with hardware and encoding.

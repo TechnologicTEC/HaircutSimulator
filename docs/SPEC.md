@@ -245,6 +245,30 @@ part of what the project demonstrates.
 
 - Preset library scope. Blocks the `style-catalog` skill.
 - Whether Studio consistency across three angles is acceptable, or needs seed/reference pinning.
-- Coily hair result is n=1. Widen before claiming anything general.
 - Privacy: Studio sends face images off-device. Consent flow and retention policy required
   before any public deployment. See the `privacy-boundary` skill.
+
+- **Wobble (D5) is measured but not gated.** As implemented it conflates boundary instability
+  with the subject genuinely moving, and on the current fixtures the head moves: 2,000–2,600px
+  against the ~480px §4 records for a near-static subject. A threshold on that number would be
+  gating on how much the person in the clip moved, not on mask quality. Separating the two
+  needs either a static-subject fixture or normalising against landmark motion. Until then
+  `tests/camera/mirror.spec.ts` asserts only that it is finite and non-negative.
+
+- **Coverage (D2) is gated broadly**, at 0.02–6× face area. That range catches a broken
+  denominator or a wrongly-scaled numerator, which is what it is for. It is not a claim about
+  how much hair anyone has, and tightening it needs fixtures with known ground truth.
+
+- **Five failure modes have no fixture** and are therefore untested: coily/afro-textured hair,
+  bald, dark hair on a dark background, fast movement, and a static subject. The first blocks
+  the coily question below; the last blocks the wobble gate above. Full detail in
+  `tests/fixtures/camera/fixtures.md` and the `camera-testing` skill — do not describe any of
+  these as tested.
+
+- **Coily hair result is n=1** (§4). Widen before claiming anything general. Nothing in the
+  current fixture set moves it; `curly-blonde` is not a substitute.
+
+- **Two measurement traps have now been hit twice each**, both producing numbers that were
+  wrong rather than merely noisy: warmup inside the measured window, and averaging two
+  quantities over different denominators. Check both when adding any new timing. Written up in
+  the `camera-testing` skill.
