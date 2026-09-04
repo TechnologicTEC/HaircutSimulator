@@ -1,5 +1,6 @@
 import { FaceLandmarker } from '@mediapipe/tasks-vision';
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
+import { contourRing } from './faceContours';
 
 /**
  * Face area from landmarks — the denominator D2 requires.
@@ -14,35 +15,11 @@ import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
  * Indices around the face oval, in order.
  *
  * FACE_LANDMARKS_FACE_OVAL is a list of {start, end} edges, not an ordered
- * ring, so the edges are walked into a cycle. Order matters: the shoelace
- * formula on an unordered point set returns a self-intersecting polygon's
- * signed area, which is not the face.
+ * ring, so the edges are walked into a cycle by contourRing. Order matters: the
+ * shoelace formula on an unordered point set returns a self-intersecting
+ * polygon's signed area, which is not the face.
  */
-function ovalRing(): number[] {
-  const next = new Map<number, number>();
-  for (const edge of FaceLandmarker.FACE_LANDMARKS_FACE_OVAL) {
-    next.set(edge.start, edge.end);
-  }
-
-  const first = FaceLandmarker.FACE_LANDMARKS_FACE_OVAL[0]?.start;
-  if (first === undefined) return [];
-
-  const ring: number[] = [first];
-  const seen = new Set<number>([first]);
-  let cursor = first;
-
-  for (;;) {
-    const following = next.get(cursor);
-    if (following === undefined || seen.has(following)) break;
-    ring.push(following);
-    seen.add(following);
-    cursor = following;
-  }
-
-  return ring;
-}
-
-const OVAL_RING = ovalRing();
+const OVAL_RING = contourRing(FaceLandmarker.FACE_LANDMARKS_FACE_OVAL);
 
 export interface FaceRegion {
   /** Polygon area in pixels squared. */

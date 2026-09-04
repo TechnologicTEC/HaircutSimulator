@@ -13,7 +13,17 @@ import { Stat } from '../shared/stat';
  *              it forced a GPU->CPU sync (SPEC D1).
  *   feather    D3 separable blur, two passes. Submission only.
  *   composite  final draw to the screen. Submission only.
+ *   gather     colour sample gather + bounds reduction. Submission only, and
+ *              recorded as 0 on the frames it does not run.
+ *   colour     CPU clustering and normalisation (D6, D7, D8). Also 0 on the
+ *              frames it does not run.
  *   sync       finish(), and zero unless ?sync=1.
+ *
+ * The two colour phases run at a few Hz against a 30fps loop, so they are
+ * recorded as zero on skipped frames rather than averaged over their own
+ * invocations. Mixing the two denominators is what made `unaccounted` go
+ * negative when landmarks were added — see the camera-testing skill. The
+ * per-invocation costs are reported separately in the diagnostics strip.
  *
  * The hazard, restated because it still applies: GL calls queue work, they do
  * not complete it, so `feather` and `composite` measure submission. The real
@@ -28,6 +38,8 @@ export const PHASE_NAMES = [
   'feather',
   'reduce',
   'composite',
+  'gather',
+  'colour',
   'sync',
 ] as const;
 
@@ -73,6 +85,8 @@ export function unaccountedMs(report: PhaseReport): number {
     report.feather.mean +
     report.reduce.mean +
     report.composite.mean +
+    report.gather.mean +
+    report.colour.mean +
     report.sync.mean;
   return report.iteration.mean - parts;
 }

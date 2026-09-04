@@ -266,6 +266,17 @@ export class RenderGraph {
     return this.pong?.texture ?? null;
   }
 
+  /**
+   * The camera frame as uploaded for this render.
+   *
+   * Exposed so colour sampling reads the same texture the composite drew from,
+   * rather than uploading the video a second time. Shares the composite's UV
+   * convention: v=0 is the bottom of the video, because the upload flips Y.
+   */
+  get frame(): WebGLTexture {
+    return this.frameTexture;
+  }
+
   /** Fence latency: submission to GPU completion, in ms. */
   get gpuLatency(): { mean: number; worst: number } {
     return { mean: this.fences.latency.mean, worst: this.fences.latency.worst };

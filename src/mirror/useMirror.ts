@@ -21,6 +21,12 @@ import { MaskStats } from '../pipeline/maskStats';
 import { createFaceLandmarker, liveLandmarkerCount } from '../vision/faceLandmarker';
 import type { FaceLandmarks } from '../vision/faceLandmarker';
 import { faceNormalisedCoverage, faceRegionFrom } from '../vision/faceRegion';
+import { faceMapFrom, ovalBox } from '../vision/faceContours';
+import type { FaceMap } from '../vision/faceContours';
+import { MaskBounds } from '../pipeline/maskBounds';
+import { ColourSampler } from '../pipeline/colourSampler';
+import { readColour } from '../colour/measure';
+import type { ColourReading } from '../colour/measure';
 import { WobbleMeter } from '../shared/wobble';
 import { FpsMeter } from '../shared/fps';
 import { Stat } from '../shared/stat';
@@ -71,6 +77,8 @@ export interface MirrorState {
   landmarkers: number;
   /** Face polygon area in px², from the landmark oval. Null when no face is detected. */
   faceAreaPx: number | null;
+  /** Fraction of landmark invocations that found a face, 0..1. */
+  faceHitRate: number;
   /** Hair pixels, from the GPU reduction. Null until the first async readback lands. */
   hairPixels: number | null;
   /** D2: hair area as a multiple of face area. Never frame-relative. */
@@ -81,6 +89,15 @@ export interface MirrorState {
   landmarkCostMs: { mean: number; worst: number };
   maskStatsAvailable: boolean;
   maskStatsReason: string;
+  /** Colour measurement rate in Hz, 0 when disabled. */
+  colourHz: number;
+  /** Latest colour reading (D6, D7, D8). Null until the first sample set lands. */
+  colour: ColourReading | null;
+  /** Hair bounding box area in mask pixels — the denominator for sampling density (D8). */
+  hairBoxAreaPx: number | null;
+  /** Per-invocation colour costs, as opposed to the amortised phase means. */
+  gatherCostMs: { mean: number; worst: number };
+  colourCostMs: { mean: number; worst: number };
 }
 
 const NO_STAT = { mean: 0, worst: 0 } as const;
@@ -117,16 +134,37 @@ const INITIAL: MirrorState = {
   landmarkHz: 0,
   landmarkers: 0,
   faceAreaPx: null,
+  faceHitRate: 0,
   hairPixels: null,
   faceNormalisedCoverage: null,
   wobblePx: 0,
   landmarkCostMs: NO_STAT,
   maskStatsAvailable: false,
   maskStatsReason: '',
+  colourHz: 0,
+  colour: null,
+  hairBoxAreaPx: null,
+  gatherCostMs: NO_STAT,
+  colourCostMs: NO_STAT,
 };
 
 /** Publish to React at 4Hz. Re-rendering per frame would distort the number being measured. */
 const READOUT_INTERVAL_MS = 250;
+
+/**
+ * How long a face is held after the landmarker stops finding one.
+ *
+ * Set from the measured detection rate rather than picked. The landmarker finds
+ * a face on 97-100% of calls on four fixtures but only 56% on curly-blonde and
+ * 63% on long-brown — long hair across the face, not a flicker. At 10Hz a 56%
+ * hit rate means runs of misses well past half a second, and a 1s hold left
+ * coverage reading "no face" intermittently on exactly those two clips.
+ *
+ * Two seconds bridges those runs while still noticing someone who has actually
+ * left. Face area is a denominator that changes slowly, so a stale one is far
+ * better than none.
+ */
+const FACE_HOLD_MS = 2000;
 
 export function useMirror(): {
   state: MirrorState;
@@ -147,6 +185,8 @@ export function useMirror(): {
   const gpuTimerRef = useRef<GpuTimer | null>(null);
   const statsRef = useRef<MaskStats | null>(null);
   const landmarkerRef = useRef<FaceLandmarks | null>(null);
+  const boundsRef = useRef<MaskBounds | null>(null);
+  const samplerRef = useRef<ColourSampler | null>(null);
 
   const busyRef = useRef(false);
   const runIdRef = useRef(0);
@@ -173,6 +213,12 @@ export function useMirror(): {
 
     landmarkerRef.current?.close();
     landmarkerRef.current = null;
+
+    samplerRef.current?.dispose();
+    samplerRef.current = null;
+
+    boundsRef.current?.dispose();
+    boundsRef.current = null;
 
     statsRef.current?.dispose();
     statsRef.current = null;
@@ -322,6 +368,12 @@ export function useMirror(): {
     const stats = new MaskStats(gl);
     statsRef.current = stats;
 
+    const bounds = new MaskBounds(gl);
+    boundsRef.current = bounds;
+
+    const sampler = new ColourSampler(gl);
+    samplerRef.current = sampler;
+
     const meter = new FpsMeter();
     // Counted separately from loop iterations. With ?clock=unguarded the loop
     // runs at display rate while the camera delivers at its own, so a gap
@@ -332,8 +384,14 @@ export function useMirror(): {
     gpuTimerRef.current = gpuTimer;
 
     const wobble = new WobbleMeter();
-    /** Per-invocation landmarker cost, separate from the amortised phase mean. */
+    /** Per-invocation costs, separate from the amortised phase means. */
     const landmarkCost = new Stat();
+    // Fraction of landmark invocations that found a face. D2's denominator
+    // depends on this, so a fixture where it is low is a fixture where coverage
+    // is unreliable — worth knowing rather than discovering as a flaky test.
+    const faceHits = new Stat();
+    const gatherCost = new Stat();
+    const colourCost = new Stat();
 
     let lastReadout = 0;
     let maskSize = '';
@@ -343,6 +401,14 @@ export function useMirror(): {
     let faceAreaPx: number | null = null;
     let lastLandmarkAt = 0;
     let lastHairPixels: number | null = null;
+    let faceMap: FaceMap | null = null;
+    let lastFaceAt = 0;
+    let lastColourAt = 0;
+    let colour: ColourReading | null = null;
+
+    // Same 0.9 factor as the landmarker, for the same reason: an exact interval
+    // test against a frame gap that straddles it silently halves the rate.
+    const colourIntervalMs = flags.colourHz > 0 ? (1000 / flags.colourHz) * 0.9 : Infinity;
 
     // 0.9 of the nominal interval. At landmarkHz=30 against a 30fps camera the
     // frame gap lands either side of 33.33ms, so an exact test fails on roughly
@@ -366,10 +432,29 @@ export function useMirror(): {
         lastLandmarkAt = tStart;
         const result = landmarks.landmarker.detectForVideo(video, tStart);
         const face = result.faceLandmarks[0];
-        faceAreaPx =
+        const area =
           face === undefined
             ? null
             : (faceRegionFrom(face, video.videoWidth, video.videoHeight)?.areaPx ?? null);
+        // The same landmarks also bound where skin may be sampled from (D6).
+        const map = face === undefined ? null : faceMapFrom(face);
+
+        // A miss is held rather than propagated. The detector drops a face on
+        // the odd frame — measured on three of six fixtures — and a face does
+        // not actually vanish for 100ms and come back. Publishing the miss
+        // makes coverage read "no face" intermittently and, before the sample
+        // sets carried their own geometry, silently disabled the D6 feature
+        // exclusion for that reading. Cleared only after a sustained absence,
+        // which is someone genuinely leaving the frame.
+        faceHits.push(area === null ? 0 : 1);
+        if (area !== null) {
+          faceAreaPx = area;
+          faceMap = map;
+          lastFaceAt = tStart;
+        } else if (tStart - lastFaceAt > FACE_HOLD_MS) {
+          faceAreaPx = null;
+          faceMap = null;
+        }
         const cost = performance.now() - tStart;
         landmarkCost.push(cost);
         timer.record('landmarks', cost);
@@ -441,6 +526,67 @@ export function useMirror(): {
             lastHairPixels = counted;
             wobble.push(counted);
           }
+
+          // Colour (D6, D7, D8). Two halves on two clocks: the GPU gather runs
+          // at the colour cadence, and the CPU fit runs whenever a readback
+          // lands, which is a few frames later.
+          const tGather = performance.now();
+          let gathered = false;
+
+          if (flags.colourHz > 0 && feathered !== null && tGather - lastColourAt >= colourIntervalMs) {
+            lastColourAt = tGather;
+            gathered = true;
+
+            // Queue the next box, then sample inside the previous one. A box is
+            // a frame or two stale; a head does not move far in 60ms, and the
+            // alternative is a stall.
+            bounds.measure(feathered, width, height);
+            const box = bounds.latest;
+
+            if (box !== null && counted !== null && counted > 0) {
+              sampler.measureHair(
+                graph.frame,
+                feathered,
+                {
+                  x0: box.minX / width,
+                  y0: box.minY / height,
+                  x1: (box.maxX + 1) / width,
+                  y1: (box.maxY + 1) / height,
+                },
+                counted / box.areaPx,
+              );
+            }
+
+            if (faceMap !== null) {
+              // Landmarks are video coordinates with y down; the frame texture
+              // is uploaded flipped, so v runs the other way. The conversion
+              // happens here, at the one place the two spaces meet.
+              const face = ovalBox(faceMap);
+              sampler.measureSkin(
+                graph.frame,
+                maskTexture,
+                { x0: face.x0, y0: 1 - face.y1, x1: face.x1, y1: 1 - face.y0 },
+                SelfieClass.FaceSkin,
+                [flags.flipMaskX ? 1 : 0, flags.flipMaskY ? 1 : 0],
+                faceMap,
+              );
+            }
+          }
+
+          const gatherMs = gathered ? performance.now() - tGather : 0;
+          if (gathered) gatherCost.push(gatherMs);
+          // Recorded on every frame, zero on the ones it did not run: the phase
+          // mean has to share `iteration`'s per-frame denominator.
+          timer.record('gather', gatherMs);
+
+          const tColour = performance.now();
+          const landed = sampler.collect();
+          if (landed && sampler.hair !== null && sampler.skin !== null) {
+            colour = readColour(sampler.hair, sampler.skin);
+          }
+          const colourMs = performance.now() - tColour;
+          if (landed) colourCost.push(colourMs);
+          timer.record('colour', colourMs);
         } finally {
           // Unconditional, and after every use of the texture: close() releases
           // the mask's GPU resources.
@@ -480,6 +626,7 @@ export function useMirror(): {
                 gpuInferenceMs: gpu.inference,
                 gpuRenderMs: gpu.render,
                 faceAreaPx,
+                faceHitRate: faceHits.mean,
                 hairPixels: stats.hairPixels,
                 faceNormalisedCoverage:
                   stats.hairPixels !== null && faceAreaPx !== null && faceAreaPx > 0
@@ -492,18 +639,58 @@ export function useMirror(): {
                 wobblePx: wobble.wobblePx,
                 landmarkCostMs: { mean: landmarkCost.mean, worst: landmarkCost.worst },
                 landmarkers: liveLandmarkerCount(),
+                colour,
+                hairBoxAreaPx: bounds.latest?.areaPx ?? null,
+                gatherCostMs: { mean: gatherCost.mean, worst: gatherCost.worst },
+                colourCostMs: { mean: colourCost.mean, worst: colourCost.worst },
               }
             : prev,
         );
       }
     };
 
-    // Warm the segmenter too, for the same reason as the landmarker: the first
+    // Warm the whole pipeline, for the same reason as the landmarker: the first
     // segmentForVideo pays initialisation (~1.9s worst observed) and leaving it
     // inside the measured window makes the inference mean unreadable.
+    //
+    // This warms more than the segmenter. The first run of every GPU path pays
+    // one-off costs — program link, render target allocation, the first PBO and
+    // the first fence — and the colour gather has all four. Paying them here
+    // puts them in the startup the user is already waiting through, and keeps
+    // them out of the phase means.
     try {
       segmenter.segmenter.segmentForVideo(video, performance.now(), (result) => {
-        result.close();
+        try {
+          const categoryMask = result.categoryMask;
+          if (categoryMask === undefined) return;
+
+          const width = categoryMask.width;
+          const height = categoryMask.height;
+          graph.render(video, categoryMask.getAsWebGLTexture(), width, height, SelfieClass.Hair, {
+            featherRadius: flags.featherRadius,
+            showMask: flags.overlay,
+            sync: false,
+            flipMaskX: flags.flipMaskX,
+            flipMaskY: flags.flipMaskY,
+          });
+
+          const feathered = graph.featheredMask;
+          if (feathered === null) return;
+
+          stats.measure(feathered, width, height);
+          bounds.measure(feathered, width, height);
+          sampler.measureHair(graph.frame, feathered, { x0: 0, y0: 0, x1: 1, y1: 1 }, 1);
+          sampler.measureSkin(
+            graph.frame,
+            categoryMask.getAsWebGLTexture(),
+            { x0: 0, y0: 0, x1: 1, y1: 1 },
+            SelfieClass.FaceSkin,
+            [flags.flipMaskX ? 1 : 0, flags.flipMaskY ? 1 : 0],
+            null,
+          );
+        } finally {
+          result.close();
+        }
       });
     } catch {
       // Non-fatal; the loop reports its own failures.
@@ -527,6 +714,7 @@ export function useMirror(): {
       gpuTimingAvailable: gpuTimer.available,
       landmarkHz: flags.landmarkHz,
       landmarkers: liveLandmarkerCount(),
+      colourHz: sampler.available ? flags.colourHz : 0,
       maskStatsAvailable: stats.available,
       maskStatsReason: stats.unavailableReason,
       segmenters: liveSegmenterCount(),

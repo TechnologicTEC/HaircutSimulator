@@ -143,6 +143,53 @@ distinct camera frames. Do not compare the two figures without accounting for th
   white-paper test was invalid (introducing a white sheet changes the scene, so auto white
   balance re-converges on it). Not blocking — see D6.
 
+## 4.2 Colour measurement across the fixture set
+
+Measured in the app at 640×480, GPU delegate, colour at 3Hz, sampled 3s into each clip.
+Chroma and lightness are **after** the D6 normalisation against face-skin, in OKLab.
+
+| Fixture | Chroma | Lightness | Samples | Grid | Density | D7 verdict |
+|---|---|---|---|---|---|---|
+| `thick-straight-dark` (black) | 0.017 | 0.489 | 984 | 47 | 52% | uncertain |
+| `thin-receding-grey` | 0.021 | 0.572 | 966 | 49 | 44% | **neutral** |
+| `dark-blonde` | 0.026 | 0.286 | 982 | 52 | 49% | chromatic |
+| `curly-blonde` | 0.050 | 0.615 | 996 | 44 | 53% | chromatic |
+| `long-brown` | 0.050 | 0.478 | 1018 | 43 | 57% | chromatic |
+| `blonde` | 0.060 | 0.539 | 969 | 46 | 49% | chromatic |
+
+Run-to-run variation on chroma is roughly ±0.01, because the head moves and the sampling
+instant differs. Any threshold within 0.01 of a fixture's value is not a real boundary.
+
+**Black hair has the lowest chroma in the set — below the grey-haired subject.** This is
+the finding that amends D7, and it is physical rather than a defect: chroma is
+colourfulness, and white hair and black hair are both achromatic. See the D7 amendment.
+
+**Sampling density (D8).** Restricting sampling to the hair's own bounding box lifts local
+density to 44–57% on every fixture, against 1.5% of frame area for `thin-receding-grey`.
+The adaptive grid then holds valid samples between 966 and 1018 across a 5.7× range of hair
+coverage — against 74 in the spike. The bounding box does most of the work; the grid is the
+fine adjustment that keeps the count flat.
+
+**A single bounding rectangle is sufficient.** The concern was long hair either side of a
+face making the box large and sparse. Measured: `long-brown` 57% and `curly-blonde` 53%,
+the two highest in the set. No tiled fallback is needed.
+
+**Face-skin class 3 includes lips, eyes and brows.** Measured directly: of the sample slots
+landing inside a facial feature, essentially all were classified face-skin. Their medians
+sit 0.02–0.36 from the feature-excluded median in OKLab, lips and eyes worst. The median
+estimator absorbs most of it — excluding features moves the reference by 0.002–0.012 — but
+that is up to 40% of the D7 neutral chroma threshold, so the exclusion is kept.
+
+**Face detection rate is not uniform.** The landmarker finds a face on 97–100% of calls on
+four fixtures, but **56% on `curly-blonde` and 63% on `long-brown`** — long hair across the
+face. Face area is a denominator for D2 and a sampling hint for D6, so it is held for up to
+2s after a miss rather than published as "no face"; without that, coverage read as missing
+intermittently on exactly those two clips.
+
+**Cost.** 0.03ms per frame for the GPU gather and 0.40ms for the CPU fit and readback poll,
+amortised — 0.43ms of a 33.3ms budget. Per invocation the gather is 0.32ms. Frame rate is
+unchanged at the camera ceiling (30.03fps), and `unaccounted` is +0.11ms.
+
 ---
 
 ## 5. Decisions
@@ -187,12 +234,47 @@ human skin tones, making it a usable illuminant reference. A ratio against skin 
 shared multiplicative factor — illuminant, exposure, white balance — so it is correct
 regardless of which of those is the actual cause.
 
-**D7 — Neutrality is detected and reported explicitly.**
-After normalisation, chroma below threshold reports "grey / white / unpigmented". Emitting
-`#553f33` for grey hair is a confident wrong answer, not a near miss.
+*Clarified during implementation. The division happens in **LMS**, before the cube root —
+not as a subtraction in OKLab.* The illuminant is a per-channel gain on linear cone
+response, so `(k·hair) / (k·skin) = hair/skin` cancels it exactly. OKLab is a linear
+transform of LMS^(1/3), so the same operation done there does **not** cancel:
+`(k·h)^⅓ − (k·s)^⅓ = k^⅓(h^⅓ − s^⅓)`. The `k^⅓` survives and the measurement stays
+contaminated by the room. The subtraction is the obvious reading of "relative to skin" plus
+"arithmetic in OKLab" and it is wrong; `tests/colour.test.ts` fails if anyone reintroduces
+it. Clustering and thresholds still happen in OKLab, after the division.
+
+Dividing by skin also divides out skin's own colour, so the ratio is multiplied by a
+canonical skin value to put neutral back at neutral. What survives is the subject's skin
+divided into the canonical one — **a residual correlated with skin tone**, small in chroma
+because skin chromaticity varies far less across people than skin lightness, larger in L.
+The reported lightness is therefore "relative to this person's skin", not absolute
+reflectance. This is the main argument for D7's uncertain band.
+
+**D7 — Neutrality is detected and reported explicitly, on two axes, with three outcomes.**
+Emitting `#553f33` for grey hair is a confident wrong answer, not a near miss.
+
+*Amended after measuring all six fixtures — see §4.2.* The original rule thresholds on
+chroma alone, and that is not sufficient: **black hair measured the lowest chroma in the
+set (0.017), below the grey-haired subject (0.021)**. Any chroma threshold low enough to
+exclude pigmented hair but high enough to catch grey catches black hair first — the same
+confident wrong answer, aimed at a different person. Chroma is colourfulness, and white and
+black hair are both achromatic; what separates them is lightness.
+
+So unpigmented means achromatic **and** light, and the verdict is three-way — neutral,
+uncertain, chromatic — rather than binary. The thresholds are provisional: they rest on one
+grey-haired subject, run-to-run variation is ±0.01, and D6's residual lands partly in the
+quantity being thresholded. Very dark achromatic hair reports uncertain by design, because
+the measurement genuinely cannot tell black from unpigmented.
 
 **D8 — Sampling density scales inversely with coverage.**
 74 samples for a k=4 fit is too thin to trust.
+
+*Implemented as two mechanisms, measured in §4.2.* Sampling is restricted to the hair's own
+bounding box, computed by a GPU min/max reduction — this raises local density from 1.5% of
+frame area to 44–57% and does most of the work. The sample grid is then sized from measured
+density to target ~1024 valid samples, which holds the count between 966 and 1018 across a
+5.7× range of coverage. Below 256 valid samples no colour is reported at all, which is also
+the D10 handoff signal.
 
 **D9 — Recolour sets chroma from the target, scaled by per-pixel lightness. It does not
 rotate existing chroma.**
@@ -272,3 +354,20 @@ part of what the project demonstrates.
   wrong rather than merely noisy: warmup inside the measured window, and averaging two
   quantities over different denominators. Check both when adding any new timing. Written up in
   the `camera-testing` skill.
+
+- **The D7 thresholds rest on one grey-haired subject.** §4.2 has the numbers. The gap
+  between grey and the nearest pigmented fixture is 0.005 in chroma against ±0.01 run-to-run
+  variation, so the boundary is inside the noise and the uncertain band is doing the real
+  work. This does not widen without more grey-haired and white-haired subjects, and the
+  same applies to the lightness axis, where the black/grey separation is 0.083.
+
+- **D6's residual is correlated with skin tone.** The ratio cancels the illuminant exactly,
+  but re-imposing a canonical skin leaves `subject skin / canonical skin` in the result —
+  small in chroma, larger in L. Every fixture in the set would need to span skin tone to
+  measure how large, and none of them was shot for that. Until then the reported lightness
+  is relative to the subject's own skin and must not be presented as absolute.
+
+- **Face detection fails 37–44% of the time on the two long-hair fixtures** (§4.2). Handled
+  by holding the last face for 2s, which is a mitigation rather than a fix. If this holds on
+  more long-hair subjects it affects D2 coverage and D10 gating, both of which take face
+  area as a denominator.

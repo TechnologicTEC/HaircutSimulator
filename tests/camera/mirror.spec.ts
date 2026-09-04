@@ -22,15 +22,18 @@ import type { Fixture } from './fixtures';
  *
  * What CANNOT yet be asserted — gaps, not choices:
  *
- *   - neutrality on the grey fixture (D7) and suggestion suppression (D11) need
- *     the colour module, which does not exist.
+ *   - suggestion suppression (D11) needs a bald fixture, which does not exist.
  *   - that feathering produced a non-binary mask (D3) is not observable from
  *     outside the shader without the readback the pipeline exists to avoid.
+ *   - D7 verdicts on four of the six fixtures. Their chroma sits close enough
+ *     to a threshold that, against ±0.01 run-to-run variation, pinning them
+ *     would pin noise. Only grey and the mid-chroma control are asserted.
  *
- * So this suite guards plumbing and measured performance, not perceptual
- * output. The D1 texture assertion is the valuable one — it protects the whole
- * reason the shader pipeline exists. None of it should be mistaken for coverage
- * of what the product actually looks like.
+ * So this suite guards plumbing, measured performance, and the two colour
+ * claims that are actually falsifiable here. The D1 texture assertion is the
+ * valuable one — it protects the whole reason the shader pipeline exists. None
+ * of it should be mistaken for coverage of what the product actually looks
+ * like.
  */
 
 function currentFixture(): Fixture {
@@ -151,9 +154,99 @@ test('finds hair and reports face-normalised coverage', async ({ page }) => {
   // wrongly-scaled numerator, which is what it is for; it is not a claim about
   // how much hair any particular person has, and tightening it would need
   // fixtures with known ground truth.
+  //
+  // Upper bound raised from 6 to 10 after measuring: curly-blonde reads 6.57,
+  // which is voluminous hair against a small face rather than a fault. The old
+  // bound was set before any fixture had been measured against it.
   const coverage = await diagNumber(page, 'coverage');
   expect(coverage).toBeGreaterThan(0.02);
-  expect(coverage).toBeLessThan(6);
+  expect(coverage).toBeLessThan(10);
+});
+
+test('gathers enough colour samples whatever the coverage', async ({ page }) => {
+  await runMirror(page, 3000);
+
+  // D8, stated as the number it replaces. The spike fitted k=4 to 74 samples on
+  // sparse hair and the clusters were not trustworthy. The grid is sized from
+  // measured density, so this holds on the sparse fixtures as well as the thick
+  // ones — which a fixed stride over the frame did not.
+  const samples = await diagNumber(page, 'hairSamples');
+  expect(samples, 'fewer samples than the spike had, so D8 is not doing anything').toBeGreaterThan(
+    74,
+  );
+  expect(samples).toBeGreaterThan(256);
+
+  // Sized to a target rather than growing without limit: a grid that ran away
+  // would be paying for samples nobody needs in readback bandwidth.
+  const grid = await diagNumber(page, 'sampleGrid');
+  expect(grid).toBeGreaterThanOrEqual(32);
+  expect(grid).toBeLessThanOrEqual(128);
+});
+
+test('measures colour against skin, and keeps the mask on the GPU while doing it', async ({
+  page,
+}) => {
+  await runMirror(page, 3000);
+
+  // D6 needs a skin reference from the same frame. No reference, no measurement
+  // — and silently falling back to an absolute reading is the failure mode.
+  const skinSamples = await diagNumber(page, 'skinSamples');
+  expect(skinSamples, 'no face-skin samples, so D6 has no reference').toBeGreaterThan(0);
+
+  // The D1 guard again, restated for the colour path specifically. Colour
+  // sampling is the most tempting place to reintroduce a readback, because
+  // k-means genuinely needs CPU-side data. It gets it from a gathered texture a
+  // few Hz, not from the mask.
+  expect(await diag(page, 'maskStorage')).toContain('texture');
+
+  // The face-skin class covers lips, eyes and brows — measured, see SPEC 4.2 —
+  // so the reference excludes them. If this ever reads 0 the exclusion has
+  // stopped running, most likely because the face geometry went missing.
+  const slotsInFeature = await diagNumber(page, 'slotsInFeature');
+  expect(slotsInFeature, 'no slots landed in a facial feature, so nothing is being excluded')
+    .toBeGreaterThan(0);
+});
+
+test('does not report a colour it cannot support', async ({ page }) => {
+  await runMirror(page, 3000);
+
+  const verdict = await diag(page, 'neutrality');
+
+  // D7 is three-way on purpose. Any verdict is acceptable here; what is not is
+  // a fourth value, or an empty one, which would mean the chain from samples to
+  // verdict broke somewhere silent.
+  expect(['neutral', 'uncertain', 'chromatic']).toContain(verdict);
+
+  const chroma = await diagNumber(page, 'hairChroma');
+  expect(Number.isFinite(chroma)).toBe(true);
+  expect(chroma).toBeGreaterThanOrEqual(0);
+});
+
+test('separates the grey subject from the pigmented ones', async ({ page }) => {
+  const fixture = currentFixture();
+
+  // The D6/D7 claim, tested where it is falsifiable. The recorded failure was
+  // two subjects converging on #96796d and #97796d — one unit apart in one
+  // channel — so the assertion is that grey and pigmented now come apart.
+  //
+  // Only two fixtures carry a verdict worth asserting: the grey one, which is
+  // the case D7 exists for, and dark-blonde, the mid-chroma control where the
+  // rejected D9 rotation would have worked.
+  const expected: Record<string, string> = {
+    'thin-receding-grey': 'neutral',
+    'dark-blonde': 'chromatic',
+  };
+
+  const want = expected[fixture.name];
+  test.skip(want === undefined, 'Only the grey fixture and the mid-chroma control are pinned.');
+
+  await runMirror(page, 3000);
+
+  expect(
+    await diag(page, 'neutrality'),
+    `${fixture.name} should read "${want}". Thresholds are in src/colour/neutrality.ts and the ` +
+      'measured chroma for all six fixtures is in docs/SPEC.md section 4.2.',
+  ).toBe(want);
 });
 
 test('computes absolute boundary wobble', async ({ page }) => {

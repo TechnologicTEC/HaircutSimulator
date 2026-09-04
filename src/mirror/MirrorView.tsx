@@ -18,10 +18,15 @@ const PHASE_LABEL = {
   feather: 'feather (2 passes)',
   reduce: 'mask sum (GPU reduce)',
   composite: 'composite',
+  gather: 'colour gather (amortised)',
+  colour: 'colour fit (amortised)',
   sync: 'finish() [?sync=1]',
 } as const;
 
 const ms = (value: number): string => value.toFixed(2);
+
+/** Three decimals: chroma differences that decide D7 live in the third place. */
+const lab = (value: number): string => value.toFixed(3);
 
 /**
  * One diagnostics cell.
@@ -243,6 +248,15 @@ export function MirrorView() {
               raw={state.faceAreaPx ?? ''}
             />
             <Diag
+              label="Face detection rate"
+              name="faceHitRate"
+              value={
+                state.landmarkHz === 0 ? '—' : `${(state.faceHitRate * 100).toFixed(0)}% of calls`
+              }
+              raw={state.faceHitRate}
+              bad={state.landmarkHz > 0 && state.faceHitRate < 0.5}
+            />
+            <Diag
               label="Hair pixels (GPU sum)"
               name="hairPixels"
               value={
@@ -285,6 +299,109 @@ export function MirrorView() {
                   : `${state.landmarkCostMs.mean.toFixed(2)} / ${state.landmarkCostMs.worst.toFixed(2)} ms`
               }
               raw={state.landmarkCostMs.mean}
+            />
+            <Diag
+              label="Colour rate"
+              name="colourHz"
+              value={state.colourHz === 0 ? 'off' : `${state.colourHz} Hz`}
+              raw={state.colourHz}
+            />
+            <Diag
+              label="Hair box (D8 denominator)"
+              name="hairBoxAreaPx"
+              value={
+                state.hairBoxAreaPx === null
+                  ? '—'
+                  : `${Math.round(state.hairBoxAreaPx).toLocaleString()} px²`
+              }
+              raw={state.hairBoxAreaPx ?? ''}
+            />
+            <Diag
+              label="Sample grid"
+              name="sampleGrid"
+              value={state.colour === null ? '—' : `${state.colour.grid}x${state.colour.grid}`}
+              raw={state.colour?.grid ?? ''}
+            />
+            <Diag
+              label="Valid hair samples"
+              name="hairSamples"
+              value={
+                state.colour === null
+                  ? '—'
+                  : `${state.colour.hairSamples}${state.colour.insufficient ? ' (insufficient)' : ''}`
+              }
+              raw={state.colour?.hairSamples ?? ''}
+              bad={state.colour?.insufficient === true}
+            />
+            <Diag
+              label="Skin samples (clean / feature)"
+              name="skinSamples"
+              value={
+                state.colour === null
+                  ? '—'
+                  : `${state.colour.skin.count} / ${state.colour.skin.featureCount}`
+              }
+              raw={state.colour?.skin.count ?? ''}
+            />
+            <Diag
+              label="Slots inside a feature"
+              name="slotsInFeature"
+              value={
+                state.colour === null
+                  ? '—'
+                  : `${state.colour.skin.slotsInFeature} (${state.colour.skin.featureCount} classed skin)`
+              }
+              raw={state.colour?.skin.slotsInFeature ?? ''}
+            />
+            <Diag
+              label="Feature exclusion shift"
+              name="exclusionShift"
+              value={state.colour === null ? '—' : lab(state.colour.skin.exclusionShift)}
+              raw={state.colour?.skin.exclusionShift ?? ''}
+            />
+            <Diag
+              label="Hair chroma (normalised)"
+              name="hairChroma"
+              value={state.colour?.hair == null ? '—' : lab(state.colour.hair.chroma)}
+              raw={state.colour?.hair?.chroma ?? ''}
+            />
+            <Diag
+              label="Hair lightness (median)"
+              name="hairL"
+              value={state.colour?.hair == null ? '—' : lab(state.colour.hair.representative.L)}
+              raw={state.colour?.hair?.representative.L ?? ''}
+            />
+            <Diag
+              label="Neutrality (D7)"
+              name="neutrality"
+              value={
+                state.colour === null
+                  ? '—'
+                  : state.colour.insufficient
+                    ? 'no reading — too few samples'
+                    : (state.colour.neutrality?.description ?? '—')
+              }
+              raw={state.colour?.neutrality?.verdict ?? ''}
+            />
+            <Diag
+              label="Hair lightness (p5–p95)"
+              name="hairLightness"
+              value={
+                state.colour?.hair == null
+                  ? '—'
+                  : `${lab(state.colour.hair.lightnessLow)} – ${lab(state.colour.hair.lightnessHigh)}`
+              }
+              raw={state.colour?.hair?.lightnessLow ?? ''}
+            />
+            <Diag
+              label="Colour cost (per call)"
+              name="colourCost"
+              value={
+                state.colourHz === 0
+                  ? '—'
+                  : `gather ${state.gatherCostMs.mean.toFixed(2)} / fit ${state.colourCostMs.mean.toFixed(2)} ms`
+              }
+              raw={state.gatherCostMs.mean}
             />
             <Diag
               label="Live landmarkers"
@@ -333,6 +450,40 @@ export function MirrorView() {
                   <td>{ms(unaccountedMs(phases))}</td>
                   <td>—</td>
                 </tr>
+              </tbody>
+            </table>
+          ) : null}
+
+          {state.colour !== null ? (
+            <table className="phases">
+              <caption>
+                What the face-skin class actually covers. A high count against a facial feature
+                means the segmenter classes that feature as skin, and leaving it in would bias
+                the D6 reference by the distance shown. Distance is OKLab, against the
+                feature-excluded median.
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Region</th>
+                  <th scope="col">Samples</th>
+                  <th scope="col">Distance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {state.colour.skin.audit.map((entry) => (
+                  <tr key={entry.feature}>
+                    <th scope="row">{entry.feature}</th>
+                    <td data-diag={`skinFeature-${entry.feature}`} data-value={entry.count}>
+                      {entry.count}
+                    </td>
+                    <td
+                      data-diag={`skinFeatureDistance-${entry.feature}`}
+                      data-value={entry.distance}
+                    >
+                      {entry.medianOkLab === null ? '—' : lab(entry.distance)}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           ) : null}

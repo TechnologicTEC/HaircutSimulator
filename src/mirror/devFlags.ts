@@ -13,6 +13,8 @@ import type { FrameClock } from '../vision/frameSource';
  *                                    attributed to the frame that caused it
  *   ?flipmask=0|1                    mirror the mask vertically
  *   ?flipmaskx=0|1                   mirror the mask horizontally
+ *   ?landmarks=N|off                 face landmarker rate in Hz (D2, D5)
+ *   ?colour=N|off                    colour measurement rate in Hz (D6, D7, D8)
  *
  * The two flip flags exist because MediaPipe's mask orientation was derived by
  * reading their bundle and the derivation was wrong. Defaults below are the
@@ -28,7 +30,23 @@ export interface DevFlags {
   flipMaskX: boolean;
   /** Landmarker rate in Hz. 0 disables it, which also disables D2 coverage. */
   landmarkHz: number;
+  /** Colour measurement rate in Hz. 0 disables D6/D7 entirely. */
+  colourHz: number;
 }
+
+/**
+ * 3Hz.
+ *
+ * Colour changes more slowly than anything else measured here — more slowly
+ * than face geometry, which already runs at 10Hz. What moves it is the person
+ * turning towards a window, not the frame advancing.
+ *
+ * The cadence is also the whole cost story. Sampling is a GPU gather plus an
+ * async readback of a few tens of KB; at 3Hz that is well under a millisecond
+ * of amortised per-frame cost, and none of it is a stall. Running it per frame
+ * would buy nothing, because the answer would be the same answer 30 times.
+ */
+export const DEFAULT_COLOUR_HZ = 3;
 
 /**
  * 10Hz, chosen after measuring rather than assumed.
@@ -81,12 +99,17 @@ export function readDevFlags(search: string): DevFlags {
     flipMaskY: readBooleanFlag(params.get('flipmask'), DEFAULT_FLIP_MASK_Y),
     flipMaskX: readBooleanFlag(params.get('flipmaskx'), DEFAULT_FLIP_MASK_X),
     landmarkHz: readLandmarkHz(params.get('landmarks')),
+    colourHz: readRateFlag(params.get('colour'), DEFAULT_COLOUR_HZ),
   };
 }
 
 function readLandmarkHz(raw: string | null): number {
-  if (raw === null) return DEFAULT_LANDMARK_HZ;
+  return readRateFlag(raw, DEFAULT_LANDMARK_HZ);
+}
+
+function readRateFlag(raw: string | null, fallback: number): number {
+  if (raw === null) return fallback;
   if (raw === 'off' || raw === '0') return 0;
   const parsed = Number.parseFloat(raw);
-  return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 60) : DEFAULT_LANDMARK_HZ;
+  return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 60) : fallback;
 }

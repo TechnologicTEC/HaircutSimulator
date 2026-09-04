@@ -70,15 +70,56 @@ the background changed the reading.
 A ratio against skin cancels any shared multiplicative factor — illuminant, exposure, white
 balance — so it is correct without needing to know which one is responsible.
 
+### The ratio goes in LMS, not OKLab. Do not "simplify" it.
+
+The illuminant is a per-channel gain on linear cone response, so the division has to happen
+in LMS, **before** the cube root:
+
+```
+(k · hair) / (k · skin) = hair / skin          ✅ k cancels exactly
+```
+
+Doing the equivalent in OKLab — convert both, subtract — reads like the obvious combination
+of "measure relative to skin" and "arithmetic in OKLab", and it does not work. OKLab is a
+linear transform of LMS^(1/3), so:
+
+```
+(k·h)^⅓ − (k·s)^⅓ = k^⅓ · (h^⅓ − s^⅓)         ❌ k^⅓ survives
+```
+
+The measurement stays contaminated by the room, which is the exact failure D6 exists to fix.
+`tests/colour.test.ts` demonstrates both halves with numbers and fails if the subtraction is
+reintroduced. Cluster and threshold in OKLab, after the division.
+
+Dividing by skin also divides out skin's own colour, so the ratio is multiplied by a
+canonical skin value — otherwise a neutral grey divided by warm skin comes back blue and
+neutrality never fires. The residual is `subject skin / canonical skin`, which is
+**correlated with skin tone**: small in chroma, larger in lightness. Reported lightness is
+relative to the subject's skin, never absolute reflectance.
+
+### Sample from face skin, not from the face-skin class
+
+Measured: class 3 **includes lips, eyes and brows**. Their medians sit 0.02–0.36 from clean
+skin in OKLab. Use the landmark contours to exclude them; a median estimator absorbs most of
+the rest, but not all of it.
+
 Other rules:
 
-- All colour arithmetic in **OKLab**. Never sRGB.
+- All colour arithmetic in **OKLab**. Never sRGB. The LMS division above is upstream of
+  OKLab, not an exception to this.
 - **Sampling density scales inversely with coverage** (D8). A fixed stride gave 74 samples for
-  a k=4 fit on sparse hair. Too thin to trust.
-- k-means seeded by luminance spread, so clusters map lowlight → highlight in order.
-- **Detect neutrality explicitly** (D7). After normalisation, chroma below threshold reports
-  "grey / white / unpigmented". Never emit a brown hex for grey hair — that is a confident
-  wrong answer, and it lands on exactly the users who most need care.
+  a k=4 fit on sparse hair. Too thin to trust. Restrict sampling to the hair's own bounding
+  box first — that lifts local density from 1.5% to ~50% and does most of the work — then
+  size the grid from measured density to hold the valid-sample count near target.
+- k-means seeded by luminance spread, so clusters map lowlight → highlight in order. Seeding
+  by percentile also makes the fit **deterministic**, without which no fixture test can assert
+  anything about the result.
+- **Detect neutrality on two axes, and allow three answers** (D7). Never emit a brown hex for
+  grey hair — that is a confident wrong answer, and it lands on exactly the users who most
+  need care. But chroma alone will not do it: measured, **black hair has lower chroma than
+  the grey-haired subject** (0.017 vs 0.021, SPEC §4.2). White and black hair are both
+  achromatic; lightness is what separates them. So unpigmented means achromatic AND light,
+  and anything achromatic but dark reports uncertain rather than guessing.
 - The detected colour is a **suggestion the user can correct**, never a silent default (D11).
 
 ## Recolouring

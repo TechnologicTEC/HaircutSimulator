@@ -90,6 +90,22 @@ measurement.
 - Colour assertions must be relative to sampled skin, never absolute hex. Absolute hex values
   are contaminated by illuminant and will pass or fail depending on the room the fixture was
   shot in.
+- Face-normalised coverage measures 0.53–6.57 across the set. The assertion bound is 0.02–10,
+  which catches a broken denominator and nothing finer.
+- Normalised chroma varies **±0.01 run to run** on the same fixture, because the head moves
+  and the sampling instant differs. Do not assert a colour threshold inside that band, and do
+  not read a 0.005 difference between two fixtures as a separation.
+
+### Face detection is not uniform across the set
+
+The landmarker finds a face on 97–100% of calls on four fixtures, but **56% on
+`curly-blonde` and 63% on `long-brown`** — long hair across the face. Anything taking face
+area as a denominator (D2 coverage, D10 gating, D6's skin region) will intermittently have
+nothing to work with on those two clips.
+
+The app holds the last face for 2s to bridge this. When writing a test that reads face area,
+be aware you are reading a held value on those fixtures, and that a test asserting it is
+present is really asserting the hold works.
 
 ## Measurement traps
 
@@ -135,7 +151,12 @@ this reason. Check the achieved rate rather than the requested one.
 
 Good assertions: mask is present, coverage is in range, neutrality detector fires on the grey
 fixture, suggestion is suppressed on the bald fixture, Studio handoff triggers on the thin
-fixture.
+fixture, valid colour samples stay above the 74 the spike managed.
+
+Only two fixtures carry a pinned D7 verdict: `thin-receding-grey` (neutral, the case D7
+exists for) and `dark-blonde` (chromatic, the mid-chroma control). The other four are left
+unasserted because their verdicts sit close enough to a boundary that pinning them would be
+pinning noise.
 
 **Wobble is not currently one of them.** It is the right gate in principle and D5 states it,
 but no fixture isolates boundary instability from subject motion — see "Missing from the set".
