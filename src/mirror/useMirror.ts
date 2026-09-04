@@ -17,7 +17,13 @@ import { SelfieClass } from '../vision/classes';
 import { acquireGl } from '../pipeline/gl';
 import { RenderGraph, liveRenderGraphCount } from '../pipeline/renderGraph';
 import { GpuTimer } from '../pipeline/gpuProbe';
+import { MaskStats } from '../pipeline/maskStats';
+import { createFaceLandmarker, liveLandmarkerCount } from '../vision/faceLandmarker';
+import type { FaceLandmarks } from '../vision/faceLandmarker';
+import { faceNormalisedCoverage, faceRegionFrom } from '../vision/faceRegion';
+import { WobbleMeter } from '../shared/wobble';
 import { FpsMeter } from '../shared/fps';
+import { Stat } from '../shared/stat';
 import { PhaseTimer } from './phases';
 import type { PhaseReport } from './phases';
 import { readDevFlags } from './devFlags';
@@ -60,6 +66,21 @@ export interface MirrorState {
   gpuTimingAvailable: boolean;
   gpuInferenceMs: { mean: number; worst: number };
   gpuRenderMs: { mean: number; worst: number };
+  /** Landmarker rate in Hz, 0 when disabled. */
+  landmarkHz: number;
+  landmarkers: number;
+  /** Face polygon area in px², from the landmark oval. Null when no face is detected. */
+  faceAreaPx: number | null;
+  /** Hair pixels, from the GPU reduction. Null until the first async readback lands. */
+  hairPixels: number | null;
+  /** D2: hair area as a multiple of face area. Never frame-relative. */
+  faceNormalisedCoverage: number | null;
+  /** D5: standard deviation of the hair pixel count, in pixels, never a CV. */
+  wobblePx: number;
+  /** Per-invocation landmarker cost, as opposed to the amortised phase mean. */
+  landmarkCostMs: { mean: number; worst: number };
+  maskStatsAvailable: boolean;
+  maskStatsReason: string;
 }
 
 const NO_STAT = { mean: 0, worst: 0 } as const;
@@ -93,6 +114,15 @@ const INITIAL: MirrorState = {
   gpuTimingAvailable: false,
   gpuInferenceMs: NO_STAT,
   gpuRenderMs: NO_STAT,
+  landmarkHz: 0,
+  landmarkers: 0,
+  faceAreaPx: null,
+  hairPixels: null,
+  faceNormalisedCoverage: null,
+  wobblePx: 0,
+  landmarkCostMs: NO_STAT,
+  maskStatsAvailable: false,
+  maskStatsReason: '',
 };
 
 /** Publish to React at 4Hz. Re-rendering per frame would distort the number being measured. */
@@ -115,6 +145,8 @@ export function useMirror(): {
   const sourceRef = useRef<FrameSource | null>(null);
   const graphRef = useRef<RenderGraph | null>(null);
   const gpuTimerRef = useRef<GpuTimer | null>(null);
+  const statsRef = useRef<MaskStats | null>(null);
+  const landmarkerRef = useRef<FaceLandmarks | null>(null);
 
   const busyRef = useRef(false);
   const runIdRef = useRef(0);
@@ -138,6 +170,12 @@ export function useMirror(): {
     // between a stop and the next start.
     gpuTimerRef.current?.dispose();
     gpuTimerRef.current = null;
+
+    landmarkerRef.current?.close();
+    landmarkerRef.current = null;
+
+    statsRef.current?.dispose();
+    statsRef.current = null;
 
     graphRef.current?.dispose();
     graphRef.current = null;
@@ -252,6 +290,38 @@ export function useMirror(): {
     const camera = readCameraSettings(stream);
     const flags = readDevFlags(window.location.search);
 
+    let landmarks: FaceLandmarks | null = null;
+    if (flags.landmarkHz > 0) {
+      try {
+        landmarks = await createFaceLandmarker();
+      } catch (err) {
+        if (superseded()) return;
+        fail('model', err instanceof Error ? err.message : String(err));
+        return;
+      }
+      if (superseded()) {
+        landmarks.close();
+        return;
+      }
+      landmarkerRef.current = landmarks;
+
+      // Warm up before the loop starts. The first detectForVideo pays model
+      // initialisation — measured at ~1.9s — and leaving that inside the
+      // measured window poisons the mean badly enough to make `unaccounted` go
+      // negative. It is a cost that has to be paid either way; paying it here
+      // puts it in the startup phase the user is already waiting through.
+      try {
+        landmarks.landmarker.detectForVideo(video, performance.now());
+      } catch {
+        // A failed warmup is not fatal — the per-frame path reports its own
+        // failures, and coverage degrades to unavailable rather than wrong.
+      }
+      if (superseded()) return;
+    }
+
+    const stats = new MaskStats(gl);
+    statsRef.current = stats;
+
     const meter = new FpsMeter();
     // Counted separately from loop iterations. With ?clock=unguarded the loop
     // runs at display rate while the camera delivers at its own, so a gap
@@ -261,11 +331,24 @@ export function useMirror(): {
     const gpuTimer = new GpuTimer(gl);
     gpuTimerRef.current = gpuTimer;
 
+    const wobble = new WobbleMeter();
+    /** Per-invocation landmarker cost, separate from the amortised phase mean. */
+    const landmarkCost = new Stat();
+
     let lastReadout = 0;
     let maskSize = '';
     let maskStorage = '';
     let lastVideoTime = -1;
     let framesInFlight = 0;
+    let faceAreaPx: number | null = null;
+    let lastLandmarkAt = 0;
+    let lastHairPixels: number | null = null;
+
+    // 0.9 of the nominal interval. At landmarkHz=30 against a 30fps camera the
+    // frame gap lands either side of 33.33ms, so an exact test fails on roughly
+    // half the frames and 30Hz silently becomes 15Hz — which then reads as the
+    // landmarker being cheaper than it is.
+    const landmarkIntervalMs = flags.landmarkHz > 0 ? (1000 / flags.landmarkHz) * 0.9 : Infinity;
 
     const onFrame = (): void => {
       const tStart = performance.now();
@@ -275,15 +358,40 @@ export function useMirror(): {
         frameMeter.tick(tStart);
       }
 
+      // Landmarks before segmentation, so its cost is measured on its own
+      // rather than folded into the inference span. Rate-limited: face geometry
+      // changes far more slowly than 30Hz, and this is a second full model
+      // inside a 33.3ms budget.
+      if (landmarks !== null && tStart - lastLandmarkAt >= landmarkIntervalMs) {
+        lastLandmarkAt = tStart;
+        const result = landmarks.landmarker.detectForVideo(video, tStart);
+        const face = result.faceLandmarks[0];
+        faceAreaPx =
+          face === undefined
+            ? null
+            : (faceRegionFrom(face, video.videoWidth, video.videoHeight)?.areaPx ?? null);
+        const cost = performance.now() - tStart;
+        landmarkCost.push(cost);
+        timer.record('landmarks', cost);
+      } else {
+        // Recorded as zero on frames it does not run, so the phase mean is the
+        // amortised per-frame cost rather than the per-invocation cost. Mixing
+        // the two makes `unaccounted` arithmetically invalid — it went negative
+        // — because `iteration` averages over every frame. Per-invocation cost
+        // is reported separately.
+        timer.record('landmarks', 0);
+      }
+
+      const tInferenceStart = performance.now();
       gpuTimer.poll();
       // Two sequential spans, never nested: this one ends the moment the
       // callback is entered, before the render span begins.
       gpuTimer.begin('inference');
 
-      segmenter.segmenter.segmentForVideo(video, tStart, (result) => {
+      segmenter.segmenter.segmentForVideo(video, tInferenceStart, (result) => {
         const tCallback = performance.now();
         gpuTimer.end();
-        timer.record('inference', tCallback - tStart);
+        timer.record('inference', tCallback - tInferenceStart);
 
         try {
           const categoryMask = result.categoryMask;
@@ -317,6 +425,22 @@ export function useMirror(): {
           timer.record('composite', drawn.compositeMs);
           timer.record('sync', drawn.syncMs);
           framesInFlight = drawn.framesInFlight;
+
+          // Sum the mask on the GPU and queue an async readback. The count
+          // feeds D2 coverage and D5 wobble; doing it on the CPU would be the
+          // readback D1 prohibits.
+          const feathered = graph.featheredMask;
+          if (feathered !== null) {
+            const tReduce = performance.now();
+            stats.measure(feathered, width, height);
+            timer.record('reduce', performance.now() - tReduce);
+          }
+
+          const counted = stats.hairPixels;
+          if (counted !== null && counted !== lastHairPixels) {
+            lastHairPixels = counted;
+            wobble.push(counted);
+          }
         } finally {
           // Unconditional, and after every use of the texture: close() releases
           // the mask's GPU resources.
@@ -355,11 +479,36 @@ export function useMirror(): {
                 gpuTimingAvailable: gpuTimer.available,
                 gpuInferenceMs: gpu.inference,
                 gpuRenderMs: gpu.render,
+                faceAreaPx,
+                hairPixels: stats.hairPixels,
+                faceNormalisedCoverage:
+                  stats.hairPixels !== null && faceAreaPx !== null && faceAreaPx > 0
+                    ? faceNormalisedCoverage(stats.hairPixels, {
+                        areaPx: faceAreaPx,
+                        width: 0,
+                        height: 0,
+                      })
+                    : null,
+                wobblePx: wobble.wobblePx,
+                landmarkCostMs: { mean: landmarkCost.mean, worst: landmarkCost.worst },
+                landmarkers: liveLandmarkerCount(),
               }
             : prev,
         );
       }
     };
+
+    // Warm the segmenter too, for the same reason as the landmarker: the first
+    // segmentForVideo pays initialisation (~1.9s worst observed) and leaving it
+    // inside the measured window makes the inference mean unreadable.
+    try {
+      segmenter.segmenter.segmentForVideo(video, performance.now(), (result) => {
+        result.close();
+      });
+    } catch {
+      // Non-fatal; the loop reports its own failures.
+    }
+    if (superseded()) return;
 
     const source = onEachVideoFrame(video, onFrame, flags.clock);
     sourceRef.current = source;
@@ -376,6 +525,10 @@ export function useMirror(): {
       flipMaskX: flags.flipMaskX,
       flipMaskY: flags.flipMaskY,
       gpuTimingAvailable: gpuTimer.available,
+      landmarkHz: flags.landmarkHz,
+      landmarkers: liveLandmarkerCount(),
+      maskStatsAvailable: stats.available,
+      maskStatsReason: stats.unavailableReason,
       segmenters: liveSegmenterCount(),
       renderGraphs: liveRenderGraphCount(),
     }));

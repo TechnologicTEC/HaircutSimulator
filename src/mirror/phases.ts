@@ -23,8 +23,10 @@ import { Stat } from '../shared/stat';
 export const PHASE_NAMES = [
   'iteration',
   'inference',
+  'landmarks',
   'texture',
   'feather',
+  'reduce',
   'composite',
   'sync',
 ] as const;
@@ -66,8 +68,10 @@ export class PhaseTimer {
 export function unaccountedMs(report: PhaseReport): number {
   const parts =
     report.inference.mean +
+    report.landmarks.mean +
     report.texture.mean +
     report.feather.mean +
+    report.reduce.mean +
     report.composite.mean +
     report.sync.mean;
   return report.iteration.mean - parts;

@@ -66,9 +66,8 @@ records that hair colour measurement is dominated by the illuminant rather than 
 that changing only the background changed the reading. A backlit baseline is therefore not a
 neutral-lighting reference — do not treat a colour result from this clip as the unbiased case.
 
-<!-- TODO(fixture-cmd) -->
 ```
-COMMAND NOT RECORDED — see "Missing conversion commands" below
+ffmpeg -i VID_20260903_195214.mp4 -vf "scale=640:480:force_original_aspect_ratio=increase,crop=640:480:(iw-640)/2:0" -pix_fmt yuv420p -an -t 6 tests\fixtures\camera\thick-straight-dark.y4m
 ```
 
 ### `thin-receding-grey.y4m` — sparse mask, neutral colour
@@ -77,9 +76,8 @@ Thin, receding, grey/white hair. The most important fixture in the set: it is wh
 measured failures live. Exercises sparse-mask instability (D4, D5), neutrality detection (D7),
 and the Studio handoff for masks too fine for a live preview (D10).
 
-<!-- TODO(fixture-cmd) -->
 ```
-COMMAND NOT RECORDED
+ffmpeg -i 20260904_171446.mp4 -vf "scale=640:480:force_original_aspect_ratio=increase,crop=640:480:0:150" -pix_fmt yuv420p -an -t 6 tests\fixtures\camera\thin-receding-grey.y4m
 ```
 
 ### `dark-blonde.y4m` — mid-chroma control
@@ -91,9 +89,8 @@ and near-black, both near-zero chroma, where rotating the chroma vector leaves i
 Without this clip a recolouring test cannot distinguish "the implementation is broken" from
 "this input has no chroma to rotate".
 
-<!-- TODO(fixture-cmd) -->
 ```
-COMMAND NOT RECORDED
+ffmpeg -i 20260904_172325.mp4 -vf "scale=640:480:force_original_aspect_ratio=increase,crop=640:480:0:250" -pix_fmt yuv420p -an -t 6 tests\fixtures\camera\dark-blonde.y4m
 ```
 
 ### `blonde.y4m` — high lightness, low chroma
@@ -101,9 +98,8 @@ COMMAND NOT RECORDED
 High lightness with low chroma. Pairs with the grey fixture on the neutrality question from a
 different direction: light but pigmented, rather than light and unpigmented.
 
-<!-- TODO(fixture-cmd) -->
 ```
-COMMAND NOT RECORDED
+ffmpeg -i 20260904_161039.mp4 -vf "scale=640:480:force_original_aspect_ratio=increase,crop=640:480:0:150" -pix_fmt yuv420p -an -t 6 tests\fixtures\camera\blonde.y4m
 ```
 
 ### `curly-blonde.y4m` — texture, light
@@ -116,9 +112,8 @@ different chroma — see "Known gaps".
 150 frames rather than 180. Any test asserting on frame counts or elapsed duration has to read
 the clip's length rather than assume a shared one.
 
-<!-- TODO(fixture-cmd) -->
 ```
-COMMAND NOT RECORDED
+ffmpeg -i 20260904_172200.mp4 -vf "scale=640:480:force_original_aspect_ratio=increase,crop=640:480:0:210" -pix_fmt yuv420p -an -t 6 tests\fixtures\camera\curly-blonde.y4m
 ```
 
 ### `long-brown.y4m` — high coverage, large mask
@@ -127,45 +122,40 @@ Long brown hair. The high-coverage end of the range, and the counterweight to
 `thin-receding-grey`: the two together span the mask-size axis that D4 scales temporal
 smoothing against, and that D5 gates on.
 
-<!-- TODO(fixture-cmd) -->
 ```
-COMMAND NOT RECORDED
+ffmpeg -i 20260904_171701.mp4 -vf "scale=640:480:force_original_aspect_ratio=increase,crop=640:480:0:180" -pix_fmt yuv420p -an -t 6 tests\fixtures\camera\long-brown.y4m
 ```
 
 ---
 
-## Missing conversion commands
+## About the conversion commands
 
-The six `COMMAND NOT RECORDED` blocks above are **not** an oversight to be filled with a
-plausible guess.
-
-The conversion is lossy in the sense that matters here: source resolution, orientation,
-rotation metadata and crop offset are all baked into the output and cannot be recovered from
-the `.y4m`. Reconstructing them by inference would produce commands that look authoritative and
-silently rebuild a *different* set — most likely with clipped hairlines, which is the exact
-failure this document exists to prevent.
-
-They need to be pasted in from the shell history of whoever ran them:
-
-```sh
-history | grep ffmpeg
-```
-
-For reference, the shape of the command and the flags involved:
+All six share a shape:
 
 ```sh
 ffmpeg -i <source> \
-  -vf "transpose=<n>,crop=<w>:<h>:<x>:<y>,scale=640:480" \
-  -pix_fmt yuv420p -r 30 -t <seconds> \
-  <name>.y4m
+  -vf "scale=640:480:force_original_aspect_ratio=increase,crop=640:480:<x>:<y>" \
+  -pix_fmt yuv420p -an -t 6 <name>.y4m
 ```
 
-- `transpose` / `-noautorotate` — for the portrait sources and those carrying rotation metadata
-- `crop=w:h:x:y` — **the per-clip part**, chosen to keep the hairline in frame
-- `-t` — 6s for five clips, 5s for `curly-blonde`
+`scale` with `force_original_aspect_ratio=increase` fills 640×480 and overflows one axis;
+`crop` then takes the 640×480 window. **The crop offset is the per-clip part**, and it is
+chosen to keep the hairline in frame — `y` runs from 0 to 250 across the set. No clip needs
+`transpose`: the scale-and-crop handles both portrait and landscape sources.
 
-Recording the full command verbatim is what makes the set reproducible; recording only the crop
-values is not enough, because the filter order changes what the offsets mean.
+Recording the command verbatim is what makes the set reproducible. Recording only the offsets
+is not enough, because filter order changes what they mean.
+
+### `curly-blonde` is shorter than its command asks for
+
+Its command passes `-t 6`, but the fixture is 150 frames — 5.00s. The source clip ran out
+before the 6-second limit, so the duration is a property of the source, not of the command.
+
+This matters when rebuilding: **re-running that command against a longer re-shoot produces 180
+frames, not 150**, and the integrity test in `tests/camera/mirror.spec.ts` will fail against the
+recorded 150. That failure points at the fixture, which is correct, but the fix is to update the
+frame count in this file and in `tests/camera/fixtures.ts` — not to re-cut the clip to match a
+number that was only ever incidental.
 
 ---
 

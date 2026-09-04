@@ -255,6 +255,17 @@ export class RenderGraph {
     };
   }
 
+  /**
+   * The feathered hair mask from the last render — values in 0..1, one channel.
+   *
+   * This, not the category mask, is what a pixel count must be taken over: the
+   * raw mask holds class indices, so summing it would add up 0s, 1s, 2s and 3s
+   * and produce a number with no meaning.
+   */
+  get featheredMask(): WebGLTexture | null {
+    return this.pong?.texture ?? null;
+  }
+
   /** Fence latency: submission to GPU completion, in ms. */
   get gpuLatency(): { mean: number; worst: number } {
     return { mean: this.fences.latency.mean, worst: this.fences.latency.worst };

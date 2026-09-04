@@ -22,11 +22,6 @@ import type { Fixture } from './fixtures';
  *
  * What CANNOT yet be asserted — gaps, not choices:
  *
- *   - face-normalised coverage (D2, D5) needs face landmarks, and no landmarker
- *     exists. Until one does there is no legitimate coverage assertion
- *     available at all: the frame-relative one is forbidden and the
- *     face-relative one is not computable.
- *   - absolute boundary wobble (D5) is computed nowhere.
  *   - neutrality on the grey fixture (D7) and suggestion suppression (D11) need
  *     the colour module, which does not exist.
  *   - that feathering produced a non-binary mask (D3) is not observable from
@@ -137,6 +132,47 @@ test('makes no cross-origin request while the camera is running', async ({ page 
   await runMirror(page);
 
   expect(foreign, `Cross-origin requests from the camera path: ${foreign.join(', ')}`).toEqual([]);
+});
+
+test('finds hair and reports face-normalised coverage', async ({ page }) => {
+  await runMirror(page, 3000);
+
+  // The mask-is-present assertion, which was not available before the GPU
+  // reduction existed: the count is summed on the GPU and read back
+  // asynchronously, so asking for it costs no stall.
+  const hairPixels = await diagNumber(page, 'hairPixels');
+  expect(hairPixels, 'no hair pixels found in the mask').toBeGreaterThan(0);
+
+  const faceArea = await diagNumber(page, 'faceAreaPx');
+  expect(faceArea, 'no face detected, so coverage has no denominator').toBeGreaterThan(0);
+
+  // D2: hair area as a multiple of face area, never as a fraction of the frame.
+  // The bound is deliberately broad. It catches a broken denominator or a
+  // wrongly-scaled numerator, which is what it is for; it is not a claim about
+  // how much hair any particular person has, and tightening it would need
+  // fixtures with known ground truth.
+  const coverage = await diagNumber(page, 'coverage');
+  expect(coverage).toBeGreaterThan(0.02);
+  expect(coverage).toBeLessThan(6);
+});
+
+test('computes absolute boundary wobble', async ({ page }) => {
+  await runMirror(page, 3000);
+
+  // D5: standard deviation of the hair pixel count in PIXELS, never a relative
+  // CV — relative penalises small masks for being small, which is backwards for
+  // exactly the sparse-hair users most at risk.
+  //
+  // No threshold is asserted, on purpose. As computed this conflates boundary
+  // instability with the subject genuinely moving, and on these fixtures the
+  // head moves: measured 2,000-2,600px against the ~480px SPEC section 4
+  // recorded for a near-static subject. Gating on that number would be gating
+  // on how much the person in the clip moved. Separating the two needs either a
+  // static-subject fixture or normalising against landmark motion, and neither
+  // exists yet.
+  const wobble = await diagNumber(page, 'wobblePx');
+  expect(Number.isFinite(wobble)).toBe(true);
+  expect(wobble).toBeGreaterThanOrEqual(0);
 });
 
 test('holds the frame rate gate on the baseline fixture', async ({ page }) => {

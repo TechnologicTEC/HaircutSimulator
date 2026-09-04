@@ -20,9 +20,19 @@ const WASM_DEST = resolve(root, 'public/mediapipe/wasm');
 
 // Pinned to a version, not `latest`. A model that changes under you silently
 // invalidates every measurement in docs/SPEC.md §4.
-const MODEL_URL =
-  'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite';
-const MODEL_DEST = resolve(root, 'public/models/selfie_multiclass_256x256.tflite');
+const MODELS = [
+  {
+    url: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite',
+    dest: resolve(root, 'public/models/selfie_multiclass_256x256.tflite'),
+    label: 'selfie_multiclass_256x256.tflite',
+  },
+  {
+    // Face landmarks supply the face-area denominator for D2 coverage.
+    url: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+    dest: resolve(root, 'public/models/face_landmarker.task'),
+    label: 'face_landmarker.task',
+  },
+];
 
 async function exists(path) {
   try {
@@ -45,24 +55,26 @@ async function vendorWasm() {
   console.log(`[vendor] wasm  -> public/mediapipe/wasm`);
 }
 
-async function vendorModel() {
-  if (await exists(MODEL_DEST)) {
-    console.log('[vendor] model -> already present, skipping download');
-    return;
+async function vendorModels() {
+  for (const model of MODELS) {
+    if (await exists(model.dest)) {
+      console.log(`[vendor] model -> ${model.label} already present`);
+      continue;
+    }
+    console.log(`[vendor] model -> downloading ${model.label}`);
+    const res = await fetch(model.url);
+    if (!res.ok) {
+      throw new Error(`${model.label} download failed: ${res.status} ${res.statusText}`);
+    }
+    await mkdir(dirname(model.dest), { recursive: true });
+    await writeFile(model.dest, Buffer.from(await res.arrayBuffer()));
+    console.log(`[vendor] model -> public/models/${model.label}`);
   }
-  console.log('[vendor] model -> downloading selfie_multiclass_256x256.tflite');
-  const res = await fetch(MODEL_URL);
-  if (!res.ok) {
-    throw new Error(`Model download failed: ${res.status} ${res.statusText}`);
-  }
-  await mkdir(dirname(MODEL_DEST), { recursive: true });
-  await writeFile(MODEL_DEST, Buffer.from(await res.arrayBuffer()));
-  console.log('[vendor] model -> public/models');
 }
 
 try {
   await vendorWasm();
-  await vendorModel();
+  await vendorModels();
 } catch (err) {
   console.error('\n[vendor] FAILED. The app cannot segment without these files.');
   console.error(`[vendor] ${err instanceof Error ? err.message : String(err)}`);

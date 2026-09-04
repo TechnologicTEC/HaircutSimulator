@@ -13,8 +13,10 @@ const TIMING_LABEL = {
 const PHASE_LABEL = {
   iteration: 'iteration (total)',
   inference: 'inference',
+  landmarks: 'face landmarks',
   texture: 'getAsWebGLTexture',
   feather: 'feather (2 passes)',
+  reduce: 'mask sum (GPU reduce)',
   composite: 'composite',
   sync: 'finish() [?sync=1]',
 } as const;
@@ -227,6 +229,68 @@ export function MirrorView() {
                   : 'unavailable'
               }
               raw={state.gpuTimingAvailable ? state.gpuRenderMs.mean : ''}
+            />
+            <Diag
+              label="Face area (landmarks)"
+              name="faceAreaPx"
+              value={
+                state.landmarkHz === 0
+                  ? 'landmarks off'
+                  : state.faceAreaPx === null
+                    ? 'no face'
+                    : `${Math.round(state.faceAreaPx).toLocaleString()} px²`
+              }
+              raw={state.faceAreaPx ?? ''}
+            />
+            <Diag
+              label="Hair pixels (GPU sum)"
+              name="hairPixels"
+              value={
+                !state.maskStatsAvailable
+                  ? `unavailable — ${state.maskStatsReason}`
+                  : state.hairPixels === null
+                    ? 'pending'
+                    : Math.round(state.hairPixels).toLocaleString()
+              }
+              raw={state.hairPixels ?? ''}
+            />
+            <Diag
+              label="Coverage (face-normalised)"
+              name="coverage"
+              value={
+                state.faceNormalisedCoverage === null
+                  ? '—'
+                  : `${state.faceNormalisedCoverage.toFixed(3)}x face`
+              }
+              raw={state.faceNormalisedCoverage ?? ''}
+            />
+            <Diag
+              label="Wobble (absolute)"
+              name="wobblePx"
+              value={`${state.wobblePx.toFixed(0)} px sd`}
+              raw={state.wobblePx}
+            />
+            <Diag
+              label="Landmark rate"
+              name="landmarkHz"
+              value={state.landmarkHz === 0 ? 'off' : `${state.landmarkHz} Hz`}
+              raw={state.landmarkHz}
+            />
+            <Diag
+              label="Landmark cost (per call)"
+              name="landmarkCost"
+              value={
+                state.landmarkHz === 0
+                  ? '—'
+                  : `${state.landmarkCostMs.mean.toFixed(2)} / ${state.landmarkCostMs.worst.toFixed(2)} ms`
+              }
+              raw={state.landmarkCostMs.mean}
+            />
+            <Diag
+              label="Live landmarkers"
+              name="liveLandmarkers"
+              value={String(state.landmarkers)}
+              bad={state.landmarkers > 1}
             />
             <Diag
               label="Live segmenters"
