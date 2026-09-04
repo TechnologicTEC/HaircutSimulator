@@ -21,6 +21,36 @@ const PHASE_LABEL = {
 
 const ms = (value: number): string => value.toFixed(2);
 
+/**
+ * One diagnostics cell.
+ *
+ * `data-diag` and `data-value` are read by the camera fixture tests. They carry
+ * the raw value rather than the formatted one, so the tests parse numbers and a
+ * reworded label cannot silently break an assertion.
+ */
+function Diag({
+  label,
+  name,
+  value,
+  raw,
+  bad = false,
+}: {
+  label: string;
+  name: string;
+  value: string;
+  raw?: string | number;
+  bad?: boolean;
+}) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd data-diag={name} data-value={String(raw ?? value)} className={bad ? 'bad' : undefined}>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
 export function MirrorView() {
   const { state, videoRef, canvasRef, start, stop } = useMirror();
 
@@ -28,7 +58,9 @@ export function MirrorView() {
   const { camera, phases } = state;
 
   return (
-    <main className="mirror">
+    // data-mirror-phase is what the camera fixture tests wait on, rather than
+    // racing a fixed timeout against model load plus camera acquisition.
+    <main className="mirror" data-mirror-phase={state.phase}>
       <header className="mirror__bar">
         <h1>Mirror</h1>
 
@@ -92,106 +124,122 @@ export function MirrorView() {
       {state.phase === 'running' ? (
         <>
           <dl className="diag">
-            <div>
-              <dt>Camera negotiated</dt>
-              <dd>
-                {camera === null
+            <Diag
+              label="Camera negotiated"
+              name="cameraNegotiated"
+              value={
+                camera === null
                   ? 'unavailable'
                   : `${camera.width ?? '?'}x${camera.height ?? '?'} @ ${
                       camera.frameRate === null ? '?' : camera.frameRate.toFixed(0)
-                    }fps`}
-              </dd>
-            </div>
-            <div>
-              <dt>Mask returned</dt>
-              <dd>{state.maskSize ?? '—'}</dd>
-            </div>
-            <div>
-              <dt>Frame interval</dt>
-              <dd>
-                {state.meanIntervalMs.toFixed(1)} / {state.worstIntervalMs.toFixed(1)} ms
-              </dd>
-            </div>
-            <div>
-              <dt>Clock</dt>
-              <dd>{state.timing === null ? '—' : TIMING_LABEL[state.timing]}</dd>
-            </div>
-            <div>
-              <dt>Overlay</dt>
-              <dd>{state.overlay ? 'on' : 'off (control)'}</dd>
-            </div>
-            <div>
-              <dt>Delegate</dt>
-              <dd>{state.delegate ?? '—'}</dd>
-            </div>
-            <div>
-              <dt>Mask arrived as</dt>
-              <dd>
-                {state.maskStorage === null || state.maskStorage === '' ? '—' : state.maskStorage}
-              </dd>
-            </div>
-            <div>
-              <dt>Feather radius</dt>
-              <dd>
-                {state.featherRadius.toFixed(1)} px{state.sync ? ' · sync' : ''}
-              </dd>
-            </div>
-            <div>
-              <dt>Mask flip</dt>
-              <dd>
-                {state.flipMaskY ? 'Y' : '—'} / {state.flipMaskX ? 'X' : '—'}
-              </dd>
-            </div>
-            <div>
-              <dt>Iterations vs frames</dt>
-              <dd
-                className={
-                  state.distinctFramesPerSecond > 0 &&
-                  state.iterationsPerSecond > state.distinctFramesPerSecond * 1.25
-                    ? 'bad'
-                    : undefined
-                }
-              >
-                {state.iterationsPerSecond.toFixed(1)} / {state.distinctFramesPerSecond.toFixed(1)}
-                {' per s'}
-              </dd>
-            </div>
-            <div>
-              <dt>Frames in flight</dt>
-              <dd className={state.worstFramesInFlight > 2 ? 'bad' : undefined}>
-                {state.framesInFlight} now, {state.worstFramesInFlight} worst
-              </dd>
-            </div>
-            <div>
-              <dt>GPU latency (fence)</dt>
-              <dd>
-                {state.gpuLatencyMs.mean.toFixed(2)} / {state.gpuLatencyMs.worst.toFixed(2)} ms
-              </dd>
-            </div>
-            <div>
-              <dt>GPU time: inference</dt>
-              <dd>
-                {state.gpuTimingAvailable
+                    }fps`
+              }
+              raw={
+                camera === null
+                  ? ''
+                  : `${camera.width ?? 0}x${camera.height ?? 0}@${camera.frameRate ?? 0}`
+              }
+            />
+            <Diag label="Mask returned" name="maskSize" value={state.maskSize ?? '—'} />
+            <Diag
+              label="Frame interval"
+              name="frameInterval"
+              value={`${state.meanIntervalMs.toFixed(1)} / ${state.worstIntervalMs.toFixed(1)} ms`}
+              raw={state.meanIntervalMs}
+            />
+            <Diag label="Frame rate" name="fps" value={`${state.fps.toFixed(1)} fps`} raw={state.fps} />
+            <Diag
+              label="Clock"
+              name="clock"
+              value={state.timing === null ? '—' : TIMING_LABEL[state.timing]}
+              raw={state.timing ?? ''}
+            />
+            <Diag
+              label="Overlay"
+              name="overlay"
+              value={state.overlay ? 'on' : 'off (control)'}
+              raw={state.overlay ? 'on' : 'off'}
+            />
+            <Diag label="Delegate" name="delegate" value={state.delegate ?? '—'} />
+            <Diag
+              label="Mask arrived as"
+              name="maskStorage"
+              value={
+                state.maskStorage === null || state.maskStorage === '' ? '—' : state.maskStorage
+              }
+              raw={state.maskStorage ?? ''}
+            />
+            <Diag
+              label="Feather radius"
+              name="featherRadius"
+              value={`${state.featherRadius.toFixed(1)} px${state.sync ? ' · sync' : ''}`}
+              raw={state.featherRadius}
+            />
+            <Diag
+              label="Mask flip"
+              name="maskFlip"
+              value={`${state.flipMaskY ? 'Y' : '—'} / ${state.flipMaskX ? 'X' : '—'}`}
+              raw={`${state.flipMaskY ? 'Y' : ''}${state.flipMaskX ? 'X' : ''}`}
+            />
+            <Diag
+              label="Iterations vs frames"
+              name="iterationsPerFrame"
+              value={`${state.iterationsPerSecond.toFixed(1)} / ${state.distinctFramesPerSecond.toFixed(1)} per s`}
+              raw={
+                state.distinctFramesPerSecond > 0
+                  ? state.iterationsPerSecond / state.distinctFramesPerSecond
+                  : 0
+              }
+              bad={
+                state.distinctFramesPerSecond > 0 &&
+                state.iterationsPerSecond > state.distinctFramesPerSecond * 1.25
+              }
+            />
+            <Diag
+              label="Frames in flight"
+              name="framesInFlight"
+              value={`${state.framesInFlight} now, ${state.worstFramesInFlight} worst`}
+              raw={state.worstFramesInFlight}
+              bad={state.worstFramesInFlight > 2}
+            />
+            <Diag
+              label="GPU latency (fence)"
+              name="gpuLatency"
+              value={`${state.gpuLatencyMs.mean.toFixed(2)} / ${state.gpuLatencyMs.worst.toFixed(2)} ms`}
+              raw={state.gpuLatencyMs.mean}
+            />
+            <Diag
+              label="GPU time: inference"
+              name="gpuInference"
+              value={
+                state.gpuTimingAvailable
                   ? `${state.gpuInferenceMs.mean.toFixed(2)} / ${state.gpuInferenceMs.worst.toFixed(2)} ms`
-                  : 'unavailable'}
-              </dd>
-            </div>
-            <div>
-              <dt>GPU time: render</dt>
-              <dd>
-                {state.gpuTimingAvailable
+                  : 'unavailable'
+              }
+              raw={state.gpuTimingAvailable ? state.gpuInferenceMs.mean : ''}
+            />
+            <Diag
+              label="GPU time: render"
+              name="gpuRender"
+              value={
+                state.gpuTimingAvailable
                   ? `${state.gpuRenderMs.mean.toFixed(2)} / ${state.gpuRenderMs.worst.toFixed(2)} ms`
-                  : 'unavailable'}
-              </dd>
-            </div>
-            <div>
-              <dt>Live segmenters</dt>
-              <dd className={state.segmenters > 1 ? 'bad' : undefined}>{state.segmenters}</dd>
-            </div>
-            <div>
-              <dt>Live render graphs</dt>
-              <dd className={state.renderGraphs > 1 ? 'bad' : undefined}>{state.renderGraphs}</dd>
-            </div>
+                  : 'unavailable'
+              }
+              raw={state.gpuTimingAvailable ? state.gpuRenderMs.mean : ''}
+            />
+            <Diag
+              label="Live segmenters"
+              name="liveSegmenters"
+              value={String(state.segmenters)}
+              bad={state.segmenters > 1}
+            />
+            <Diag
+              label="Live render graphs"
+              name="liveRenderGraphs"
+              value={String(state.renderGraphs)}
+              bad={state.renderGraphs > 1}
+            />
           </dl>
 
           {phases !== null ? (

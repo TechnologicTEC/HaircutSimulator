@@ -10,7 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:cam": "vitest run --dir tests/camera --passWithNoTests",
+    "test:cam": "playwright test",
     "vendor": "node scripts/vendor-mediapipe.mjs"
   },
   "dependencies": {
@@ -19,6 +19,8 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "@types/node": "^26.4.1",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-basic-ssl": "^2.0.0",

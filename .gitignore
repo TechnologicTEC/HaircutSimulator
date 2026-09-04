@@ -6,6 +6,9 @@
 # is ordinary housekeeping.
 tests/fixtures/camera/*
 !tests/fixtures/camera/.gitkeep
+# fixtures.md is the written record of the set — it is what makes the fixtures
+# reproducible without the footage. It must be committed; the video must not.
+!tests/fixtures/camera/fixtures.md
 captures/
 generated/
 *.y4m
@@ -18,6 +21,9 @@ public/models/
 
 # --- Build + tooling ---
 node_modules/
+test-results/
+playwright-report/
+blob-report/
 dist/
 dist-ssr/
 coverage/

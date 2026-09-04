@@ -29,24 +29,48 @@ The file must be Y4M. Convert with:
 ffmpeg -i input.mp4 -pix_fmt yuv420p -s 640x480 output.y4m
 ```
 
-Fixtures live in `tests/fixtures/camera/`. They are large — keep them in Git LFS or generate
-them from source clips with a script; do not commit raw Y4M to the main tree.
+Fixtures live in `tests/fixtures/camera/`. They are video of real people's faces and they are
+~83MB each, so they are **gitignored and never committed** — not to the main tree, not to LFS.
+`tests/fixtures/camera/fixtures.md` describes each clip and records the exact per-clip ffmpeg
+command, so the set is rebuildable from the source footage without the footage being in the
+repo.
 
-## Required fixture set
+### Framing constraint
 
-Every fixture is a few seconds of a head, roughly centred, moving slightly. The set exists to
-cover the failure modes actually found, not to be exhaustive.
+**The crop must preserve the top of the head.** A fixture that clips the hairline removes mask
+area that should be there, which silently invalidates every coverage assertion made against it
+— the mask is not wrong, the fixture is. This is why the conversion commands differ per clip
+and why they have to be recorded rather than regenerated from a single template.
+
+## Current fixture set
+
+Every fixture is 640×480, 30fps, a head roughly centred and moving slightly.
 
 | Fixture | Covers |
 |---|---|
-| `thick-straight-dark.y4m` | baseline; the case everything works on |
-| `coily-dark.y4m` | texture coverage — the predicted bias risk |
+| `thick-straight-dark.y4m` | baseline (black hair). **Backlit** — see fixtures.md |
 | `thin-receding-grey.y4m` | sparse mask instability, and neutral colour |
-| `dark-hair-dark-bg.y4m` | low contrast at the mask boundary |
-| `bald.y4m` | the no-hair path, and the suggestion suppression |
-| `moving-fast.y4m` | temporal smoothing lag |
+| `dark-blonde.y4m` | mid-chroma — the case where D9 rotation *would* have worked, so it is the control against the two ends where it failed |
+| `blonde.y4m` | high lightness, low chroma |
+| `curly-blonde.y4m` | texture, light |
+| `long-brown.y4m` | high coverage, large mask |
 
-The grey and coily fixtures are the important ones. They are where the measured failures live.
+The grey fixture is the important one in this set. It is where the measured failures live —
+sparse-mask instability (D4, D5), neutrality detection (D7), and the Studio handoff (D10).
+
+## Missing from the set
+
+These are gaps, not slots filled by something near enough. Each names a failure mode that is
+currently **untested**:
+
+- **No coily / afro-textured fixture.** `curly-blonde` is *not* a substitute: different texture
+  and different chroma, so it exercises neither the texture-coverage question nor the dark-hair
+  case. The coily result in `docs/SPEC.md` §4 remains **n=1 and unresolved**, and nothing in
+  this set moves it. Do not describe texture coverage as tested.
+- **No bald fixture.** The no-hair path and suggestion suppression (D11) are untested.
+- **No dark-hair-on-dark-background fixture.** Low contrast at the mask boundary is untested,
+  and SPEC §4 records that background alone changed the colour reading.
+- **No fast-movement fixture.** Temporal smoothing lag (D4) is untested.
 
 ## Thresholds
 
