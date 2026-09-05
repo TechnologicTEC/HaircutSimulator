@@ -1,6 +1,7 @@
 import { MIN_USABLE_SAMPLES } from '../pipeline/colourSampler';
 import type { SampleSet } from '../pipeline/colourSampler';
 import { slotUv } from '../pipeline/colourSampler';
+import type { Lms } from './lms';
 import { clusterHair, normalisedSamples } from './cluster';
 import type { HairColour } from './cluster';
 import { neutralityOf } from './neutrality';
@@ -151,6 +152,18 @@ export function readColour(
   hairSet: SampleSet,
   skinSet: SampleSet,
   renderWindow?: { low: number; high: number },
+  /**
+   * Reference to normalise against, in place of this frame's own.
+   *
+   * D6 divides hair by skin to cancel a shared illuminant. That only reduces
+   * variance when the two are correlated. Across rooms they are — which is what
+   * SPEC section 4 measured. Within one clip the illuminant is fixed and the
+   * variation is pose and shading, which is independent between hair and face,
+   * so the division adds the reference's variance instead of cancelling
+   * anything. Passing a temporally smoothed reference keeps the illuminant
+   * cancellation and stops the per-reading noise coming with it.
+   */
+  reference?: Lms,
 ): ColourReading | null {
   // The face geometry comes from the sample set, not from the live landmarks:
   // these samples were gathered against that geometry, several frames ago.
@@ -172,7 +185,7 @@ export function readColour(
     };
   }
 
-  const normalised = normalisedSamples(hairSet, skin.lms);
+  const normalised = normalisedSamples(hairSet, reference ?? skin.lms);
   const hair = clusterHair(normalised);
 
   // Sample positions, recovered in the same order normalisedSamples produced.

@@ -298,7 +298,48 @@ by the face oval, so an absent or stale face gathers the reference from the wron
 > face detection unreliable on long hair → skin region stale or wrong → skin reference
 > wanders → normalised hair colour wanders → no threshold can separate the subjects.
 
-This makes the class-3 denominator in §8 the blocking fix for D6, not an optimisation.
+**Amended by ADR 0004.** The diagnosis above is right that the reference injects variance and
+wrong about why. D6 is a between-condition correction being measured within a clip, where the
+illuminant is fixed and the residual variation is pose and shading — independent between hair
+and face, so two variances add. Measured within-clip correlation runs -0.10 to 0.65, and the
+criterion `r > sd_skin / (2 * sd_hair)` predicts the observed direction on five of six
+fixtures. Replacing the denominator was tried and does not help; see §4.5.
+
+## 4.5 Three denominator fixes that did not work
+
+Recorded because each was the obvious next step and each was measured rather than argued.
+Full reasoning in ADR 0004.
+
+**Class 3 area as the denominator** (the §8 proposal). Ratio to the landmark polygon is not
+constant: 0.82-1.68 across fixtures, sd 14-57% of mean within one. Coefficient of variation,
+class 3 against polygon, with the face hold disabled so the comparison is fair:
+
+| Fixture | class 3 CV | polygon CV | face hit rate |
+|---|---|---|---|
+| `thick-straight-dark` | 0.146 | 0.347 | 100% |
+| `thin-receding-grey` | 0.101 | 0.252 | 93% |
+| `dark-blonde` | 0.170 | 0.361 | 86% |
+| `blonde` | 0.113 | 0.201 | 100% |
+| `curly-blonde` | 0.622 | 0.150 | 49% |
+| `long-brown` | 0.342 | 0.171 | 70% |
+
+Better on the four easy fixtures, worse on the two the swap was meant to fix. The confound
+predicted in §8 step 5 dominates: hair over the face leaves almost no visible skin, and
+`curly-blonde` face-skin measures **1,946px against 19,047px² of polygon**.
+
+**Removing the landmark bound from the skin gather.** Frame-wide sampling starved the fixed
+48x48 grid — ~200 valid samples against ~1400 inside the oval — and the noisier median made
+the reference worse. Giving class 3 its own bounding box and D8's adaptive grid restored ~1000
+samples and removed the landmark dependency, but left stability unchanged.
+
+**Smoothing the reference.** Helps: normalised sd fell 18% on grey, 15% on blonde, 20% on
+curly-blonde. Bounded, though — smoothing drives the reference's variance toward zero, which
+makes normalisation variance-neutral at best and never variance-reducing. Measured values
+approached raw and never crossed it. Worth keeping as a tidy-up, not a fix.
+
+The distinction §8 missed: **area and colour need different things.** Area needs a stable
+region, which class 3 does not give on long hair. Colour needs enough valid pixels for a
+robust median, which class 3 gives easily. Conflating them sent the fix at the wrong target.
 
 ### The unstable window also breaks D9's rendering
 
@@ -379,7 +420,22 @@ stability. A fixed constant is wrong for one end of the range or the other.
 **D5 — Quality gating uses face-normalised coverage plus absolute boundary wobble.**
 Relative CV penalises small masks for being small.
 
-**D6 — Hair colour is measured relative to skin sampled from the same frame.**
+**D6 — Hair colour is measured relative to skin sampled from the same frame. Scope:
+between-condition correction only.**
+
+*Scope added after it was applied outside it. See
+`docs/decisions/0004-a-correction-is-valid-only-over-its-own-variation.md`.* D6 cancels an
+illuminant that differs between one capture and another — the variation §4 measured, where the
+same person against a different background read differently and two subjects converged on
+`#96796d`. It does **not** stabilise a reading within a single capture, and cannot: a ratio
+reduces variance only when numerator and denominator co-vary, `r > σ_s / (2·σ_h)`, and within
+a clip the illuminant is fixed while pose and shading vary independently between hair and
+face. Measured within-clip correlation is weak and variable (r from −0.10 to 0.65), and the
+criterion predicts the observed direction on five of six fixtures.
+
+**A correction is valid only over the variation it was derived from.** That range is stated
+here because it was not stated originally, and the omission cost three fixes built against the
+wrong premise.
 Face-skin is class 3 from the same model, free. Skin chromaticity is constrained across all
 human skin tones, making it a usable illuminant reference. A ratio against skin cancels any
 shared multiplicative factor — illuminant, exposure, white balance — so it is correct

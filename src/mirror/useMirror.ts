@@ -33,6 +33,7 @@ import { WobbleMeter } from '../shared/wobble';
 import { FpsMeter } from '../shared/fps';
 import { Stat } from '../shared/stat';
 import { Distribution } from '../shared/distribution';
+import { Correlation } from '../shared/correlation';
 import { chroma as chromaOf } from '../colour/lms';
 import { PhaseTimer } from './phases';
 import type { PhaseReport } from './phases';
@@ -83,6 +84,15 @@ export interface MirrorState {
   faceAreaPx: number | null;
   /** Fraction of landmark invocations that found a face, 0..1. */
   faceHitRate: number;
+  /** Face-skin (class 3) pixel count from the GPU reduction. Candidate denominator. */
+  faceSkinPx: number | null;
+  /** Distribution of faceSkinPx / faceAreaPx. A stable ratio is what makes the swap safe. */
+  skinRatio: Distribution | null;
+  /** Distributions of each denominator on its own, for comparing their stability. */
+  skinAreaDist: Distribution | null;
+  faceAreaDist: Distribution | null;
+  /** Readings where class 3 was available but the landmark polygon was not. */
+  skinOnlyCount: number;
   /** Hair pixels, from the GPU reduction. Null until the first async readback lands. */
   hairPixels: number | null;
   /** D2: hair area as a multiple of face area. Never frame-relative. */
@@ -128,6 +138,15 @@ export interface ColourStability {
   /** The skin reference's own colour, in case the denominator is what moves. */
   readonly skinLightness: Distribution;
   readonly skinChroma: Distribution;
+  /**
+   * Correlation between raw hair and raw skin level within this session.
+   *
+   * D6's premise, stated as a number. The ratio only cancels variance the two
+   * share, so this says whether the correction is being applied to variation it
+   * was derived from.
+   */
+  readonly rawCorrelation: number;
+  readonly rawCorrelationCount: number;
 }
 
 const NO_STAT = { mean: 0, worst: 0 } as const;
@@ -165,6 +184,11 @@ const INITIAL: MirrorState = {
   landmarkers: 0,
   faceAreaPx: null,
   faceHitRate: 0,
+  faceSkinPx: null,
+  skinRatio: null,
+  skinAreaDist: null,
+  faceAreaDist: null,
+  skinOnlyCount: 0,
   hairPixels: null,
   faceNormalisedCoverage: null,
   wobblePx: 0,
@@ -197,19 +221,15 @@ const RANGE_SMOOTHING = 0.1;
 const READOUT_INTERVAL_MS = 250;
 
 /**
- * How long a face is held after the landmarker stops finding one.
+ * The default hold is in devFlags (`?facehold=`), because any measurement of
+ * the landmark path has to be able to switch it off: a held value has no
+ * variance, so a comparison against something measured fresh is not fair.
  *
  * Set from the measured detection rate rather than picked. The landmarker finds
- * a face on 97-100% of calls on four fixtures but only 56% on curly-blonde and
- * 63% on long-brown — long hair across the face, not a flicker. At 10Hz a 56%
- * hit rate means runs of misses well past half a second, and a 1s hold left
- * coverage reading "no face" intermittently on exactly those two clips.
- *
- * Two seconds bridges those runs while still noticing someone who has actually
- * left. Face area is a denominator that changes slowly, so a stale one is far
- * better than none.
+ * a face on 97-100% of calls on four fixtures but only 46-55% on curly-blonde
+ * and 58-71% on long-brown — long hair across the face, not a flicker. At 10Hz
+ * that means runs of misses well past half a second.
  */
-const FACE_HOLD_MS = 2000;
 
 export function useMirror(): {
   state: MirrorState;
@@ -230,8 +250,10 @@ export function useMirror(): {
   const graphRef = useRef<RenderGraph | null>(null);
   const gpuTimerRef = useRef<GpuTimer | null>(null);
   const statsRef = useRef<MaskStats | null>(null);
+  const skinStatsRef = useRef<MaskStats | null>(null);
   const landmarkerRef = useRef<FaceLandmarks | null>(null);
   const boundsRef = useRef<MaskBounds | null>(null);
+  const skinBoundsRef = useRef<MaskBounds | null>(null);
   const samplerRef = useRef<ColourSampler | null>(null);
 
   // D9 target. Held in a ref as well as state because the render loop reads it
@@ -272,8 +294,14 @@ export function useMirror(): {
     samplerRef.current?.dispose();
     samplerRef.current = null;
 
+    skinBoundsRef.current?.dispose();
+    skinBoundsRef.current = null;
+
     boundsRef.current?.dispose();
     boundsRef.current = null;
+
+    skinStatsRef.current?.dispose();
+    skinStatsRef.current = null;
 
     statsRef.current?.dispose();
     statsRef.current = null;
@@ -423,8 +451,19 @@ export function useMirror(): {
     const stats = new MaskStats(gl);
     statsRef.current = stats;
 
+    // Second reduction, over class 3 rather than class 1. Candidate replacement
+    // for the landmark polygon as D2's and D6's denominator: it comes from the
+    // same inference pass and has no tracking to lose (SPEC section 8).
+    const skinStats = new MaskStats(gl);
+    skinStatsRef.current = skinStats;
+
     const bounds = new MaskBounds(gl);
     boundsRef.current = bounds;
+
+    // Class 3's own bounding box, so the skin gather can be sized the way D8
+    // sizes the hair gather instead of depending on the landmark oval.
+    const skinBounds = new MaskBounds(gl);
+    skinBoundsRef.current = skinBounds;
 
     const sampler = new ColourSampler(gl);
     samplerRef.current = sampler;
@@ -481,6 +520,12 @@ export function useMirror(): {
     const skinChromaDist = new Distribution();
     const withinChroma = new Stat();
     const withinLightness = new Stat();
+    const skinRatioDist = new Distribution();
+    const skinAreaDist = new Distribution();
+    const faceAreaDist = new Distribution();
+    let skinOnlyCount = 0;
+    let smoothedSkin: { l: number; m: number; s: number } | null = null;
+    const rawCorrelation = new Correlation();
 
     // Same 0.9 factor as the landmarker, for the same reason: an exact interval
     // test against a frame gap that straddles it silently halves the rate.
@@ -537,7 +582,7 @@ export function useMirror(): {
           faceAreaPx = area;
           faceMap = map;
           lastFaceAt = tStart;
-        } else if (tStart - lastFaceAt > FACE_HOLD_MS) {
+        } else if (tStart - lastFaceAt > flags.faceHoldMs) {
           faceAreaPx = null;
           faceMap = null;
         }
@@ -645,6 +690,36 @@ export function useMirror(): {
             bounds.measure(feathered, width, height);
             const box = bounds.latest;
 
+            // Class 3 area, the candidate denominator. Same cadence as the rest
+            // of the colour work, so it costs one classify pass and one
+            // reduction a few times a second.
+            const skinMask = graph.classifyInto(
+              maskTexture,
+              width,
+              height,
+              SelfieClass.FaceSkin,
+              flags.flipMaskX,
+              flags.flipMaskY,
+            );
+            if (skinMask !== null) {
+              skinStats.measure(skinMask, width, height);
+              skinBounds.measure(skinMask, width, height);
+            }
+
+            const skinPx = skinStats.hairPixels;
+            if (skinPx !== null && skinPx > 0) {
+              skinAreaDist.push(skinPx);
+              if (faceAreaPx !== null && faceAreaPx > 0) {
+                faceAreaDist.push(faceAreaPx);
+                skinRatioDist.push(skinPx / faceAreaPx);
+              } else {
+                // Class 3 present where the landmarker had nothing. If this
+                // never happens, the two fail together and class 3 is not an
+                // independent signal.
+                skinOnlyCount += 1;
+              }
+            }
+
             if (box !== null && counted !== null && counted > 0) {
               sampler.measureHair(
                 graph.frame,
@@ -659,7 +734,35 @@ export function useMirror(): {
               );
             }
 
-            if (faceMap !== null) {
+            // Class 3's own box, sized from its own density — the same treatment
+            // D8 gives hair, and with no landmark involvement at all.
+            const skinBox = skinBounds.latest;
+            const skinPixels = skinStats.hairPixels;
+            if (flags.skinRegion === 'bbox' && skinBox !== null && skinPixels !== null && skinPixels > 0) {
+              sampler.measureSkin(
+                graph.frame,
+                maskTexture,
+                {
+                  x0: skinBox.minX / width,
+                  y0: skinBox.minY / height,
+                  x1: (skinBox.maxX + 1) / width,
+                  y1: (skinBox.maxY + 1) / height,
+                },
+                SelfieClass.FaceSkin,
+                [flags.flipMaskX ? 1 : 0, flags.flipMaskY ? 1 : 0],
+                faceMap,
+                skinPixels / skinBox.areaPx,
+              );
+            } else if (flags.skinRegion === 'frame') {
+              sampler.measureSkin(
+                graph.frame,
+                maskTexture,
+                { x0: 0, y0: 0, x1: 1, y1: 1 },
+                SelfieClass.FaceSkin,
+                [flags.flipMaskX ? 1 : 0, flags.flipMaskY ? 1 : 0],
+                faceMap,
+              );
+            } else if (faceMap !== null) {
               // Landmarks are video coordinates with y down; the frame texture
               // is uploaded flipped, so v runs the other way. The conversion
               // happens here, at the one place the two spaces meet.
@@ -684,11 +787,32 @@ export function useMirror(): {
           const tColour = performance.now();
           const landed = sampler.collect();
           if (landed && sampler.hair !== null && sampler.skin !== null) {
-            colour = readColour(sampler.hair, sampler.skin, range ?? undefined);
+            colour = readColour(
+              sampler.hair,
+              sampler.skin,
+              range ?? undefined,
+              smoothedSkin ?? undefined,
+            );
+
+            // Smoothed after use, so a reading is never normalised against a
+            // reference that already contains it.
+            if (colour?.skin.lms != null) {
+              const fresh = colour.skin.lms;
+              const k = flags.skinSmoothing;
+              smoothedSkin =
+                smoothedSkin === null
+                  ? fresh
+                  : {
+                      l: smoothedSkin.l + (fresh.l - smoothedSkin.l) * k,
+                      m: smoothedSkin.m + (fresh.m - smoothedSkin.m) * k,
+                      s: smoothedSkin.s + (fresh.s - smoothedSkin.s) * k,
+                    };
+            }
 
             if (colour !== null) {
               rawHairDist.push(colour.rawHairLevel);
               rawSkinDist.push(colour.rawSkinLevel);
+              rawCorrelation.push(colour.rawHairLevel, colour.rawSkinLevel);
               if (colour.skin.okLab !== null) {
                 skinLightnessDist.push(colour.skin.okLab.L);
                 skinChromaDist.push(chromaOf(colour.skin.okLab));
@@ -757,6 +881,11 @@ export function useMirror(): {
                 gpuRenderMs: gpu.render,
                 faceAreaPx,
                 faceHitRate: faceAttempts === 0 ? 0 : faceFound / faceAttempts,
+                faceSkinPx: skinStats.hairPixels,
+                skinRatio: skinRatioDist,
+                skinAreaDist,
+                faceAreaDist,
+                skinOnlyCount,
                 hairPixels: stats.hairPixels,
                 faceNormalisedCoverage:
                   stats.hairPixels !== null && faceAreaPx !== null && faceAreaPx > 0
@@ -783,6 +912,8 @@ export function useMirror(): {
                   rawSkin: rawSkinDist,
                   skinLightness: skinLightnessDist,
                   skinChroma: skinChromaDist,
+                  rawCorrelation: rawCorrelation.r,
+                  rawCorrelationCount: rawCorrelation.count,
                 },
               }
             : prev,

@@ -67,7 +67,14 @@ const MIN_GRID = 32;
 /** 128x128 is a 256KB readback. Past here the cost stops being free. */
 const MAX_GRID = 128;
 
-/** Skin does not need an adaptive grid: the face is dense and its box is mostly skin. */
+/**
+ * Fixed grid for skin, used when no density is supplied.
+ *
+ * Adequate inside the landmark face oval, where skin is dense. Not adequate over
+ * a whole frame: measured, a fixed grid there returns ~200 valid samples against
+ * ~1400 inside the oval, and the noisier median destabilises the whole D6
+ * reference. Pass a density to size it properly instead.
+ */
 const SKIN_GRID = 48;
 
 /** Feathered-mask value above which a sample counts as hair. Matches MaskBounds. */
@@ -233,16 +240,20 @@ export class ColourSampler {
     targetClass: number,
     flip: [number, number],
     faceMap: FaceMap | null,
-  ): void {
-    if (this.skinReadback === null) return;
+    /** Class-3 pixels per pixel of `region`. Omit to use the fixed grid. */
+    density?: number,
+  ): number {
+    if (this.skinReadback === null) return 0;
+    const grid = density === undefined ? SKIN_GRID : gridSideFor(density);
     this.gather(
       frameTexture,
       categoryMask,
       region,
-      SKIN_GRID,
+      grid,
       { useCategory: true, targetClass, threshold: 0, flip, faceMap },
       this.skinReadback,
     );
+    return grid;
   }
 
   /**

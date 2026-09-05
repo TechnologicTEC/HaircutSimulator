@@ -91,6 +91,7 @@ export class RenderGraph {
 
   private ping: RenderTarget | null = null;
   private pong: RenderTarget | null = null;
+  private classTarget: RenderTarget | null = null;
   private disposed = false;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
@@ -346,6 +347,57 @@ export class RenderGraph {
   }
 
   /**
+   * Classify one class into its own mask, for measuring its area (D6).
+   *
+   * The same classify shader as pass 1, run with radius 0 so it classifies
+   * without feathering — an area measurement wants a hard boundary, and the
+   * feather would add a radius-dependent rim to the total.
+   *
+   * Runs at the colour cadence rather than per frame, so it costs a pass and a
+   * reduction a few times a second. Returns a texture the caller can reduce; it
+   * is overwritten on the next call.
+   */
+  classifyInto(
+    maskTexture: WebGLTexture,
+    maskWidth: number,
+    maskHeight: number,
+    targetClass: number,
+    flipX: boolean,
+    flipY: boolean,
+  ): WebGLTexture | null {
+    const { gl } = this;
+    if (this.disposed) return null;
+
+    if (
+      this.classTarget === null ||
+      this.classTarget.width !== maskWidth ||
+      this.classTarget.height !== maskHeight
+    ) {
+      if (this.classTarget !== null) deleteRenderTarget(gl, this.classTarget);
+      this.classTarget = createRenderTarget(gl, maskWidth, maskHeight);
+    }
+
+    this.resetState();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.classTarget.framebuffer);
+    gl.viewport(0, 0, maskWidth, maskHeight);
+    gl.useProgram(this.classifyProgram);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, maskTexture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.uniform1i(this.classifyUniforms.uMask ?? null, 0);
+    gl.uniform2f(this.classifyUniforms.uTexel ?? null, 1 / maskWidth, 1 / maskHeight);
+    gl.uniform1f(this.classifyUniforms.uRadius ?? null, 0);
+    gl.uniform1f(this.classifyUniforms.uTargetClass ?? null, targetClass);
+    gl.uniform2f(this.classifyUniforms.uMaskFlip ?? null, flipX ? 1 : 0, flipY ? 1 : 0);
+    drawFullscreen(gl);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindVertexArray(null);
+    return this.classTarget.texture;
+  }
+
+  /**
    * The camera frame as uploaded for this render.
    *
    * Exposed so colour sampling reads the same texture the composite drew from,
@@ -373,8 +425,10 @@ export class RenderGraph {
     this.fences.dispose();
     if (this.ping !== null) deleteRenderTarget(gl, this.ping);
     if (this.pong !== null) deleteRenderTarget(gl, this.pong);
+    if (this.classTarget !== null) deleteRenderTarget(gl, this.classTarget);
     this.ping = null;
     this.pong = null;
+    this.classTarget = null;
 
     gl.deleteTexture(this.frameTexture);
     gl.deleteTexture(this.rampTexture);

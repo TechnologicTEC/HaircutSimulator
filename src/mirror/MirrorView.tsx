@@ -290,6 +290,46 @@ export function MirrorView() {
               bad={state.landmarkHz > 0 && state.faceHitRate < 0.5}
             />
             <Diag
+              label="Face-skin px (class 3)"
+              name="faceSkinPx"
+              value={
+                state.faceSkinPx === null ? '—' : Math.round(state.faceSkinPx).toLocaleString()
+              }
+              raw={state.faceSkinPx ?? ''}
+            />
+            <Diag
+              label="Skin / polygon ratio"
+              name="skinRatio"
+              value={
+                state.skinRatio === null || state.skinRatio.count < 2
+                  ? '—'
+                  : `${state.skinRatio.mean.toFixed(3)} sd ${state.skinRatio.sd.toFixed(3)}`
+              }
+              raw={state.skinRatio?.mean ?? ''}
+            />
+            <Diag
+              label="Denominator CV (skin / polygon)"
+              name="denominatorCv"
+              value={
+                state.skinAreaDist === null ||
+                state.faceAreaDist === null ||
+                state.skinAreaDist.count < 2
+                  ? '—'
+                  : `${(state.skinAreaDist.sd / Math.max(1, state.skinAreaDist.mean)).toFixed(4)} / ${(state.faceAreaDist.sd / Math.max(1, state.faceAreaDist.mean)).toFixed(4)}`
+              }
+              raw={
+                state.skinAreaDist === null || state.skinAreaDist.count < 2
+                  ? ''
+                  : state.skinAreaDist.sd / Math.max(1, state.skinAreaDist.mean)
+              }
+            />
+            <Diag
+              label="Skin without polygon"
+              name="skinOnlyCount"
+              value={String(state.skinOnlyCount)}
+              raw={state.skinOnlyCount}
+            />
+            <Diag
               label="Hair pixels (GPU sum)"
               name="hairPixels"
               value={
@@ -584,6 +624,18 @@ export function MirrorView() {
                     colSpan={2}
                   >
                     L {state.stability.withinLightnessSd.toFixed(4)}
+                  </td>
+                </tr>
+                <tr className="phases__rest">
+                  <th scope="row">hair/skin correlation</th>
+                  <td
+                    data-diag="rawCorrelation"
+                    data-value={state.stability.rawCorrelation}
+                    colSpan={4}
+                  >
+                    r = {state.stability.rawCorrelation.toFixed(3)} over{' '}
+                    {state.stability.rawCorrelationCount} readings — D6 only cancels variance
+                    the two share
                   </td>
                 </tr>
                 <tr className="phases__rest">

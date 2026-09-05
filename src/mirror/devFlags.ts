@@ -15,6 +15,11 @@ import type { FrameClock } from '../vision/frameSource';
  *   ?flipmaskx=0|1                   mirror the mask horizontally
  *   ?landmarks=N|off                 face landmarker rate in Hz (D2, D5)
  *   ?colour=N|off                    colour measurement rate in Hz (D6, D7, D8)
+ *   ?skinregion=oval|frame|bbox      where D6 gathers its skin reference
+ *   ?skinsmooth=0..1                 EMA factor for the D6 skin reference
+ *   ?facehold=N                      ms a missing face is held; 0 to disable,
+ *                                    which is what any fair measurement of the
+ *                                    landmark path needs
  *   ?facethresh=0..1                 landmarker confidence, all three options at
  *                                    once. Measured as having no useful effect
  *                                    (SPEC 4.3); kept so that sweep can be
@@ -38,6 +43,39 @@ export interface DevFlags {
   colourHz: number;
   /** Landmarker detection/presence/tracking confidence. MediaPipe's default is 0.5. */
   faceConfidence: number;
+  /**
+   * Where skin samples are gathered from.
+   *
+   *   oval   inside the landmark face oval's bounding box
+   *   frame  the whole frame, fixed grid
+   *   bbox   inside class 3's own bounding box, grid sized from its density —
+   *          the same treatment D8 gives hair, with no landmark involvement
+   *
+   * The gather already selects on class 3, so the oval only bounds where it
+   * looks. That bound is also the landmark dependency that makes the D6
+   * reference wander when detection fails (ADR 0003), so 'frame' tests whether
+   * dropping it stabilises the reference. It costs the facial-feature exclusion,
+   * which needs landmarks — measured at 0.002-0.012 of reference shift, against
+   * the instability being chased.
+   */
+  skinRegion: 'oval' | 'frame' | 'bbox';
+  /**
+   * How long a missing face is held, in ms. 0 disables the hold.
+   *
+   * The hold exists because detection drops out on long hair, but it flatters
+   * any measurement of the landmark path: a frozen value has no variance, so
+   * comparing its stability against something measured fresh every time is not
+   * a fair comparison. Set 0 when measuring.
+   */
+  faceHoldMs: number;
+  /**
+   * EMA factor for the D6 skin reference, 0..1. 1 disables smoothing.
+   *
+   * The illuminant changes on the timescale of someone turning towards a
+   * window. Pose and shading change every frame. Smoothing the reference keeps
+   * the first and stops the second being injected into every hair reading.
+   */
+  skinSmoothing: number;
 }
 
 /**
@@ -107,7 +145,24 @@ export function readDevFlags(search: string): DevFlags {
     landmarkHz: readLandmarkHz(params.get('landmarks')),
     colourHz: readRateFlag(params.get('colour'), DEFAULT_COLOUR_HZ),
     faceConfidence: readConfidence(params.get('facethresh')),
+    skinRegion: readSkinRegion(params.get('skinregion')),
+    faceHoldMs: readHold(params.get('facehold')),
+    skinSmoothing: readSmoothing(params.get('skinsmooth')),
   };
+}
+
+function readSmoothing(raw: string | null): number {
+  const parsed = Number.parseFloat(raw ?? '');
+  return Number.isFinite(parsed) && parsed > 0 && parsed <= 1 ? parsed : 1;
+}
+
+function readHold(raw: string | null): number {
+  const parsed = Number.parseFloat(raw ?? '');
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 2000;
+}
+
+function readSkinRegion(raw: string | null): DevFlags['skinRegion'] {
+  return raw === 'frame' || raw === 'bbox' ? raw : 'oval';
 }
 
 function readConfidence(raw: string | null): number {
