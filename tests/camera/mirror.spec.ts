@@ -304,9 +304,9 @@ test('the measurement describes the person, not the result', async ({ page }) =>
 
   const readings: Record<string, { chroma: number; lightness: number }> = {};
 
-  // Platinum sits at L 0.74-0.94 and Jet at 0.16-0.34, so feedback would put
-  // ~0.6 between them. Auburn carries chroma 0.11 against Platinum's 0.022, a
-  // ~0.09 separation.
+  // Platinum's ramp spans L 0.60-0.79 and Jet's 0.23-0.41, so a feedback path
+  // would put ~0.37 between the two readings. Auburn peaks at chroma 0.122
+  // against Platinum's 0.024, a ~0.10 separation.
   for (const name of ['Platinum', 'Jet black', 'Auburn'] as const) {
     await page.getByRole('button', { name, exact: true }).click();
     await page.waitForTimeout(2500);

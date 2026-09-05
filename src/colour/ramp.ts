@@ -13,6 +13,31 @@
  * take the lowlight end, bright strands take the highlight end, and the
  * per-pixel position along the ramp comes from that pixel's own lightness.
  *
+ * MULTI-TONE: hue varies along the ramp, not just lightness and chroma.
+ *
+ * The first version gave each preset one hue and one peak chroma, and scaled
+ * that chroma by a fixed curve. That curve encoded two things hair really does
+ * — chroma rises with lightness, then falls at the very top where highlights
+ * are specular and take the colour of the light rather than the hair. Both are
+ * kept. What it could not express is the third, which is most of why a
+ * single-hue ramp reads as dyed:
+ *
+ *   **Real hair changes hue from root to tip.** Lowlights sit cooler and
+ *   duller, midtones carry the colour the shade is named for, and highlights
+ *   run warmer as well as lighter. A ramp holding one hue across its whole
+ *   range is a colour swatch stretched over a head.
+ *
+ * So a target is now a short list of stops, each with its own lightness, hue
+ * and chroma, interpolated between. The two effects the old curve encoded are
+ * expressed directly in the stop values instead of being applied on top, which
+ * is strictly more expressive and keeps them visible where they are set.
+ *
+ * Interpolation is polar — lightness, chroma and hue each interpolated
+ * separately — rather than Cartesian in a/b. Interpolating a and b directly
+ * between two hues passes near the neutral axis and desaturates through the
+ * middle of the transition. The arcs here are small, so the difference is
+ * subtle, but it is subtle in the direction of looking washed out.
+ *
  * The ramp is built on the CPU and uploaded as a 64-entry lookup texture. It
  * changes when the user picks a different colour and at no other time — see
  * the note on the boundary in recolour.frag.
@@ -21,15 +46,28 @@
 import { okLabToLinearRgb } from './lms';
 import type { OkLab } from './lms';
 
+/** One point along a target's ramp. */
+export interface RampStop {
+  /** Position, 0 at the deepest lowlight and 1 at the brightest highlight. */
+  readonly t: number;
+  readonly L: number;
+  /** OKLab hue angle in degrees. Meaningless where chroma is ~0, e.g. silver. */
+  readonly hueDeg: number;
+  readonly chroma: number;
+}
+
 export interface HairTarget {
   readonly id: string;
   readonly name: string;
-  /** OKLab hue angle in degrees. Meaningless where chroma is ~0, e.g. platinum. */
-  readonly hueDeg: number;
-  /** Peak chroma, at the bright end of the ramp. */
-  readonly chroma: number;
-  readonly lightnessLow: number;
-  readonly lightnessHigh: number;
+  /**
+   * Ordered by `t`, starting at 0 and ending at 1.
+   *
+   * Lightness must increase strictly from stop to stop. That is not a style
+   * rule — the recolour maps each pixel's relative lightness to a ramp
+   * position, so a non-monotonic ramp swaps two strands over and the hair reads
+   * as noise instead of depth. `tests/ramp.test.ts` asserts it on every preset.
+   */
+  readonly stops: readonly RampStop[];
 }
 
 /**
@@ -38,50 +76,190 @@ export interface HairTarget {
  * the instruments can confirm the chroma was set, not that the result reads as
  * hair.
  *
- * Revised once from live viewing: silver and platinum read as neon rather than
- * hair and came down substantially in lightness, with a little chroma added
- * because a near-zero-chroma bright ramp is what looked artificial; jet was too
- * black and came up. Nobody's hair, dyed included, reaches the lightness the
- * first values used.
+ * Three revisions so far, all from live viewing:
+ *
+ *   1. Silver and platinum read as neon and came down substantially in
+ *      lightness. Nobody's hair, dyed included, reaches the lightness the first
+ *      values used. Jet was too black and came up.
+ *   2. **Silver was blue.** It sat at hue 250°, which in OKLab is −a/−b, and it
+ *      read as slate. The reasoning behind the first revision was that "cool"
+ *      is the opposite of "neon warm", and for a light achromatic shade that is
+ *      simply wrong: silver hair is achromatic or very slightly warm, and blue
+ *      is the one hue that reads unmistakably as fake.
+ *   3. **Two corrections that the blue had been hiding**, below.
+ *
+ * SILVER WAS ALSO TOO DARK, and nobody could see it while it was blue.
+ *
+ * Removing the blue did not change silver's lightness — the envelope stayed at
+ * 0.46–0.68 and the rendered greys matched to within a hex digit. What changed
+ * is that a blue-grey against warm skin reads as metallic, and the same
+ * lightness in warm grey reads as mousy brown. So the fix exposed a second
+ * fault rather than causing one: at 0.46–0.68 silver is a mid-DARK grey, close
+ * enough to jet's highlight (L 0.41) that a frame where the window drifts one
+ * way for each can read as inverted. Raised to 0.52–0.74, which is a change to
+ * an approved value made on purpose: it was approved while blue, and the blue
+ * was concealing it.
+ *
+ * THE WARM PRESETS CARRIED ROUGHLY TWICE THE CHROMA OF REAL HAIR.
+ *
+ * Blonde read as yellow and dark blonde as mustard, which is what too much
+ * chroma for the lightness looks like. Platinum was the only shade judged to
+ * read as hair, so it is the reference here rather than a candidate for tuning:
+ * peak chroma 0.024 at L 0.75, a ratio of about 0.032. Blonde was at 0.14 and
+ * dark blonde at 0.15 — four times that.
+ *
+ * The anchor is measured rather than chosen. Hair chroma across the fixture set
+ * runs 0.016 to 0.064, with the grey subject at 0.017 and the blonde subject at
+ * 0.064 (SPEC section 4.4). Peak chroma per preset is now set near the measured
+ * value for hair of that shade: blonde 0.066 against a measured 0.064, dark
+ * blonde 0.050 against 0.043, silver 0.011 against grey's 0.017. Previously
+ * blonde peaked at 0.104 and dark blonde at 0.090.
+ *
+ * HUE CEILING TIGHTENS AS CHROMA RISES.
+ *
+ * The 20–100° bound that fixed silver's blue is too loose for a saturated
+ * shade: at chroma 0.10, hue 90° is unmistakably yellow, while at chroma 0.013
+ * the hue barely shows at all. That is why platinum can sit at 88° and look
+ * right where blonde could not. So anything peaking above chroma 0.03 stays
+ * within 25–80° — real blonde is a desaturated gold-brown, not a yellow — and
+ * the near-achromatic shades keep the wider band. `tests/ramp.test.ts` asserts
+ * both.
+ *
+ * **Lightness envelopes are otherwise unchanged from the approved values, with
+ * interior stops linear between them, so hue and chroma can be judged without
+ * lightness having moved underneath them.** A first draft widened all eight
+ * envelopes by 0.02–0.06 for no reason and the tests caught it, because jet's
+ * highlight rose far enough to stop being darker than blonde's lowlight.
  */
 export const HAIR_TARGETS: readonly HairTarget[] = [
-  { id: 'jet', name: 'Jet black', hueDeg: 70, chroma: 0.02, lightnessLow: 0.23, lightnessHigh: 0.41 },
-  { id: 'darkbrown', name: 'Dark brown', hueDeg: 64, chroma: 0.05, lightnessLow: 0.26, lightnessHigh: 0.47 },
-  { id: 'chestnut', name: 'Chestnut', hueDeg: 54, chroma: 0.075, lightnessLow: 0.34, lightnessHigh: 0.57 },
-  { id: 'auburn', name: 'Auburn', hueDeg: 40, chroma: 0.11, lightnessLow: 0.34, lightnessHigh: 0.6 },
-  { id: 'darkblonde', name: 'Dark blonde', hueDeg: 76, chroma: 0.08, lightnessLow: 0.46, lightnessHigh: 0.71 },
-  { id: 'blonde', name: 'Blonde', hueDeg: 82, chroma: 0.1, lightnessLow: 0.6, lightnessHigh: 0.86 },
-  { id: 'platinum', name: 'Platinum', hueDeg: 88, chroma: 0.032, lightnessLow: 0.6, lightnessHigh: 0.79 },
-  { id: 'silver', name: 'Silver', hueDeg: 250, chroma: 0.016, lightnessLow: 0.46, lightnessHigh: 0.68 },
+  {
+    id: 'jet',
+    name: 'Jet black',
+    stops: [
+      { t: 0.0, L: 0.23, hueDeg: 50, chroma: 0.007 },
+      { t: 0.45, L: 0.311, hueDeg: 56, chroma: 0.014 },
+      { t: 0.8, L: 0.374, hueDeg: 62, chroma: 0.018 },
+      { t: 1.0, L: 0.41, hueDeg: 68, chroma: 0.011 },
+    ],
+  },
+  {
+    id: 'darkbrown',
+    name: 'Dark brown',
+    stops: [
+      { t: 0.0, L: 0.26, hueDeg: 42, chroma: 0.017 },
+      { t: 0.45, L: 0.355, hueDeg: 50, chroma: 0.036 },
+      { t: 0.8, L: 0.428, hueDeg: 56, chroma: 0.045 },
+      { t: 1.0, L: 0.47, hueDeg: 62, chroma: 0.031 },
+    ],
+  },
+  {
+    id: 'chestnut',
+    name: 'Chestnut',
+    stops: [
+      { t: 0.0, L: 0.34, hueDeg: 34, chroma: 0.024 },
+      { t: 0.45, L: 0.444, hueDeg: 42, chroma: 0.051 },
+      { t: 0.8, L: 0.524, hueDeg: 49, chroma: 0.062 },
+      { t: 1.0, L: 0.57, hueDeg: 56, chroma: 0.042 },
+    ],
+  },
+  {
+    id: 'auburn',
+    name: 'Auburn',
+    stops: [
+      { t: 0.0, L: 0.34, hueDeg: 24, chroma: 0.034 },
+      { t: 0.45, L: 0.457, hueDeg: 30, chroma: 0.07 },
+      { t: 0.8, L: 0.548, hueDeg: 37, chroma: 0.085 },
+      { t: 1.0, L: 0.6, hueDeg: 44, chroma: 0.058 },
+    ],
+  },
+  {
+    id: 'darkblonde',
+    name: 'Dark blonde',
+    stops: [
+      { t: 0.0, L: 0.46, hueDeg: 52, chroma: 0.021 },
+      { t: 0.45, L: 0.573, hueDeg: 60, chroma: 0.042 },
+      { t: 0.8, L: 0.66, hueDeg: 66, chroma: 0.05 },
+      { t: 1.0, L: 0.71, hueDeg: 72, chroma: 0.034 },
+    ],
+  },
+  {
+    id: 'blonde',
+    name: 'Blonde',
+    stops: [
+      { t: 0.0, L: 0.6, hueDeg: 56, chroma: 0.028 },
+      { t: 0.45, L: 0.717, hueDeg: 64, chroma: 0.056 },
+      { t: 0.8, L: 0.808, hueDeg: 70, chroma: 0.066 },
+      { t: 1.0, L: 0.86, hueDeg: 76, chroma: 0.045 },
+    ],
+  },
+  // Platinum is the reference, not a candidate for tuning. It is the one preset
+  // judged to read as hair, and its chroma-to-lightness ratio (peak 0.024 at
+  // L 0.75, about 0.032) is what the warm presets were rescaled against.
+  {
+    id: 'platinum',
+    name: 'Platinum',
+    stops: [
+      { t: 0.0, L: 0.6, hueDeg: 64, chroma: 0.01 },
+      { t: 0.45, L: 0.686, hueDeg: 74, chroma: 0.019 },
+      { t: 0.8, L: 0.752, hueDeg: 82, chroma: 0.024 },
+      { t: 1.0, L: 0.79, hueDeg: 88, chroma: 0.013 },
+    ],
+  },
+  {
+    id: 'silver',
+    name: 'Silver',
+    stops: [
+      { t: 0.0, L: 0.52, hueDeg: 56, chroma: 0.005 },
+      { t: 0.45, L: 0.619, hueDeg: 62, chroma: 0.009 },
+      { t: 0.8, L: 0.696, hueDeg: 68, chroma: 0.011 },
+      { t: 1.0, L: 0.74, hueDeg: 74, chroma: 0.007 },
+    ],
+  },
 ];
 
 export const RAMP_SIZE = 64;
 
+/** Lightness at the ramp's lowlight end. */
+export function rampLow(target: HairTarget): number {
+  return target.stops[0].L;
+}
+
+/** Lightness at the ramp's highlight end. */
+export function rampHigh(target: HairTarget): number {
+  return target.stops[target.stops.length - 1].L;
+}
+
 /**
- * Chroma as a fraction of the target's peak, at ramp position `t`.
+ * Interpolate a hue angle the short way round.
  *
- * Two effects, both of which hair actually does:
- *
- *   - Chroma rises with lightness. This is D9's "scaled by per-pixel
- *     lightness": a strand in shadow shows less of its colour than one in
- *     light, and forcing full chroma into the lowlights is what makes a
- *     recolour look painted on.
- *   - Chroma falls again at the very top. The brightest pixels on hair are
- *     specular highlights, which are the colour of the light rather than the
- *     colour of the hair. Holding full chroma there makes highlights look like
- *     dyed plastic.
+ * Plain linear interpolation between, say, 350° and 10° travels backwards
+ * through the whole colour wheel and passes through cyan on the way. No preset
+ * here spans a wrap, but a warm shade whose lowlight crosses 0° is an obvious
+ * thing to add later, and the failure would show up as a stripe of the wrong
+ * colour partway along the ramp rather than as anything that looks like a bug.
  */
-export function chromaScaleAt(t: number): number {
-  const rising = 0.3 + 0.7 * t;
-  const specular = t <= 0.85 ? 0 : (t - 0.85) / 0.15;
-  return rising * (1 - 0.45 * specular * specular);
+function lerpHue(from: number, to: number, k: number): number {
+  const delta = (((to - from) % 360) + 540) % 360 - 180;
+  return from + delta * k;
 }
 
 /** One ramp entry as OKLab. Exposed for tests and for showing swatches. */
 export function rampEntry(target: HairTarget, t: number): OkLab {
-  const L = target.lightnessLow + (target.lightnessHigh - target.lightnessLow) * t;
-  const chroma = target.chroma * chromaScaleAt(t);
-  const radians = (target.hueDeg * Math.PI) / 180;
+  const { stops } = target;
+  const clamped = Math.min(1, Math.max(0, t));
+
+  let upper = 1;
+  while (upper < stops.length - 1 && stops[upper].t < clamped) upper += 1;
+  const a = stops[upper - 1];
+  const b = stops[upper];
+
+  const span = b.t - a.t;
+  const k = span <= 0 ? 0 : Math.min(1, Math.max(0, (clamped - a.t) / span));
+
+  const L = a.L + (b.L - a.L) * k;
+  const chroma = a.chroma + (b.chroma - a.chroma) * k;
+  const radians = (lerpHue(a.hueDeg, b.hueDeg, k) * Math.PI) / 180;
+
   return { L, a: chroma * Math.cos(radians), b: chroma * Math.sin(radians) };
 }
 
@@ -133,14 +311,29 @@ export const MIN_LIGHTNESS_RANGE = 0.09;
  * The exact arithmetic the shader performs, shared so the mapping most likely
  * to look wrong can be tested without a GPU.
  *
- * The clamp is known to be wrong and is retained on purpose. Measured against
- * the smoothed window the shader actually uses, it pins 60% of samples on one
- * fixture and 86% of one side of a head to a single ramp entry, which renders
- * as a flat blob (SPEC section 4.4). The fix is a soft knee that compresses the
- * tails instead — but the window is misaligned because the measurement behind
- * it is unstable (ADR 0003), so the cause is being fixed first. A mitigation
- * landing before that would make the improvement unattributable, and the knee
- * would need retuning against a stable window anyway.
+ * The clamp is retained on purpose, and the case against it is weaker than it
+ * first looked. Measured as a distribution rather than as a single reading
+ * (SPEC section 4.6), it pins 0.12-0.15 of samples on five of six fixtures —
+ * close to the 0.10 that [p5, p95] implies by construction, leaving little for
+ * a soft knee to recover. The 60% and 86% figures the knee was designed against
+ * were near the maximum of their ranges, not typical: `curly-blonde` clamps low
+ * at 0.186 +/- 0.217 and its left side at 0.300 +/- 0.323.
+ *
+ * That sd is the real finding. A coefficient of variation above 1 is not a
+ * steadily misaligned window that a differently-shaped mapping corrects; it is
+ * a window that intermittently loses the hair. A knee changes the shape of the
+ * mapping, and the measured problem is its tracking.
+ *
+ * A knee is still worth having as a bound on the worst instant — 89% of one
+ * side on a single ramp entry is a visible flat blob whether or not it is
+ * typical — but it caps a tail rather than fixing the tracking, and should be
+ * described that way.
+ *
+ * Multi-tone raised what clamping costs. The ramp now varies hue along its
+ * length, so a side pinned to t=0 renders at the lowlight hue while the other
+ * spans to the highlight, and the asymmetry reads as a hue split across one
+ * head rather than as a flat patch. Same clamped fraction, more visible
+ * failure. See SPEC section 4.6.
  */
 export function rampPosition(L: number, low: number, high: number): number {
   const u = (L - low) / Math.max(high - low, 1e-4);

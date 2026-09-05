@@ -156,9 +156,56 @@ and the whole range moves to where the target lives.
 - Widen a window narrower than ~0.09 before using it. Uniform hair can measure almost no
   spread, and a full ramp across that turns sensor noise into banding.
 - Clamp outside the window rather than extrapolating — 10% of pixels are outside it by
-  construction.
+  construction, and measured as a distribution the smoothed window pins 0.12–0.15 on five of
+  six fixtures (SPEC §4.6).
 - Chroma scales with lightness and eases off at the very top: the brightest pixels on hair are
   specular, and holding full chroma there looks like dyed plastic.
+- **A target is multi-tone: stops of lightness, hue and chroma, interpolated along the ramp.**
+  Real hair changes hue root to tip — cooler and duller in the lowlights, warmest at the
+  highlights — and one hue across the range is a swatch stretched over a head. Interpolate
+  polar (L, C, h), not Cartesian in a/b: interpolating a/b passes near the neutral axis and
+  washes out through the middle of a transition. Interpolate hue the short way round.
+
+### Preset chroma comes from measured hair, not from the eye
+
+**Rule: a preset's peak chroma is set near what real hair of that shade measures, and platinum
+is the reference for the chroma-to-lightness ratio.** Do not tune chroma upward by eye without
+re-anchoring it — that is how it drifts back.
+
+The measured anchors, from `docs/SPEC.md` §4.4: black 0.016, grey 0.017, curly-blonde 0.025,
+dark-blonde 0.043, long-brown 0.049, blonde 0.064. Nothing in the fixture set exceeds 0.064.
+
+Presets that ignored this read as dye. Blonde peaked at 0.104 and dark blonde at 0.090 —
+roughly double the measured values — and rendered as yellow and mustard respectively.
+**Mustard is what too much chroma for the lightness looks like.** Platinum was the only shade
+judged to read as hair, at peak chroma 0.024 against grey's measured 0.017, a chroma-to-
+lightness ratio of about 0.032; blonde was at 0.14, four times that.
+
+Auburn is the one preset with no fixture, so it is allowed past the measured maximum — a red
+dye job legitimately exceeds anything in the set — but stays inside the same order of
+magnitude. `tests/ramp.test.ts` caps every preset at 0.09.
+
+The corollary is the hue ceiling: **it tightens as chroma rises.** At chroma 0.013 the hue
+barely shows, which is why platinum reads right at 88°. At chroma 0.10, hue 90° is
+unmistakably yellow. Anything peaking above chroma 0.03 stays at or below 80° — real blonde is
+a desaturated gold-brown. Near-achromatic shades keep the wider band.
+
+### Hair pigment lives in the warm quadrant
+
+**Silver shipped at OKLab hue 250° and rendered as slate blue.** The reasoning was that "cool"
+is the opposite of the "neon warm" it was being corrected away from. For hair that is wrong:
+silver and white hair are achromatic or very slightly warm, and blue is the specific hue that
+reads unmistakably as fake.
+
+Keep every stop in **20–100°** — reds through oranges to yellows. `tests/ramp.test.ts` asserts
+it on every preset. For achromatic shades the hue only decides which way a tiny residual leans,
+so pick warm and keep chroma below what real unpigmented hair measures: the grey-haired subject
+read 0.017 (SPEC §4.4), so silver peaks at 0.013.
+
+When re-tuning presets, **change one axis at a time.** These are judged by eye, and a revision
+that moves lightness and hue together cannot be judged on either. A multi-tone draft widened
+all eight lightness envelopes while adding hue variation; the tests caught it because jet's
+highlight stopped being darker than blonde's lowlight.
 
 ## Known-unresolved
 

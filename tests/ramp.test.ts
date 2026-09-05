@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { chroma } from '../src/colour/lms';
+import { chroma, hueDegrees } from '../src/colour/lms';
 import {
   HAIR_TARGETS,
   MIN_LIGHTNESS_RANGE,
   RAMP_SIZE,
   buildRamp,
-  chromaScaleAt,
   rampEntry,
+  rampHigh,
+  rampLow,
   rampPosition,
   usableRange,
 } from '../src/colour/ramp';
@@ -38,20 +39,37 @@ function recolourPixel(
 describe('ramp construction', () => {
   it('spans the target lightness range end to end', () => {
     for (const target of HAIR_TARGETS) {
-      expect(rampEntry(target, 0).L).toBeCloseTo(target.lightnessLow, 6);
-      expect(rampEntry(target, 1).L).toBeCloseTo(target.lightnessHigh, 6);
+      expect(rampEntry(target, 0).L).toBeCloseTo(rampLow(target), 6);
+      expect(rampEntry(target, 1).L).toBeCloseTo(rampHigh(target), 6);
+    }
+  });
+
+  it('starts at t=0 and ends at t=1, with stops in order', () => {
+    // rampEntry brackets a position by searching the stop list. Out-of-order or
+    // short-spanned stops would not throw; they would silently interpolate the
+    // wrong pair and the ramp would be subtly wrong in a way only visible on a
+    // head.
+    for (const target of HAIR_TARGETS) {
+      expect(target.stops.length, target.id).toBeGreaterThanOrEqual(2);
+      expect(target.stops[0].t, target.id).toBe(0);
+      expect(target.stops[target.stops.length - 1].t, target.id).toBe(1);
+      for (let i = 1; i < target.stops.length; i++) {
+        expect(target.stops[i].t, `${target.id} stop ${i}`).toBeGreaterThan(target.stops[i - 1].t);
+      }
     }
   });
 
   it('rises monotonically in lightness, so strand ordering survives', () => {
     // The recolour maps each pixel's relative lightness to a ramp position. If
     // the ramp were not monotonic, two strands would swap places and the hair
-    // would read as noise rather than as depth.
+    // would read as noise rather than as depth. With multi-tone stops this is a
+    // constraint on the preset data, not on the interpolation: linear
+    // interpolation between increasing stops is increasing.
     for (const target of HAIR_TARGETS) {
       let previous = -Infinity;
       for (let i = 0; i < RAMP_SIZE; i++) {
         const { L } = rampEntry(target, i / (RAMP_SIZE - 1));
-        expect(L).toBeGreaterThan(previous);
+        expect(L, target.id).toBeGreaterThan(previous);
         previous = L;
       }
     }
@@ -61,16 +79,119 @@ describe('ramp construction', () => {
     // D9: chroma comes from the target, scaled by per-pixel lightness. Lowlights
     // carry less of it, and the very brightest pixels are specular — the colour
     // of the light, not the hair.
-    expect(chromaScaleAt(0)).toBeLessThan(chromaScaleAt(0.5));
-    expect(chromaScaleAt(0.5)).toBeLessThan(chromaScaleAt(0.85));
-    expect(chromaScaleAt(1)).toBeLessThan(chromaScaleAt(0.85));
+    //
+    // Asserted on the preset data rather than on a shared curve. Multi-tone sets
+    // chroma per stop, so this is now a property each preset has to have rather
+    // than one the code enforces for it.
+    for (const target of HAIR_TARGETS) {
+      const low = chroma(rampEntry(target, 0));
+      const mid = chroma(rampEntry(target, 0.5));
+      const peak = chroma(rampEntry(target, 0.8));
+      const tip = chroma(rampEntry(target, 1));
+
+      expect(low, `${target.id} lowlight`).toBeLessThan(mid);
+      expect(mid, `${target.id} midtone`).toBeLessThan(peak);
+      expect(tip, `${target.id} specular tip`).toBeLessThan(peak);
+    }
+  });
+
+  it('warms from lowlight to highlight on every preset', () => {
+    // The multi-tone point. Real hair shifts hue root to tip; a ramp holding one
+    // hue across its range is a swatch stretched over a head. Warmer here means
+    // a larger OKLab hue angle across 26-90deg, which runs red -> orange ->
+    // yellow. Asserted on every preset because a flat-hue preset is exactly the
+    // thing this replaced, and it would look like an oversight rather than a
+    // regression.
+    for (const target of HAIR_TARGETS) {
+      const low = hueDegrees(rampEntry(target, 0));
+      const high = hueDegrees(rampEntry(target, 1));
+      expect(high, `${target.id} should warm towards the tip`).toBeGreaterThan(low);
+    }
+  });
+
+  it('tightens the hue ceiling as chroma rises', () => {
+    // The 20-100deg bound that fixed silver's blue is too loose for a saturated
+    // shade. At chroma 0.10, hue 90deg is unmistakably yellow; at chroma 0.013
+    // the hue barely shows. That is why platinum reads right at 88deg where
+    // blonde read as yellow — and blonde and dark blonde came out as mustard,
+    // which is what too much chroma for the lightness looks like.
+    //
+    // So the CEILING is conditional: anything actually carrying colour stays
+    // below yellow, and near-achromatic shades keep the wider band. Only the
+    // ceiling — the finding was about yellow, and nothing was observed about the
+    // red end. Auburn's lowlight sits at 24deg because a red's deepest tone
+    // legitimately does; the floor stays with the general 20deg bound below,
+    // which is there to keep presets out of magenta.
+    for (const target of HAIR_TARGETS) {
+      const peak = Math.max(...target.stops.map((stop) => stop.chroma));
+      if (peak <= 0.03) continue;
+      for (const stop of target.stops) {
+        expect(stop.hueDeg, `${target.id} @ t=${stop.t} (peak chroma ${peak})`).toBeLessThanOrEqual(
+          80,
+        );
+      }
+    }
+  });
+
+  it('keeps preset chroma near what real hair measures', () => {
+    // Hair chroma across the fixture set runs 0.016 to 0.064, with the blonde
+    // subject at the top (SPEC 4.4). Presets carrying twice that reads as dye,
+    // and did: blonde peaked at 0.104 and dark blonde at 0.090 before this
+    // bound, against measured 0.064 and 0.043.
+    //
+    // 0.09 rather than 0.064 because auburn has no fixture and a red dye job
+    // legitimately exceeds anything in the set. It still has to stay inside the
+    // same order of magnitude.
+    for (const target of HAIR_TARGETS) {
+      const peak = Math.max(...target.stops.map((stop) => stop.chroma));
+      expect(peak, `${target.id} peak chroma`).toBeLessThanOrEqual(0.09);
+    }
+  });
+
+  it('keeps silver clear of jet, so the two cannot read as inverted', () => {
+    // Silver rendered as mousy brown once its blue was removed, and close enough
+    // to jet's highlight that window drift could make it look darker. The blue
+    // had been masking the lightness, not supplying it.
+    expect(rampLow(targetNamed('silver'))).toBeGreaterThan(rampHigh(JET) + 0.08);
+  });
+
+  it('keeps every preset out of the blue half of the wheel', () => {
+    // Silver shipped at hue 250deg, which in OKLab is -a/-b, and it rendered as
+    // slate blue. The reasoning behind it was that "cool" is the opposite of
+    // "neon warm"; for hair that is wrong, and blue is the specific hue that
+    // reads as fake. Hair pigment lives in the warm quadrant — reds through
+    // yellows — so every stop on every preset belongs in 20-100deg.
+    for (const target of HAIR_TARGETS) {
+      for (const stop of target.stops) {
+        expect(stop.hueDeg, `${target.id} @ t=${stop.t}`).toBeGreaterThanOrEqual(20);
+        expect(stop.hueDeg, `${target.id} @ t=${stop.t}`).toBeLessThanOrEqual(100);
+      }
+    }
+  });
+
+  it('keeps the achromatic presets below real grey hair', () => {
+    // Silver and platinum have to read as unpigmented, not as a pale tint. The
+    // scale for that is measured, not chosen: hair chroma across the fixture set
+    // runs 0.016-0.064 and the grey-haired subject measured 0.017 (SPEC 4.4). A
+    // silver preset carrying more chroma than real grey hair is a dye job.
+    for (const id of ['silver', 'platinum']) {
+      const target = targetNamed(id);
+      for (let i = 0; i < RAMP_SIZE; i++) {
+        expect(chroma(rampEntry(target, i / (RAMP_SIZE - 1))), id).toBeLessThan(0.026);
+      }
+    }
+    for (let i = 0; i < RAMP_SIZE; i++) {
+      expect(chroma(rampEntry(targetNamed('silver'), i / (RAMP_SIZE - 1))), 'silver').toBeLessThan(
+        0.017,
+      );
+    }
   });
 
   it('packs RAMP_SIZE OKLab entries', () => {
     const data = buildRamp(BLONDE);
     expect(data.length).toBe(RAMP_SIZE * 4);
-    expect(data[0]).toBeCloseTo(BLONDE.lightnessLow, 6);
-    expect(data[(RAMP_SIZE - 1) * 4]).toBeCloseTo(BLONDE.lightnessHigh, 6);
+    expect(data[0]).toBeCloseTo(rampLow(BLONDE), 6);
+    expect(data[(RAMP_SIZE - 1) * 4]).toBeCloseTo(rampHigh(BLONDE), 6);
   });
 });
 
@@ -94,22 +215,32 @@ describe('D9 — the extremes of the lightness remap', () => {
     const darkest = recolourPixel(BLACK_HAIR.low, BLACK_HAIR, BLONDE);
     const brightest = recolourPixel(BLACK_HAIR.high, BLACK_HAIR, BLONDE);
 
-    expect(darkest.L).toBeCloseTo(BLONDE.lightnessLow, 5);
-    expect(brightest.L).toBeCloseTo(BLONDE.lightnessHigh, 5);
+    expect(darkest.L).toBeCloseTo(rampLow(BLONDE), 5);
+    expect(brightest.L).toBeCloseTo(rampHigh(BLONDE), 5);
 
     // Every output pixel is lighter than every input pixel.
     expect(darkest.L).toBeGreaterThan(BLACK_HAIR.high);
 
     // And it has visible pigment, which near-black hair does not.
-    expect(chroma(brightest)).toBeGreaterThan(0.05);
+    //
+    // Measured across the ramp rather than at t=1: the tip is deliberately the
+    // least chromatic point, because the brightest pixels on hair are specular
+    // and take the colour of the light. Asserting there was measuring the one
+    // place chroma is designed to be low, and it broke as soon as the warm
+    // presets came down to measured levels.
+    const peakChroma = Math.max(
+      ...Array.from({ length: RAMP_SIZE }, (_, i) => chroma(rampEntry(BLONDE, i / (RAMP_SIZE - 1)))),
+    );
+    expect(peakChroma).toBeGreaterThan(0.05);
+    expect(chroma(brightest)).toBeGreaterThan(0.03);
   });
 
   it('black on blonde actually comes out black', () => {
     const darkest = recolourPixel(BLONDE_HAIR.low, BLONDE_HAIR, JET);
     const brightest = recolourPixel(BLONDE_HAIR.high, BLONDE_HAIR, JET);
 
-    expect(darkest.L).toBeCloseTo(JET.lightnessLow, 5);
-    expect(brightest.L).toBeCloseTo(JET.lightnessHigh, 5);
+    expect(darkest.L).toBeCloseTo(rampLow(JET), 5);
+    expect(brightest.L).toBeCloseTo(rampHigh(JET), 5);
 
     // Every output pixel is darker than every input pixel.
     expect(brightest.L).toBeLessThan(BLONDE_HAIR.low);
@@ -132,16 +263,16 @@ describe('D9 — the extremes of the lightness remap', () => {
     }
   });
 
-  it('clamps outside the window, which is a known defect', () => {
-    // Documents current behaviour rather than endorsing it. A p5-p95 window
-    // puts 10% of pixels outside by construction, and measured against the
-    // smoothed window the shader really uses it reaches 60% on one fixture and
-    // 86% of one side of a head — rendering as a flat blob (SPEC section 4.4).
+  it('clamps outside the window', () => {
+    // Documents current behaviour. A p5-p95 window puts 10% of pixels outside by
+    // construction, and measured as a distribution the smoothed window pins
+    // 0.12-0.15 on five of six fixtures — close to that (SPEC section 4.6).
     //
-    // The fix is a soft knee, held until the window itself is stable so the
-    // improvement can be attributed. When that lands, this test should be
-    // replaced by one asserting that pixels outside the window still differ
-    // from each other.
+    // The 60% / 86% figures that made this look urgent were single readings near
+    // the maximum of their ranges. What survives is curly-blonde's tail: 0.300
+    // +/- 0.323 on one side, spanning 0% to 89%. A soft knee would cap that
+    // worst instant, and if one lands this test should be replaced by one
+    // asserting that pixels outside the window still differ from each other.
     const edge = recolourPixel(BLACK_HAIR.low, BLACK_HAIR, BLONDE);
     const below = recolourPixel(BLACK_HAIR.low - 0.05, BLACK_HAIR, BLONDE);
     const wayBelow = recolourPixel(BLACK_HAIR.low - 0.15, BLACK_HAIR, BLONDE);
