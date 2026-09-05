@@ -190,6 +190,52 @@ intermittently on exactly those two clips.
 amortised — 0.43ms of a 33.3ms budget. Per invocation the gather is 0.32ms. Frame rate is
 unchanged at the camera ceiling (30.03fps), and `unaccounted` is +0.11ms.
 
+## 4.3 Why the landmarker loses the face on long hair
+
+Investigated because long hair is a first-class case for this product, not an edge case, and
+because D2 coverage and D10 gating both take face area as a denominator.
+
+Hit rate is **cumulative since start**, sampled at 8s so a full loop of the longest clip is
+inside the average. `?facethresh` sets all three of MediaPipe's confidence options together.
+
+| Fixture | 30Hz | 10Hz | conf 0.3 | conf 0.15 |
+|---|---|---|---|---|
+| `thick-straight-dark` | 0.99 | **1.00** | 1.00 | 1.00 |
+| `curly-blonde` | 0.55 | 0.46 | 0.49 | 0.51 |
+| `long-brown` | 0.71 | 0.58 | 0.64 | 0.63 |
+
+**It is mostly the model, not how we call it.** At the best configuration measured — 30Hz,
+default confidence — `curly-blonde` still reaches only 0.55 and `long-brown` 0.71. Cadence is
+worth roughly 10 points; confidence thresholds are worth nothing outside noise.
+
+**Cadence has a real but secondary effect.** MediaPipe's VIDEO mode tracks between calls, and
+a 100ms gap is a harder track than 33ms. Recovering those 10 points is not affordable, though:
+a *miss* costs a full re-detection rather than a track, so retrying per-frame while the face is
+lost produced a re-detection storm — **27.47ms mean and 233ms worst on `curly-blonde`**,
+against a 33.3ms budget, to move it from 0.46 to 0.55. The per-invocation figure of 8.93ms in
+§4.1 is the cost of a successful track; a failure is an order of magnitude more.
+
+So the landmarker stays at a fixed 10Hz and face area is held for 2s after a miss.
+
+**The likely fix is a different denominator, not a better-tuned landmarker.** The segmenter
+already emits face-skin as class 3, in the same inference pass, with no tracking to lose. Its
+area is a candidate denominator for D2 and D10 that does not depend on the landmarker at all.
+Not attempted here — it needs its own measurement against the landmark polygon.
+
+### The measurement was wrong first
+
+The first version of this table reported cadence nearly doubling the hit rate — 0.36 to 0.62
+on `curly-blonde`, 0.50 to 0.87 on `long-brown` — and concluded that half the problem was
+self-inflicted. It was an artifact.
+
+Hit rate was a rolling 120-sample `Stat`. At 10Hz that is a 12-second window holding about 30
+samples after a 3-second settle, i.e. **half of a 6-second clip**. Face visibility varies
+across a clip, so the number reported which part of the clip the window happened to hold. The
+same configuration measured 0.36 and 0.72 on consecutive runs.
+
+Fixed by making the rate cumulative since start and sampling after a full clip period. See the
+`camera-testing` skill.
+
 ---
 
 ## 5. Decisions
@@ -368,7 +414,10 @@ part of what the project demonstrates.
   measure how large, and none of them was shot for that. Until then the reported lightness
   is relative to the subject's own skin and must not be presented as absolute.
 
-- **Face detection fails 37–44% of the time on the two long-hair fixtures** (§4.2). Handled
-  by holding the last face for 2s, which is a mitigation rather than a fix. If this holds on
-  more long-hair subjects it affects D2 coverage and D10 gating, both of which take face
-  area as a denominator.
+- **The landmarker finds a face on only 46–55% of calls on `curly-blonde` and 58–71% on
+  `long-brown`** (§4.3). Investigated: it is the model rather than our cadence or confidence
+  settings, and the cadence fix that would recover ~10 points costs a re-detection storm.
+  Mitigated by holding the last face for 2s. **This is a product problem, not a test problem**
+  — long hair is a first-class case and D2 coverage and D10 gating both depend on face area.
+  The candidate fix is to take the denominator from the segmenter's face-skin class instead,
+  which has no tracking to lose; it needs measuring against the landmark polygon first.

@@ -15,6 +15,10 @@ import type { FrameClock } from '../vision/frameSource';
  *   ?flipmaskx=0|1                   mirror the mask horizontally
  *   ?landmarks=N|off                 face landmarker rate in Hz (D2, D5)
  *   ?colour=N|off                    colour measurement rate in Hz (D6, D7, D8)
+ *   ?facethresh=0..1                 landmarker confidence, all three options at
+ *                                    once. Measured as having no useful effect
+ *                                    (SPEC 4.3); kept so that sweep can be
+ *                                    re-run against a future MediaPipe release.
  *
  * The two flip flags exist because MediaPipe's mask orientation was derived by
  * reading their bundle and the derivation was wrong. Defaults below are the
@@ -32,6 +36,8 @@ export interface DevFlags {
   landmarkHz: number;
   /** Colour measurement rate in Hz. 0 disables D6/D7 entirely. */
   colourHz: number;
+  /** Landmarker detection/presence/tracking confidence. MediaPipe's default is 0.5. */
+  faceConfidence: number;
 }
 
 /**
@@ -100,7 +106,13 @@ export function readDevFlags(search: string): DevFlags {
     flipMaskX: readBooleanFlag(params.get('flipmaskx'), DEFAULT_FLIP_MASK_X),
     landmarkHz: readLandmarkHz(params.get('landmarks')),
     colourHz: readRateFlag(params.get('colour'), DEFAULT_COLOUR_HZ),
+    faceConfidence: readConfidence(params.get('facethresh')),
   };
+}
+
+function readConfidence(raw: string | null): number {
+  const parsed = Number.parseFloat(raw ?? '');
+  return Number.isFinite(parsed) && parsed > 0 && parsed < 1 ? parsed : 0.5;
 }
 
 function readLandmarkHz(raw: string | null): number {

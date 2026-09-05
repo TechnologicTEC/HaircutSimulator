@@ -339,7 +339,7 @@ export function useMirror(): {
     let landmarks: FaceLandmarks | null = null;
     if (flags.landmarkHz > 0) {
       try {
-        landmarks = await createFaceLandmarker();
+        landmarks = await createFaceLandmarker(flags.faceConfidence);
       } catch (err) {
         if (superseded()) return;
         fail('model', err instanceof Error ? err.message : String(err));
@@ -389,7 +389,15 @@ export function useMirror(): {
     // Fraction of landmark invocations that found a face. D2's denominator
     // depends on this, so a fixture where it is low is a fixture where coverage
     // is unreliable — worth knowing rather than discovering as a flaky test.
-    const faceHits = new Stat();
+    //
+    // Cumulative since start, not a rolling window. A rolling Stat holds ~30
+    // samples at 10Hz, which is 3 seconds of a 6-second clip, so it reports
+    // whichever part of the clip happens to be in the window: the same
+    // configuration read 36% and 72% on consecutive runs. Face visibility
+    // varies across a clip, so the only stable figure is one that averages over
+    // all of it.
+    let faceAttempts = 0;
+    let faceFound = 0;
     const gatherCost = new Stat();
     const colourCost = new Stat();
 
@@ -428,6 +436,14 @@ export function useMirror(): {
       // rather than folded into the inference span. Rate-limited: face geometry
       // changes far more slowly than 30Hz, and this is a second full model
       // inside a 33.3ms budget.
+      // Fixed rate, after measuring the alternative. MediaPipe's VIDEO mode
+      // tracks a face between calls and that tracking degrades across a 100ms
+      // gap — long-brown finds a face on 87% of calls at 30Hz against 50% at
+      // 10Hz — so running per-frame while the face is lost looks like the
+      // obvious fix. It is not: a miss costs a full re-detection rather than a
+      // track, so retrying every frame on a subject that keeps failing cost
+      // 27.47ms mean and 233ms worst on curly-blonde, against a 33.3ms budget,
+      // to move its hit rate from 36% to 46%. See SPEC section 4.3.
       if (landmarks !== null && tStart - lastLandmarkAt >= landmarkIntervalMs) {
         lastLandmarkAt = tStart;
         const result = landmarks.landmarker.detectForVideo(video, tStart);
@@ -446,7 +462,9 @@ export function useMirror(): {
         // sets carried their own geometry, silently disabled the D6 feature
         // exclusion for that reading. Cleared only after a sustained absence,
         // which is someone genuinely leaving the frame.
-        faceHits.push(area === null ? 0 : 1);
+        faceAttempts += 1;
+        if (area !== null) faceFound += 1;
+
         if (area !== null) {
           faceAreaPx = area;
           faceMap = map;
@@ -626,7 +644,7 @@ export function useMirror(): {
                 gpuInferenceMs: gpu.inference,
                 gpuRenderMs: gpu.render,
                 faceAreaPx,
-                faceHitRate: faceHits.mean,
+                faceHitRate: faceAttempts === 0 ? 0 : faceFound / faceAttempts,
                 hairPixels: stats.hairPixels,
                 faceNormalisedCoverage:
                   stats.hairPixels !== null && faceAreaPx !== null && faceAreaPx > 0

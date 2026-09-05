@@ -18,6 +18,8 @@ const KEYS = [
   'maskStorage',
   'landmarkHz',
   'faceAreaPx',
+  'faceHitRate',
+  'landmarkCost',
   'hairPixels',
   'coverage',
   'wobblePx',
@@ -38,7 +40,7 @@ async function readAll(page: Page): Promise<Record<string, string>> {
   });
 }
 
-for (const hz of ['30', '10', 'off']) {
+for (const hz of ['30', '15', '10', '5', 'off']) {
   test(`diagnostics at landmarks=${hz}`, async ({ page }, testInfo) => {
     test.setTimeout(120_000);
 

@@ -98,10 +98,14 @@ measurement.
 
 ### Face detection is not uniform across the set
 
-The landmarker finds a face on 97–100% of calls on four fixtures, but **56% on
-`curly-blonde` and 63% on `long-brown`** — long hair across the face. Anything taking face
+The landmarker finds a face on ~100% of calls on four fixtures, but **46–55% on
+`curly-blonde` and 58–71% on `long-brown`** — long hair across the face. Anything taking face
 area as a denominator (D2 coverage, D10 gating, D6's skin region) will intermittently have
 nothing to work with on those two clips.
+
+Measured against both cadence and confidence (SPEC §4.3): it is the model, not how we call
+it. `?facethresh` and `tests/camera/faceRate.spec.ts` exist to re-run that sweep if a
+MediaPipe upgrade makes it worth rechecking.
 
 The app holds the last face for 2s to bridge this. When writing a test that reads face area,
 be aware you are reading a held value on those fixtures, and that a test asserting it is
@@ -109,9 +113,9 @@ present is really asserting the hold works.
 
 ## Measurement traps
 
-Two mistakes have each been made twice in this repo, and neither produced a number that looked
-suspicious — they produced confident, plausible, wrong numbers that were reported before being
-caught. **Check both whenever adding or changing a timing.**
+Three mistakes, none of which produced a number that looked suspicious — they produced
+confident, plausible, wrong numbers that were reported before being caught. The first two have
+each been made twice. **Check all three whenever adding or changing a measurement.**
 
 ### 1. Warmup inside the measured window
 
@@ -140,6 +144,25 @@ figure. `unaccounted` returned to +0.25ms once this was right.
 
 Any phase that runs at a rate other than once per frame has this problem. If two numbers are
 ever added, subtracted, or compared, confirm they are averaged over the same thing first.
+
+### 3. A rolling window shorter than the thing being measured
+
+Face detection rate was a rolling 120-sample `Stat`. At 10Hz that is a 12-second window
+holding about 30 samples after a 3-second settle — **half of a 6-second clip**. Face
+visibility is not constant across a clip: the head turns, hair falls across the face. So the
+number reported which part of the clip the window happened to hold.
+
+The same configuration measured **0.36 and 0.72 on consecutive runs**, and a comparison built
+on it produced a confident, wrong, and entirely plausible conclusion about cadence that
+survived two separate sweeps before the variance gave it away.
+
+A rolling window is right for a cost that is roughly stationary — frame interval, phase
+timing. It is wrong for anything that varies over the clip. For those, count cumulatively
+since start and settle for at least one full clip period before reading.
+
+The tell is running the same configuration twice. If two runs disagree by more than the
+effect being claimed, the instrument is measuring the clip position rather than the quantity.
+Fixtures loop, so this is always available and costs one extra run.
 
 ### Related: rate limiting against a matching frame rate
 

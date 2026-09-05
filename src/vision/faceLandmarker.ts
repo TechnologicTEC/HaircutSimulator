@@ -28,7 +28,7 @@ export function liveLandmarkerCount(): number {
   return live;
 }
 
-export async function createFaceLandmarker(): Promise<FaceLandmarks> {
+export async function createFaceLandmarker(confidence = 0.5): Promise<FaceLandmarks> {
   const fileset = await FilesetResolver.forVisionTasks(WASM_DIR);
 
   const landmarker = await FaceLandmarker.createFromOptions(fileset, {
@@ -39,6 +39,13 @@ export async function createFaceLandmarker(): Promise<FaceLandmarks> {
     },
     runningMode: 'VIDEO',
     numFaces: 1,
+    // All three default to 0.5 and are set explicitly so ?facethresh can move
+    // them. Detection finds a face from scratch; presence and tracking decide
+    // whether an already-found face is still there, which is the path that
+    // matters when the landmarker runs below frame rate.
+    minFaceDetectionConfidence: confidence,
+    minFacePresenceConfidence: confidence,
+    minTrackingConfidence: confidence,
     // Both off. Blendshapes and the transformation matrix are additional
     // outputs to compute and transfer, and nothing needs them — the face
     // polygon is all D2 asks for.
