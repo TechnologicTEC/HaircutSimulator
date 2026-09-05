@@ -94,11 +94,13 @@ describe('D6 — cancelling the illuminant', () => {
   });
 
   it('reads neutral hair as neutral, under warm light', () => {
-    // The D7 mechanism. Dividing by skin also divides out skin's own colour, so
-    // without the canonical multiply a grey would come back as skin's inverse —
-    // strongly blue — and the neutrality test would never fire on the one case
-    // it exists for. Skin is at the canonical value here to isolate the
-    // mechanism from the deviation residual, which is measured separately below.
+    // Dividing by skin also divides out skin's own colour, so without the
+    // canonical multiply a grey would come back as skin's inverse — strongly
+    // blue. D7 no longer states a verdict (ADR 0005), which does not retire this
+    // property: a grey reading measured as blue is wrong wherever it is used,
+    // and it still feeds D9's window and every diagnostic these ADRs rest on.
+    // Skin is at the canonical value here to isolate the mechanism from the
+    // deviation residual, which is measured separately below.
     const greyHair = linearRgbToLms(0.42, 0.42, 0.42);
 
     const measured = normaliseAgainstSkin(gain(greyHair, WARM), gain(CANONICAL_SKIN_LMS, WARM));

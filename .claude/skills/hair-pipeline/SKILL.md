@@ -92,8 +92,8 @@ The measurement stays contaminated by the room, which is the exact failure D6 ex
 reintroduced. Cluster and threshold in OKLab, after the division.
 
 Dividing by skin also divides out skin's own colour, so the ratio is multiplied by a
-canonical skin value — otherwise a neutral grey divided by warm skin comes back blue and
-neutrality never fires. The residual is `subject skin / canonical skin`, which is
+canonical skin value — otherwise a neutral grey divided by warm skin comes back blue, which is
+wrong everywhere it is used. The residual is `subject skin / canonical skin`, which is
 **correlated with skin tone**: small in chroma, larger in lightness. Reported lightness is
 relative to the subject's skin, never absolute reflectance.
 
@@ -114,19 +114,21 @@ Other rules:
 - k-means seeded by luminance spread, so clusters map lowlight → highlight in order. Seeding
   by percentile also makes the fit **deterministic**, without which no fixture test can assert
   anything about the result.
-- **Neutrality detection is currently UNSUPPORTED** (D7, ADR 0003). Measured as distributions,
-  chroma does not separate grey from black and lightness does not separate grey from blonde,
-  and one fixture overlaps grey on both axes at once. There is no threshold to place. The
-  cause is D6's skin reference wandering, so the fix is the denominator; re-measure before
-  designing any verdict. Do not present a neutrality result to a user as a confident
-  statement. The paragraph below describes the superseded design and is kept for context:
-- **(SUPERSEDED) Detect neutrality on two axes, and allow three answers** (D7). Never emit a brown hex for
-  grey hair — that is a confident wrong answer, and it lands on exactly the users who most
-  need care. But chroma alone will not do it: measured, **black hair has lower chroma than
-  the grey-haired subject** (0.017 vs 0.021, SPEC §4.2). White and black hair are both
-  achromatic; lightness is what separates them. So unpigmented means achromatic AND light,
-  and anything achromatic but dark reports uncertain rather than guessing.
-- The detected colour is a **suggestion the user can correct**, never a silent default (D11).
+- **No verdict is derived from the measurement** (D7, ADR 0005). No neutrality result, no
+  suggested preset, no pre-selection, no ordering by measured proximity. Mirror opens on the
+  picker and the user chooses. The measurement stays — it drives D9's window and it is the
+  evidence base — but nothing turns it into a statement about the person.
+
+  **Do not add one back on the strength of a threshold that separates the six fixtures.** Two
+  versions of D7 did exactly that and each was wrong about a group not in the set: chroma alone
+  reads *black* hair as unpigmented on 70–98% of readings (black measures lower chroma than the
+  grey subject, 0.016 vs 0.017); the two-axis fix excludes black but reads `curly-blonde` as
+  unpigmented on ~16%. The blocker is not the axes. It is that the error rate for unpigmented
+  hair is **unmeasured at n=1** — one grey-haired subject in the whole set — and a claim whose
+  error rate cannot be stated is unmeasured, not conservative. What reopening needs is in
+  SPEC §8.
+- Anything that does eventually suggest a colour is a **suggestion the user can correct**, never
+  a silent default (D11). No suggestion is the limiting case of that, not an exception to it.
 
 ## Recolouring
 

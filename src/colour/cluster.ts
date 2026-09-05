@@ -20,7 +20,7 @@ export interface Cluster {
 
 export interface HairColour {
   readonly clusters: readonly Cluster[];
-  /** Median across all samples. Robust, and what the neutrality test reads. */
+  /** Median across all samples. Robust, and what diagnostics report. */
   readonly representative: OkLab;
   readonly chroma: number;
   readonly sampleCount: number;

@@ -208,19 +208,32 @@ test('measures colour against skin, and keeps the mask on the GPU while doing it
     .toBeGreaterThan(0);
 });
 
-test('does not report a colour it cannot support', async ({ page }) => {
+test('measures a colour without claiming one', async ({ page }) => {
   await runMirror(page, 3000);
 
-  const verdict = await diag(page, 'neutrality');
-
-  // D7 is three-way on purpose. Any verdict is acceptable here; what is not is
-  // a fourth value, or an empty one, which would mean the chain from samples to
-  // verdict broke somewhere silent.
-  expect(['neutral', 'uncertain', 'chromatic']).toContain(verdict);
-
+  // The measurement still has to work. It drives D9's window and it is the
+  // evidence base for ADRs 0002-0005.
   const chroma = await diagNumber(page, 'hairChroma');
   expect(Number.isFinite(chroma)).toBe(true);
   expect(chroma).toBeGreaterThanOrEqual(0);
+  expect(await diag(page, 'colourReading')).toBe('measured');
+
+  // D7: no verdict is derived from it. This asserts the absence of a readout
+  // rather than the value of one, because the failure being prevented is
+  // someone reintroducing a claim, not a claim coming out wrong.
+  expect(await page.locator('[data-diag="neutrality"]').count()).toBe(0);
+});
+
+test('opens on the picker with nothing selected', async ({ page }) => {
+  await runMirror(page, 3000);
+
+  // D7/D11. Nothing prevented an auto-selection being added later, which is the
+  // whole reason this is a test rather than a comment: 'no suggestion' is a
+  // decision with an ADR behind it, and it should fail loudly if reversed.
+  expect(await diag(page, 'targetId')).toBe('');
+
+  const selected = page.locator('.target--on[data-target]');
+  expect(await selected.count(), 'a hair colour was pre-selected').toBe(0);
 });
 
 /*
@@ -233,9 +246,10 @@ test('does not report a colour it cannot support', async ({ page }) => {
  * threshold separates the subjects and no verdict can honestly be pinned.
  *
  * A green test asserting a wrong verdict is worse than no test: it was the
- * thing that made ADR 0002 look validated. Nothing replaces it until D6's
- * denominator is fixed and the distributions are re-measured. See
- * docs/decisions/0003-d7-is-unsupportable-on-these-axes.md.
+ * thing that made ADR 0002 look validated. Nothing replaces it, and nothing
+ * will: D7 now claims nothing at all, because the error rate for unpigmented
+ * hair is unmeasured at n=1 and no threshold fixes that. See
+ * docs/decisions/0005-no-colour-verdict-is-claimed.md.
  */
 
 test('recolours without dropping the frame rate', async ({ page }) => {

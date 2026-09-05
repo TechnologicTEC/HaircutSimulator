@@ -18,8 +18,11 @@ precision highp float;
 // It would be easy to rebuild the ramp from the live measurement every time a
 // colour reading lands, which is a few times a second. That is wrong twice
 // over: it re-uploads constantly for no visible gain, and a ramp that moves at
-// 3Hz makes the recolour shimmer as the measurement wanders. The measured
-// colour drives the D7 suggestion; the target drives this.
+// 3Hz makes the recolour shimmer as the measurement wanders.
+//
+// The measured colour supplies uRange — where the hair's lightness sits — and
+// nothing else. It does not choose or suggest the target: D7 claims nothing
+// (ADR 0005), so the target is whatever the user picked and only that.
 
 uniform sampler2D uFrame;
 uniform sampler2D uMask;

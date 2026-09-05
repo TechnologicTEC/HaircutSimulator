@@ -4,8 +4,6 @@ import { slotUv } from '../pipeline/colourSampler';
 import type { Lms } from './lms';
 import { clusterHair, normalisedSamples } from './cluster';
 import type { HairColour } from './cluster';
-import { neutralityOf } from './neutrality';
-import type { NeutralityVerdict } from './neutrality';
 import { skinReferenceFrom } from './reference';
 import type { SkinReference } from './reference';
 
@@ -17,21 +15,19 @@ import type { SkinReference } from './reference';
  * violation: D1 prohibits per-pixel work at frame rate, and the per-pixel half
  * of this (sRGB decode, the LMS matrix) already happened in the gather shader.
  * What crosses to the CPU is samples, not a frame.
+ *
+ * A reading is not a claim. Nothing here derives a statement about the user's
+ * hair colour, and D7 says nothing may: the error rate for unpigmented hair is
+ * unmeasured at n=1, so no verdict can be stated honestly. The reading exists to
+ * drive D9's render window and to be looked at in diagnostics. If a future
+ * change wants to turn one into a suggestion, read
+ * docs/decisions/0005-no-colour-verdict-is-claimed.md first — two earlier
+ * versions of that idea each told a different group of people the wrong thing.
  */
 
 export interface ColourReading {
   readonly skin: SkinReference;
   readonly hair: HairColour | null;
-  /**
-   * UNSUPPORTABLE AS IT STANDS. See docs/decisions/0003.
-   *
-   * Kept emitting so the diagnostics stay readable, but the distributions in
-   * SPEC section 4.4 show the axes it rests on do not separate the subjects.
-   * Deciding what D7 can honestly claim is deferred until D6's denominator is
-   * fixed, because the numbers this was calibrated against are contaminated by
-   * a wandering skin reference.
-   */
-  readonly neutrality: NeutralityVerdict | null;
   readonly hairSamples: number;
   readonly grid: number;
   /**
@@ -175,7 +171,6 @@ export function readColour(
     return {
       skin,
       hair: null,
-      neutrality: null,
       hairSamples: hairSet.valid,
       grid: hairSet.grid,
       rawHairLevel: rawLevel(hairSet),
@@ -204,7 +199,6 @@ export function readColour(
   return {
     skin,
     hair,
-    neutrality: hair === null ? null : neutralityOf(hair.chroma, hair.representative.L),
     hairSamples: hairSet.valid,
     grid: hairSet.grid,
     rawHairLevel: rawLevel(hairSet),

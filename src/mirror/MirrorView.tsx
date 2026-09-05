@@ -132,11 +132,18 @@ export function MirrorView() {
       {state.phase === 'running' ? (
         <>
           {/*
-            D9 picker. Deliberately plain: the point of this control is to let a
-            recolour be judged by eye on a real head, which is the only way this
-            particular feature can be judged at all. The instruments downstream
-            can confirm the chroma was set; they cannot say whether it reads as
-            hair.
+            D9 picker, and as of D7 the whole of how a colour gets chosen.
+
+            Nothing is pre-selected and nothing is ordered by measured proximity.
+            That is the decision, not a placeholder: a top-ranked swatch reads as
+            a recommendation, and the error rate behind any recommendation we
+            could make is unmeasured at n=1. See
+            docs/decisions/0005-no-colour-verdict-is-claimed.md.
+
+            Deliberately plain, because the point of this control is to let a
+            recolour be judged by eye on a real head — which is both the only way
+            this feature can be judged and, per D11, a better identification than
+            the measurement can make.
 
             "Mask" is not "off" — it is the diagnostic tint every measurement so
             far was taken against, kept as the comparison point.
@@ -444,17 +451,27 @@ export function MirrorView() {
               value={state.colour?.hair == null ? '—' : lab(state.colour.hair.representative.L)}
               raw={state.colour?.hair?.representative.L ?? ''}
             />
+            {/*
+              There is no D7 verdict here, and adding one back is a decision
+              rather than an oversight. See
+              docs/decisions/0005-no-colour-verdict-is-claimed.md — the chroma
+              and lightness above are the measurement, and turning them into a
+              statement about the person was wrong twice, aimed at a different
+              group each time.
+            */}
             <Diag
-              label="Neutrality (D7)"
-              name="neutrality"
+              label="Reading available"
+              name="colourReading"
               value={
                 state.colour === null
                   ? '—'
                   : state.colour.insufficient
                     ? 'no reading — too few samples'
-                    : (state.colour.neutrality?.description ?? '—')
+                    : 'measured'
               }
-              raw={state.colour?.neutrality?.verdict ?? ''}
+              raw={
+                state.colour === null ? '' : state.colour.insufficient ? 'insufficient' : 'measured'
+              }
             />
             <Diag
               label="Clamped by window (lo/hi)"

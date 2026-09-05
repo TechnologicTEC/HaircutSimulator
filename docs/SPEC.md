@@ -457,25 +457,43 @@ because skin chromaticity varies far less across people than skin lightness, lar
 The reported lightness is therefore "relative to this person's skin", not absolute
 reflectance. This is the main argument for D7's uncertain band.
 
-**D7 — Neutrality detection is UNSUPPORTED. It claims nothing until D6's denominator is fixed.**
+**D7 — No colour verdict is claimed. Mirror opens on the picker.**
 
-*Superseded twice. See `docs/decisions/0003-d7-is-unsupportable-on-these-axes.md`, which
-supersedes ADR 0002.*
+*Final. See `docs/decisions/0005-no-colour-verdict-is-claimed.md`, which supersedes ADR 0003
+and closes out ADR 0002.*
 
-The original rule thresholded chroma. ADR 0002 amended it to two axes after finding black hair
-measured lower chroma than the grey-haired subject. Measured as distributions rather than
-point estimates (§4.4), **neither version works**: chroma does not separate grey from black at
-all, lightness does not separate grey from blonde, and `curly-blonde` overlaps grey on both
-axes simultaneously. The 0.004 chroma gap ADR 0002 was built to explain was an artifact of
-when each clip was sampled.
+No neutrality verdict, no suggested preset, no pre-selection, no ordering of presets by
+measured proximity. The user picks. The measurement stays — it is instrumented, it drives D9's
+render window, and its distributions are evidence — but nothing derives a statement about the
+user from it.
 
-There is no threshold to tune, because there is no gap to place one in. The instability traces
-to D6's skin reference wandering (§4.4), so the fix is the denominator, not the verdict.
-Re-measure once the reference is stable; the separation may look different. "We cannot
-reliably tell you your hair colour — pick one" remains a valid outcome.
+Three versions were measured and all three fail:
 
-The code still emits the ADR 0002 verdict so the diagnostics stay readable. It is marked
-unsupportable at its definition and must not be shown to a user as a confident statement.
+- **Chroma alone** (as originally written): black hair measures *lower* chroma than the grey
+  subject (0.016 against 0.017), so any threshold catching grey reads black hair as unpigmented
+  on 70–98% of readings.
+- **Two axes** (ADR 0002, shipped until now): the lightness gate excludes black, but
+  `curly-blonde` straddles both thresholds and reads as unpigmented on **~16% of readings** — at
+  3Hz, a pigmented blonde person told "little or no pigment" several times a minute.
+- **Session distribution with a 2sd margin**: zero false positives on the five pigmented
+  fixtures, but grey clears the chroma bar by 0.0012 — 4% of the threshold, inside the ±0.01
+  run-to-run drift — and its safety leans on `curly-blonde` being noisy. It passes partly by
+  luck.
+
+**The deciding argument is not any of those rates.** Within-session noise collapses under
+averaging and was never the binding constraint. The binding constraint is between-subject
+variance for unpigmented hair, and it is **unmeasured at n=1**: the fixture set has exactly one
+grey-haired subject. A claim about someone's appearance whose error rate cannot be stated is
+not a conservative claim, it is an unmeasured one — and the session-distribution version is
+worse than the per-reading one on that axis, because it converts a known error into an
+unquantifiable one.
+
+Ordering presets by proximity without a categorical verdict was considered and rejected: a
+top-ranked swatch reads as a recommendation, and with lightness sd of 0.02–0.10 the ordering
+reshuffles visibly within a session. Implicit claim, unstable behaviour, no way to evaluate it.
+
+Reopening this needs more unpigmented subjects and a between-subject variance estimate, not a
+better threshold. §8 records what that takes.
 
 **D8 — Sampling density scales inversely with coverage.**
 74 samples for a k=4 fit is too thin to trust.
@@ -515,9 +533,20 @@ When face-normalised coverage falls below the gate, Mirror does not degrade sile
 flickering mess. It says the hair is too fine for a live preview and hands off to Studio,
 which has no stability requirement.
 
-**D11 — The colour suggestion is always correctable, never a silent default.**
+**D11 — The colour suggestion is always correctable, never a silent default. In v1 there is no
+suggestion at all.**
 Given the measurement error demonstrated above, presenting detection as confident would be
 a bad call.
+
+*Resolved to its limiting case by D7.* No suggestion is the most correctable a suggestion can
+be, so D7's outcome satisfies D11 rather than retreating from it. The requirement stands
+unchanged for anything that does eventually suggest a colour — Studio included, and D7 if more
+unpigmented subjects ever reopen it.
+
+The capability moves rather than disappearing. Mirror renders the recolour live, so someone
+comparing themselves against a swatch in their own reflection is doing a better identification
+than the measurement can: full colour vision, their own hair, the light they are actually
+sitting in, and a correction loop that runs at the speed of looking.
 
 ---
 
@@ -584,11 +613,24 @@ part of what the project demonstrates.
   quantities over different denominators. Check both when adding any new timing. Written up in
   the `camera-testing` skill.
 
-- **The D7 thresholds rest on one grey-haired subject.** §4.2 has the numbers. The gap
-  between grey and the nearest pigmented fixture is 0.005 in chroma against ±0.01 run-to-run
-  variation, so the boundary is inside the noise and the uncertain band is doing the real
-  work. This does not widen without more grey-haired and white-haired subjects, and the
-  same applies to the lightness axis, where the black/grey separation is 0.083.
+- **What would make D7 reconsiderable.** D7 now claims nothing (ADR 0005), and the blocker is
+  not the threshold — it is that the error rate for unpigmented hair is *unmeasured at n=1*.
+  Reopening it needs, in order:
+
+  1. **Three or four more grey-haired and white-haired subjects.** One is what we have, and one
+     sample gives no variance. Same fixture gap as `bald`; see
+     `tests/fixtures/camera/fixtures.md`.
+  2. **A between-subject variance estimate, labelled as such.** Session-*averaged* chroma and L
+     per subject, then the spread across subjects. The §4.4 distributions are within-session
+     noise and answer a different question; presenting them as if they answered this one is how
+     ADR 0002 came to look validated.
+  3. **Discriminability computed on that spread.** Current within-session `d′` between grey and
+     the nearest pigmented subject is 0.88 — ~67% best single-reading accuracy. The
+     between-subject figure is the one that decides whether any threshold generalises, and if it
+     is not large, D7 stays closed permanently. That is an acceptable outcome, not a failure.
+
+  Do not reopen this on a threshold that separates the current six. Two versions of D7 have now
+  done exactly that and both were wrong about a group not in the set.
 
 - **D6's residual is correlated with skin tone.** The ratio cancels the illuminant exactly,
   but re-imposing a canonical skin leaves `subject skin / canonical skin` in the result —

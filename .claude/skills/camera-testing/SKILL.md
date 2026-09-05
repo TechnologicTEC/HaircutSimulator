@@ -56,7 +56,9 @@ Every fixture is 640×480, 30fps, a head roughly centred and moving slightly.
 | `long-brown.y4m` | high coverage, large mask |
 
 The grey fixture is the important one in this set. It is where the measured failures live —
-sparse-mask instability (D4, D5), neutrality detection (D7), and the Studio handoff (D10).
+sparse-mask instability (D4, D5) and the Studio handoff (D10). It is also **the only
+unpigmented subject**, which is why D7 claims nothing: one subject gives no between-subject
+variance, so no error rate can be stated for the case that feature existed to handle.
 
 ## Missing from the set
 
@@ -96,9 +98,10 @@ measurement.
   spread is in `docs/SPEC.md` §4.4; `tests/camera/stability.spec.ts` produces it. On one
   subject the spread is wider than the differences between subjects, so a single reading
   cannot support any comparison between fixtures.
-- **There is currently no supportable D7 threshold.** The bands overlap on both chroma and
-  lightness (ADR 0003). Do not write an assertion that pins a neutrality verdict until the D6
-  denominator is fixed and the distributions have been re-measured.
+- **There is no D7 verdict to assert, and adding one is not a test change.** The bands overlap
+  on both chroma and lightness, and the deciding problem is not the overlap — it is that the
+  set holds one unpigmented subject, so the error rate for the case that matters is
+  unmeasurable (ADR 0005). Assert the measurement, never a verdict derived from it.
 
 ### Face detection is not uniform across the set
 
@@ -183,14 +186,16 @@ this reason. Check the achieved rate rather than the requested one.
 
 ## What to assert
 
-Good assertions: mask is present, coverage is in range, neutrality detector fires on the grey
-fixture, suggestion is suppressed on the bald fixture, Studio handoff triggers on the thin
-fixture, valid colour samples stay above the 74 the spike managed.
+Good assertions: mask is present, coverage is in range, Studio handoff triggers on the thin
+fixture, valid colour samples stay above the 74 the spike managed, the picker opens with
+nothing selected.
 
-Only two fixtures carry a pinned D7 verdict: `thin-receding-grey` (neutral, the case D7
-exists for) and `dark-blonde` (chromatic, the mid-chroma control). The other four are left
-unasserted because their verdicts sit close enough to a boundary that pinning them would be
-pinning noise.
+**No fixture carries a pinned colour verdict, and none will.** D7 claims nothing (ADR 0005).
+The two that used to — `thin-receding-grey` as neutral, `dark-blonde` as chromatic — passed
+green against a rule that was wrong, and that green is most of why ADR 0002 looked validated
+for as long as it did. Assert the *measurement* (chroma is finite, samples are sufficient) and
+assert the *absence* of a claim; the second is the one that catches a regression, because the
+failure being prevented is someone adding a verdict back, not a verdict coming out wrong.
 
 **Wobble is not currently one of them.** It is the right gate in principle and D5 states it,
 but no fixture isolates boundary instability from subject motion — see "Missing from the set".

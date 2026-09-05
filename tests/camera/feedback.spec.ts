@@ -12,9 +12,8 @@ import type { Page } from '@playwright/test';
 async function read(page: Page): Promise<string> {
   const chroma = await page.getAttribute('[data-diag="hairChroma"]', 'data-value');
   const lightness = await page.getAttribute('[data-diag="hairL"]', 'data-value');
-  const verdict = await page.getAttribute('[data-diag="neutrality"]', 'data-value');
   const range = await page.getAttribute('[data-diag="recolourRange"]', 'data-value');
-  return `chroma ${Number(chroma).toFixed(4)}  L ${Number(lightness).toFixed(4)}  ${verdict}  rangeLow ${Number(range).toFixed(4)}`;
+  return `chroma ${Number(chroma).toFixed(4)}  L ${Number(lightness).toFixed(4)}  rangeLow ${Number(range).toFixed(4)}`;
 }
 
 test('measured colour with and without a target applied', async ({ page }, testInfo) => {

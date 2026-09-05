@@ -3,8 +3,9 @@ import type { Page } from '@playwright/test';
 
 /**
  * Not an assertion suite. This prints the colour diagnostics for a fixture, and
- * is how the D7 thresholds, the D8 grid sizing and the face-skin audit were
- * measured before anything was written against them.
+ * is how the D8 grid sizing and the face-skin audit were measured before
+ * anything was written against them. It also produced the numbers that closed
+ * D7 out: the readings are here, the verdict built on them is not.
  *
  *   npx playwright test colour --project=thin-receding-grey
  *
@@ -26,7 +27,6 @@ const KEYS = [
   'exclusionShift',
   'hairChroma',
   'hairL',
-  'neutrality',
   'hairLightness',
   'colourCost',
   'coverage',
