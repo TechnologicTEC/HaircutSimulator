@@ -24,6 +24,16 @@ export interface HairColour {
   readonly representative: OkLab;
   readonly chroma: number;
   readonly sampleCount: number;
+  /**
+   * Spread ACROSS the samples in this one gather.
+   *
+   * Not the same thing as how much the reading moves between gathers, and the
+   * comparison between the two is what says whether a moving reading means the
+   * hair changed or merely that different pixels were sampled. See
+   * docs/SPEC.md section 4.4.
+   */
+  readonly chromaSd: number;
+  readonly lightnessSd: number;
   /** Lightness range, trimmed. D9 maps this onto the ramp so strand detail survives. */
   readonly lightnessLow: number;
   readonly lightnessHigh: number;
@@ -139,10 +149,27 @@ export function clusterHair(samples: readonly OkLab[], k = DEFAULT_K): HairColou
     b: percentile(sortedB, 0.5),
   };
 
+  let chromaSum = 0;
+  let chromaSq = 0;
+  let lightSum = 0;
+  let lightSq = 0;
+  for (const sample of samples) {
+    const c = chroma(sample);
+    chromaSum += c;
+    chromaSq += c * c;
+    lightSum += sample.L;
+    lightSq += sample.L * sample.L;
+  }
+  const n = samples.length;
+  const spread = (sum: number, sumSq: number): number =>
+    n < 2 ? 0 : Math.sqrt(Math.max(0, sumSq / n - (sum / n) * (sum / n)));
+
   return {
     clusters,
     representative,
     chroma: chroma(representative),
+    chromaSd: spread(chromaSum, chromaSq),
+    lightnessSd: spread(lightSum, lightSq),
     sampleCount: samples.length,
     // Trimmed rather than min/max: the extremes of a hair sample are specular
     // highlights and shadowed roots, and stretching a ramp across those wastes

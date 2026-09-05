@@ -114,7 +114,13 @@ Other rules:
 - k-means seeded by luminance spread, so clusters map lowlight → highlight in order. Seeding
   by percentile also makes the fit **deterministic**, without which no fixture test can assert
   anything about the result.
-- **Detect neutrality on two axes, and allow three answers** (D7). Never emit a brown hex for
+- **Neutrality detection is currently UNSUPPORTED** (D7, ADR 0003). Measured as distributions,
+  chroma does not separate grey from black and lightness does not separate grey from blonde,
+  and one fixture overlaps grey on both axes at once. There is no threshold to place. The
+  cause is D6's skin reference wandering, so the fix is the denominator; re-measure before
+  designing any verdict. Do not present a neutrality result to a user as a confident
+  statement. The paragraph below describes the superseded design and is kept for context:
+- **(SUPERSEDED) Detect neutrality on two axes, and allow three answers** (D7). Never emit a brown hex for
   grey hair — that is a confident wrong answer, and it lands on exactly the users who most
   need care. But chroma alone will not do it: measured, **black hair has lower chroma than
   the grey-haired subject** (0.017 vs 0.021, SPEC §4.2). White and black hair are both

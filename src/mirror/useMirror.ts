@@ -32,6 +32,8 @@ import type { HairTarget } from '../colour/ramp';
 import { WobbleMeter } from '../shared/wobble';
 import { FpsMeter } from '../shared/fps';
 import { Stat } from '../shared/stat';
+import { Distribution } from '../shared/distribution';
+import { chroma as chromaOf } from '../colour/lms';
 import { PhaseTimer } from './phases';
 import type { PhaseReport } from './phases';
 import { readDevFlags } from './devFlags';
@@ -104,6 +106,28 @@ export interface MirrorState {
   targetId: string | null;
   /** Smoothed lightness window the recolour is mapping from. */
   recolourRange: { low: number; high: number } | null;
+  /**
+   * Distribution of every colour reading since start, not the latest one.
+   *
+   * A threshold has to be compared against the spread of the thing it is
+   * thresholding, and the fixture table in ADR 0002 was single point estimates.
+   * See docs/SPEC.md section 4.4.
+   */
+  stability: ColourStability | null;
+}
+
+export interface ColourStability {
+  readonly chroma: Distribution;
+  readonly lightness: Distribution;
+  /** Spread across samples WITHIN one gather, averaged over gathers. */
+  readonly withinChromaSd: number;
+  readonly withinLightnessSd: number;
+  /** Pre-normalisation levels, for separating exposure drift from the rest. */
+  readonly rawHair: Distribution;
+  readonly rawSkin: Distribution;
+  /** The skin reference's own colour, in case the denominator is what moves. */
+  readonly skinLightness: Distribution;
+  readonly skinChroma: Distribution;
 }
 
 const NO_STAT = { mean: 0, worst: 0 } as const;
@@ -154,6 +178,7 @@ const INITIAL: MirrorState = {
   colourCostMs: NO_STAT,
   targetId: null,
   recolourRange: null,
+  stability: null,
 };
 
 /**
@@ -445,6 +470,18 @@ export function useMirror(): {
     let colour: ColourReading | null = null;
     let range: { low: number; high: number } | null = null;
 
+    // Accumulated over the whole session, so the spread of the measurement is
+    // available beside the measurement. Every threshold in D7 has to be read
+    // against these.
+    const chromaDist = new Distribution();
+    const lightnessDist = new Distribution();
+    const rawHairDist = new Distribution();
+    const rawSkinDist = new Distribution();
+    const skinLightnessDist = new Distribution();
+    const skinChromaDist = new Distribution();
+    const withinChroma = new Stat();
+    const withinLightness = new Stat();
+
     // Same 0.9 factor as the landmarker, for the same reason: an exact interval
     // test against a frame gap that straddles it silently halves the rate.
     const colourIntervalMs = flags.colourHz > 0 ? (1000 / flags.colourHz) * 0.9 : Infinity;
@@ -649,6 +686,21 @@ export function useMirror(): {
           if (landed && sampler.hair !== null && sampler.skin !== null) {
             colour = readColour(sampler.hair, sampler.skin);
 
+            if (colour !== null) {
+              rawHairDist.push(colour.rawHairLevel);
+              rawSkinDist.push(colour.rawSkinLevel);
+              if (colour.skin.okLab !== null) {
+                skinLightnessDist.push(colour.skin.okLab.L);
+                skinChromaDist.push(chromaOf(colour.skin.okLab));
+              }
+              if (colour.hair !== null) {
+                chromaDist.push(colour.hair.chroma);
+                lightnessDist.push(colour.hair.representative.L);
+                withinChroma.push(colour.hair.chromaSd);
+                withinLightness.push(colour.hair.lightnessSd);
+              }
+            }
+
             // The lightness window D9 maps from, smoothed. Widened first if the
             // hair has too little tonal variation to stretch a ramp across.
             if (colour?.hair != null) {
@@ -722,6 +774,16 @@ export function useMirror(): {
                 gatherCostMs: { mean: gatherCost.mean, worst: gatherCost.worst },
                 colourCostMs: { mean: colourCost.mean, worst: colourCost.worst },
                 recolourRange: range,
+                stability: {
+                  chroma: chromaDist,
+                  lightness: lightnessDist,
+                  withinChromaSd: withinChroma.mean,
+                  withinLightnessSd: withinLightness.mean,
+                  rawHair: rawHairDist,
+                  rawSkin: rawSkinDist,
+                  skinLightness: skinLightnessDist,
+                  skinChroma: skinChromaDist,
+                },
               }
             : prev,
         );

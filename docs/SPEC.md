@@ -145,6 +145,12 @@ distinct camera frames. Do not compare the two figures without accounting for th
 
 ## 4.2 Colour measurement across the fixture set
 
+**The chroma, lightness and verdict columns are point estimates and are SUPERSEDED by §4.4.**
+Each is a single reading taken 3s into a clip, and the spread of that measurement on one
+subject turned out to be wider than the differences between subjects. Do not calibrate
+anything against them. They are kept because ADR 0002 was built on them and the record has to
+show what it was built on. The sample-count, grid and density columns are unaffected.
+
 Measured in the app at 640×480, GPU delegate, colour at 3Hz, sampled 3s into each clip.
 Chroma and lightness are **after** the D6 normalisation against face-skin, in OKLab.
 
@@ -163,6 +169,10 @@ instant differs. Any threshold within 0.01 of a fixture's value is not a real bo
 **Black hair has the lowest chroma in the set — below the grey-haired subject.** This is
 the finding that amends D7, and it is physical rather than a defect: chroma is
 colourfulness, and white hair and black hair are both achromatic. See the D7 amendment.
+
+*Superseded by §4.4.* Measured as distributions rather than points, black and grey have the
+**same** chroma — 0.016 against 0.017, with overlapping ranges. The gap described above does
+not exist; it was an artifact of which moment of each clip got sampled. ADR 0003.
 
 **Sampling density (D8).** Restricting sampling to the hair's own bounding box lifts local
 density to 44–57% on every fixture, against 1.5% of frame area for `thin-receding-grey`.
@@ -238,6 +248,60 @@ Fixed by making the rate cumulative since start and sampling after a full clip p
 
 ---
 
+## 4.4 Colour measurement stability, as distributions
+
+The §4.2 numbers are single readings. These are distributions over 14 seconds — two loops of
+the longest clip — at 6Hz, ~80 readings per fixture. `npm run test:cam -- stability`.
+
+| Fixture | Chroma mean ± sd | Chroma range | Lightness mean ± sd | Lightness range |
+|---|---|---|---|---|
+| `thick-straight-dark` | 0.016 ± 0.0019 | [0.011, 0.020] | 0.477 ± 0.0264 | [0.435, 0.511] |
+| `thin-receding-grey` | 0.017 ± 0.0049 | [0.009, 0.025] | 0.591 ± 0.0183 | [0.562, 0.621] |
+| `dark-blonde` | 0.043 ± 0.0108 | [0.024, 0.058] | 0.330 ± 0.0410 | [0.279, 0.399] |
+| `blonde` | 0.064 ± 0.0041 | [0.057, 0.073] | 0.595 ± 0.0522 | [0.515, 0.676] |
+| `curly-blonde` | 0.025 ± 0.0119 | [0.011, 0.057] | 0.488 ± 0.0855 | [0.319, 0.624] |
+| `long-brown` | 0.049 ± 0.0073 | [0.032, 0.062] | 0.480 ± 0.0750 | [0.385, 0.712] |
+
+**The bands overlap, and D7 is unsupportable on these axes.** Chroma does not separate grey
+from black (0.017 against 0.016); lightness does not separate grey from blonde (0.591 against
+0.595); and `curly-blonde` overlaps grey on **both** axes, so a pigmented subject can satisfy
+every neutral condition at once. Lightness does separate grey from black cleanly, which is the
+only part of the ADR 0002 fix that survives. Full reasoning in
+`docs/decisions/0003-d7-is-unsupportable-on-these-axes.md`.
+
+### Where the variance comes from
+
+Three candidates, separated by measurement rather than argument.
+
+**Not sample-set variance.** Each reading is a median over ~1000 samples, so the sampling
+standard error is `within_sd / sqrt(n)` ≈ 0.0003–0.0006. Observed between-gather sd is
+0.0019–0.0119 — **6 to 21× larger**. Which pixels land on hair is not what moves the reading.
+
+**Not cancelled exposure drift.** If auto-exposure were moving and D6 were cancelling it, the
+normalised reading would be *steadier* than the raw one. It is the opposite, on every fixture:
+
+| Fixture | Raw hair level sd | Normalised lightness sd |
+|---|---|---|
+| `thick-straight-dark` | 0.0233 | 0.0264 |
+| `thin-receding-grey` | 0.0119 | 0.0183 |
+| `dark-blonde` | 0.0251 | 0.0410 |
+| `blonde` | 0.0427 | 0.0522 |
+| `curly-blonde` | 0.0375 | **0.0855** |
+| `long-brown` | 0.0467 | 0.0750 |
+
+**It is the skin reference.** Normalising makes the measurement more variable every time,
+which is what dividing by a moving reference does. Skin lightness sd runs 0.0091–0.0649, and
+the two worst fixtures for normalised variance — `curly-blonde` and `long-brown` — are the two
+where the landmarker finds a face on only 46–71% of calls (§4.3). The skin region is defined
+by the face oval, so an absent or stale face gathers the reference from the wrong place.
+
+> face detection unreliable on long hair → skin region stale or wrong → skin reference
+> wanders → normalised hair colour wanders → no threshold can separate the subjects.
+
+This makes the class-3 denominator in §8 the blocking fix for D6, not an optimisation.
+
+---
+
 ## 5. Decisions
 
 **D1 — Per-pixel work runs in a fragment shader, never a JS loop over ImageData.**
@@ -296,22 +360,25 @@ because skin chromaticity varies far less across people than skin lightness, lar
 The reported lightness is therefore "relative to this person's skin", not absolute
 reflectance. This is the main argument for D7's uncertain band.
 
-**D7 — Neutrality is detected and reported explicitly, on two axes, with three outcomes.**
-Emitting `#553f33` for grey hair is a confident wrong answer, not a near miss.
+**D7 — Neutrality detection is UNSUPPORTED. It claims nothing until D6's denominator is fixed.**
 
-*Amended after measuring all six fixtures. Full reasoning, including the false starts, is in
-`docs/decisions/0002-neutrality-is-two-dimensional.md`; the numbers are in §4.2.* The original rule thresholds on
-chroma alone, and that is not sufficient: **black hair measured the lowest chroma in the
-set (0.017), below the grey-haired subject (0.021)**. Any chroma threshold low enough to
-exclude pigmented hair but high enough to catch grey catches black hair first — the same
-confident wrong answer, aimed at a different person. Chroma is colourfulness, and white and
-black hair are both achromatic; what separates them is lightness.
+*Superseded twice. See `docs/decisions/0003-d7-is-unsupportable-on-these-axes.md`, which
+supersedes ADR 0002.*
 
-So unpigmented means achromatic **and** light, and the verdict is three-way — neutral,
-uncertain, chromatic — rather than binary. The thresholds are provisional: they rest on one
-grey-haired subject, run-to-run variation is ±0.01, and D6's residual lands partly in the
-quantity being thresholded. Very dark achromatic hair reports uncertain by design, because
-the measurement genuinely cannot tell black from unpigmented.
+The original rule thresholded chroma. ADR 0002 amended it to two axes after finding black hair
+measured lower chroma than the grey-haired subject. Measured as distributions rather than
+point estimates (§4.4), **neither version works**: chroma does not separate grey from black at
+all, lightness does not separate grey from blonde, and `curly-blonde` overlaps grey on both
+axes simultaneously. The 0.004 chroma gap ADR 0002 was built to explain was an artifact of
+when each clip was sampled.
+
+There is no threshold to tune, because there is no gap to place one in. The instability traces
+to D6's skin reference wandering (§4.4), so the fix is the denominator, not the verdict.
+Re-measure once the reference is stable; the separation may look different. "We cannot
+reliably tell you your hair colour — pick one" remains a valid outcome.
+
+The code still emits the ADR 0002 verdict so the diagnostics stay readable. It is marked
+unsupportable at its definition and must not be shown to a user as a confident statement.
 
 **D8 — Sampling density scales inversely with coverage.**
 74 samples for a k=4 fit is too thin to trust.

@@ -92,9 +92,13 @@ measurement.
   shot in.
 - Face-normalised coverage measures 0.53–6.57 across the set. The assertion bound is 0.02–10,
   which catches a broken denominator and nothing finer.
-- Normalised chroma varies **±0.01 run to run** on the same fixture, because the head moves
-  and the sampling instant differs. Do not assert a colour threshold inside that band, and do
-  not read a 0.005 difference between two fixtures as a separation.
+- Colour measurements must be taken as **distributions, never point estimates**. Per-fixture
+  spread is in `docs/SPEC.md` §4.4; `tests/camera/stability.spec.ts` produces it. On one
+  subject the spread is wider than the differences between subjects, so a single reading
+  cannot support any comparison between fixtures.
+- **There is currently no supportable D7 threshold.** The bands overlap on both chroma and
+  lightness (ADR 0003). Do not write an assertion that pins a neutrality verdict until the D6
+  denominator is fixed and the distributions have been re-measured.
 
 ### Face detection is not uniform across the set
 
@@ -163,6 +167,13 @@ since start and settle for at least one full clip period before reading.
 The tell is running the same configuration twice. If two runs disagree by more than the
 effect being claimed, the instrument is measuring the clip position rather than the quantity.
 Fixtures loop, so this is always available and costs one extra run.
+
+**When you find this, re-check every number the same instrument produced — not just the one
+that exposed it.** This trap was found in the face-detection measurement and fixed there, and
+the colour fixture table was left alone because nothing about it looked wrong. It had the same
+defect. Point estimates sampled 3s into each clip put black hair's chroma at 0.017 and grey's
+at 0.021; measured as distributions they are 0.016 and 0.017 — the same value. A whole ADR had
+been written to explain the gap. See `docs/decisions/0003-d7-is-unsupportable-on-these-axes.md`.
 
 ### Related: rate limiting against a matching frame rate
 

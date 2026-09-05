@@ -497,6 +497,74 @@ export function MirrorView() {
             </table>
           ) : null}
 
+          {state.stability !== null && state.stability.chroma.count > 1 ? (
+            <table className="phases">
+              <caption>
+                Distribution of every colour reading this session, not the latest one. A D7
+                threshold is only meaningful if the gap it sits in is wider than the sd here.
+                &quot;within&quot; is the spread across samples inside one gather: if the
+                between-gather sd is much larger than within/sqrt(n), the reading is moving
+                because the scene is, not because different pixels were sampled.
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Quantity</th>
+                  <th scope="col">Mean</th>
+                  <th scope="col">sd</th>
+                  <th scope="col">Min</th>
+                  <th scope="col">Max</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(
+                  [
+                    ['hair chroma', state.stability.chroma],
+                    ['hair lightness', state.stability.lightness],
+                    ['skin chroma', state.stability.skinChroma],
+                    ['skin lightness', state.stability.skinLightness],
+                    ['raw hair level', state.stability.rawHair],
+                    ['raw skin level', state.stability.rawSkin],
+                  ] as const
+                ).map(([label, dist]) => (
+                  <tr key={label}>
+                    <th scope="row">{label}</th>
+                    <td data-diag={`dist-${label.replace(/ /g, '-')}-mean`} data-value={dist.mean}>
+                      {lab(dist.mean)}
+                    </td>
+                    <td data-diag={`dist-${label.replace(/ /g, '-')}-sd`} data-value={dist.sd}>
+                      {dist.sd.toFixed(4)}
+                    </td>
+                    <td>{lab(dist.min)}</td>
+                    <td>{lab(dist.max)}</td>
+                  </tr>
+                ))}
+                <tr className="phases__rest">
+                  <th scope="row">within-gather sd</th>
+                  <td
+                    data-diag="withinChromaSd"
+                    data-value={state.stability.withinChromaSd}
+                    colSpan={2}
+                  >
+                    chroma {state.stability.withinChromaSd.toFixed(4)}
+                  </td>
+                  <td
+                    data-diag="withinLightnessSd"
+                    data-value={state.stability.withinLightnessSd}
+                    colSpan={2}
+                  >
+                    L {state.stability.withinLightnessSd.toFixed(4)}
+                  </td>
+                </tr>
+                <tr className="phases__rest">
+                  <th scope="row">readings</th>
+                  <td data-diag="readingCount" data-value={state.stability.chroma.count} colSpan={4}>
+                    {state.stability.chroma.count}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          ) : null}
+
           {state.colour !== null ? (
             <table className="phases">
               <caption>

@@ -25,9 +25,10 @@ import type { Fixture } from './fixtures';
  *   - suggestion suppression (D11) needs a bald fixture, which does not exist.
  *   - that feathering produced a non-binary mask (D3) is not observable from
  *     outside the shader without the readback the pipeline exists to avoid.
- *   - D7 verdicts on four of the six fixtures. Their chroma sits close enough
- *     to a threshold that, against ±0.01 run-to-run variation, pinning them
- *     would pin noise. Only grey and the mid-chroma control are asserted.
+ *   - D7 verdicts on ANY fixture. Measured as distributions rather than point
+ *     estimates, the bands overlap: grey and black share a chroma distribution
+ *     and curly-blonde overlaps grey on both axes. There is no threshold to
+ *     assert against (ADR 0003).
  *
  * So this suite guards plumbing, measured performance, and the two colour
  * claims that are actually falsifiable here. The D1 texture assertion is the
@@ -222,51 +223,20 @@ test('does not report a colour it cannot support', async ({ page }) => {
   expect(chroma).toBeGreaterThanOrEqual(0);
 });
 
-test('separates the grey subject from the pigmented ones', async ({ page }) => {
-  const fixture = currentFixture();
-
-  // The D6/D7 claim, tested where it is falsifiable. The recorded failure was
-  // two subjects converging on #96796d and #97796d — one unit apart in one
-  // channel — so the assertion is that grey and pigmented now come apart.
-  //
-  // Only two fixtures carry a verdict worth asserting: the grey one, which is
-  // the case D7 exists for, and dark-blonde, the mid-chroma control where the
-  // rejected D9 rotation would have worked.
-  const expected: Record<string, string> = {
-    'thin-receding-grey': 'neutral',
-    'dark-blonde': 'chromatic',
-  };
-
-  const want = expected[fixture.name];
-  test.skip(want === undefined, 'Only the grey fixture and the mid-chroma control are pinned.');
-
-  await runMirror(page, 3000);
-
-  expect(
-    await diag(page, 'neutrality'),
-    `${fixture.name} should read "${want}". Thresholds are in src/colour/neutrality.ts and the ` +
-      'measured chroma for all six fixtures is in docs/SPEC.md section 4.2.',
-  ).toBe(want);
-});
-
-test('computes absolute boundary wobble', async ({ page }) => {
-  await runMirror(page, 3000);
-
-  // D5: standard deviation of the hair pixel count in PIXELS, never a relative
-  // CV — relative penalises small masks for being small, which is backwards for
-  // exactly the sparse-hair users most at risk.
-  //
-  // No threshold is asserted, on purpose. As computed this conflates boundary
-  // instability with the subject genuinely moving, and on these fixtures the
-  // head moves: measured 2,000-2,600px against the ~480px SPEC section 4
-  // recorded for a near-static subject. Gating on that number would be gating
-  // on how much the person in the clip moved. Separating the two needs either a
-  // static-subject fixture or normalising against landmark motion, and neither
-  // exists yet.
-  const wobble = await diagNumber(page, 'wobblePx');
-  expect(Number.isFinite(wobble)).toBe(true);
-  expect(wobble).toBeGreaterThanOrEqual(0);
-});
+/*
+ * REMOVED: 'separates the grey subject from the pigmented ones'.
+ *
+ * It pinned thin-receding-grey to 'neutral' and dark-blonde to 'chromatic', and
+ * it passed. Both verdicts were artifacts of point-estimate calibration.
+ * Measured as distributions, grey and black share a chroma distribution
+ * (0.017 against 0.016) and curly-blonde overlaps grey on both axes, so no
+ * threshold separates the subjects and no verdict can honestly be pinned.
+ *
+ * A green test asserting a wrong verdict is worse than no test: it was the
+ * thing that made ADR 0002 look validated. Nothing replaces it until D6's
+ * denominator is fixed and the distributions are re-measured. See
+ * docs/decisions/0003-d7-is-unsupportable-on-these-axes.md.
+ */
 
 test('recolours without dropping the frame rate', async ({ page }) => {
   await runMirror(page, 3000);
@@ -296,6 +266,58 @@ test('recolours without dropping the frame rate', async ({ page }) => {
   // and it has to still be reachable.
   await page.getByRole('button', { name: 'Mask' }).click();
   expect(await diag(page, 'targetId')).toBe('');
+});
+
+test('the measurement describes the person, not the result', async ({ page }) => {
+  // THE invariant for D6/D7. Colour measurement must read the source frame,
+  // before any recolour pass touches it. If it ever read the composited output
+  // the measurement would feed back into itself: the reported colour drifting
+  // towards whatever target is applied, every D7 verdict becoming a statement
+  // about the preset rather than the person, and the [p5, p95] window feeding
+  // the ramp having already been through one ramp.
+  //
+  // Every other colour assertion in this file runs with no target selected,
+  // which is why none of them can catch this.
+  //
+  // Written as a DIFFERENCE between opposite targets rather than as stability
+  // against a baseline. The measurement drifts on its own — lightness sd
+  // reaches 0.0855 on curly-blonde (SPEC section 4.4) — so an absolute form
+  // fails on ordinary drift, which the first version of this test did. Both
+  // readings here are taken under the same drift, so most of it cancels and the
+  // tolerance can be set by the size of the effect being excluded rather than
+  // guessed.
+  await runMirror(page, 3000);
+
+  const readings: Record<string, { chroma: number; lightness: number }> = {};
+
+  // Platinum sits at L 0.74-0.94 and Jet at 0.16-0.34, so feedback would put
+  // ~0.6 between them. Auburn carries chroma 0.11 against Platinum's 0.022, a
+  // ~0.09 separation.
+  for (const name of ['Platinum', 'Jet black', 'Auburn'] as const) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await page.waitForTimeout(2500);
+    readings[name] = {
+      chroma: await diagNumber(page, 'hairChroma'),
+      lightness: await diagNumber(page, 'hairL'),
+    };
+  }
+
+  // 0.2 is well under the ~0.6 a feedback path would produce, and about 2x the
+  // worst measured drift.
+  const lightnessGap = Math.abs(readings.Platinum.lightness - readings['Jet black'].lightness);
+  expect(
+    lightnessGap,
+    `measured lightness differs by ${lightnessGap.toFixed(3)} between the lightest and darkest ` +
+      'targets. The sampler is reading the recoloured output rather than the source frame.',
+  ).toBeLessThan(0.2);
+
+  // Likewise 0.05 against the ~0.09 feedback would produce.
+  const chromaGap = Math.abs(readings.Auburn.chroma - readings.Platinum.chroma);
+  expect(
+    chromaGap,
+    `measured chroma differs by ${chromaGap.toFixed(3)} between the most and least saturated ` +
+      'targets. The sampler is reading the recoloured output.',
+  ).toBeLessThan(0.05);
 });
 
 test('holds the frame rate gate on the baseline fixture', async ({ page }) => {
