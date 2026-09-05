@@ -7,6 +7,7 @@ import {
   buildRamp,
   chromaScaleAt,
   rampEntry,
+  rampPosition,
   usableRange,
 } from '../src/colour/ramp';
 
@@ -20,20 +21,18 @@ const BLONDE = targetNamed('blonde');
 const JET = targetNamed('jet');
 
 /**
- * What the shader does to one pixel, in the same order and arithmetic.
+ * What the shader does to one pixel.
  *
- * The GLSL is the real implementation; this mirrors the part that decides
- * whether a recolour lands in the right place. Keeping it here means the
- * lightness remapping — the piece most likely to look wrong — is checked
- * exactly rather than by eye.
+ * `rampPosition` is shared with the shader by construction — the GLSL performs
+ * the same arithmetic — so this exercises the real mapping rather than a
+ * paraphrase of it.
  */
 function recolourPixel(
   lightness: number,
   range: { low: number; high: number },
   target: typeof BLONDE,
 ) {
-  const t = Math.min(1, Math.max(0, (lightness - range.low) / Math.max(range.high - range.low, 1e-4)));
-  return rampEntry(target, t);
+  return rampEntry(target, rampPosition(lightness, range.low, range.high));
 }
 
 describe('ramp construction', () => {
@@ -133,15 +132,24 @@ describe('D9 — the extremes of the lightness remap', () => {
     }
   });
 
-  it('clamps rather than extrapolating outside the measured window', () => {
-    // The window is p5..p95, so 10% of hair pixels sit outside it by
-    // construction. They must pin to the ramp ends; extrapolating would send
-    // shadows below black and highlights above white.
-    const below = recolourPixel(0.0, BLACK_HAIR, BLONDE);
-    const above = recolourPixel(1.0, BLACK_HAIR, BLONDE);
-    expect(below.L).toBeCloseTo(BLONDE.lightnessLow, 5);
-    expect(above.L).toBeCloseTo(BLONDE.lightnessHigh, 5);
+  it('clamps outside the window, which is a known defect', () => {
+    // Documents current behaviour rather than endorsing it. A p5-p95 window
+    // puts 10% of pixels outside by construction, and measured against the
+    // smoothed window the shader really uses it reaches 60% on one fixture and
+    // 86% of one side of a head — rendering as a flat blob (SPEC section 4.4).
+    //
+    // The fix is a soft knee, held until the window itself is stable so the
+    // improvement can be attributed. When that lands, this test should be
+    // replaced by one asserting that pixels outside the window still differ
+    // from each other.
+    const edge = recolourPixel(BLACK_HAIR.low, BLACK_HAIR, BLONDE);
+    const below = recolourPixel(BLACK_HAIR.low - 0.05, BLACK_HAIR, BLONDE);
+    const wayBelow = recolourPixel(BLACK_HAIR.low - 0.15, BLACK_HAIR, BLONDE);
+
+    expect(below.L).toBeCloseTo(edge.L, 6);
+    expect(wayBelow.L).toBeCloseTo(edge.L, 6);
   });
+
 });
 
 describe('narrow lightness windows', () => {

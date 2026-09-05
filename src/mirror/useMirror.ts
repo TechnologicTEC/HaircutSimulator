@@ -684,7 +684,7 @@ export function useMirror(): {
           const tColour = performance.now();
           const landed = sampler.collect();
           if (landed && sampler.hair !== null && sampler.skin !== null) {
-            colour = readColour(sampler.hair, sampler.skin);
+            colour = readColour(sampler.hair, sampler.skin, range ?? undefined);
 
             if (colour !== null) {
               rawHairDist.push(colour.rawHairLevel);

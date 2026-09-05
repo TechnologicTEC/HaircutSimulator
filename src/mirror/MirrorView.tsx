@@ -417,6 +417,37 @@ export function MirrorView() {
               raw={state.colour?.neutrality?.verdict ?? ''}
             />
             <Diag
+              label="Clamped by window (lo/hi)"
+              name="clampedFraction"
+              value={
+                state.colour?.window == null
+                  ? '—'
+                  : `${(state.colour.window.belowFraction * 100).toFixed(1)}% / ${(state.colour.window.aboveFraction * 100).toFixed(1)}%`
+              }
+              raw={state.colour?.window?.belowFraction ?? ''}
+              bad={(state.colour?.window?.belowFraction ?? 0) > 0.2}
+            />
+            <Diag
+              label="Clamped left / right"
+              name="clampedSides"
+              value={
+                state.colour?.window == null
+                  ? '—'
+                  : `${(state.colour.window.leftClamped * 100).toFixed(1)}% / ${(state.colour.window.rightClamped * 100).toFixed(1)}%`
+              }
+              raw={state.colour?.window?.leftClamped ?? ''}
+            />
+            <Diag
+              label="Lightness sd left / right"
+              name="sideSd"
+              value={
+                state.colour?.window == null
+                  ? '—'
+                  : `${state.colour.window.leftSd.toFixed(3)} / ${state.colour.window.rightSd.toFixed(3)}`
+              }
+              raw={state.colour?.window?.leftSd ?? ''}
+            />
+            <Diag
               label="Recolour range (smoothed)"
               name="recolourRange"
               value={

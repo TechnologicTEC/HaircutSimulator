@@ -300,6 +300,47 @@ by the face oval, so an absent or stale face gathers the reference from the wron
 
 This makes the class-3 denominator in §8 the blocking fix for D6, not an optimisation.
 
+### The unstable window also breaks D9's rendering
+
+Found by looking at live output: with a colour applied, one side of a head rendered as a flat
+blob while the rest kept strand detail. Measured against the smoothed window the shader
+actually uses, not against the current p5–p95:
+
+| Fixture | Clamped low | Clamped left / right | Window vs actual hair |
+|---|---|---|---|
+| `curly-blonde` | **60.0%** | **85.6% / 30.3%** | 0.363–0.975 vs 0.255–0.692 |
+| `blonde` | 34.5% | 48.6% / 11.1% | 0.446–0.828 vs 0.397–0.746 |
+| `thick-straight-dark` | 20.3% | 20.1% / 30.5% | 0.389–0.771 vs 0.368–0.803 |
+| `dark-blonde` | 5.6% | 17.9% / 7.0% | 0.222–0.589 vs 0.220–0.580 |
+| `thin-receding-grey` | 6.9% | 4.1% / 10.7% | 0.464–0.713 vs 0.456–0.697 |
+| `long-brown` | 3.5% | 4.3% / 10.8% | 0.347–0.697 vs 0.331–0.678 |
+
+`[p5, p95]` implies 10% clamped by construction. The measured figures reach **60%**, and 86% of
+one side of a head, because the window is smoothed and therefore lags a measurement that the
+unstable skin reference keeps moving. Where the window is misaligned, every pixel outside it
+collapsed onto a single ramp entry — which renders as a flat region rather than as hair.
+
+Left/right lightness sd does differ genuinely (0.055 against 0.155 on `curly-blonde`), so some
+of the asymmetry is real shading. The clamping asymmetry is far larger and dominates.
+
+**Not fixed yet, deliberately.** The obvious fix is a soft knee — give the window's core the
+middle ~73% of the ramp and compress the tails asymptotically into the rest, so ordering
+survives a window that does not fit. It was written and then reverted unshipped, because
+landing a mitigation before the cause is fixed would make the improvement unattributable, and
+the knee would want retuning against a stable window regardless.
+
+The clamp figures themselves demonstrate why. Re-measured on a later run, `curly-blonde` read
+17.5% where it had read 60.0%, with nothing in the measurement path changed — the window had
+simply drifted somewhere else. These numbers are not stable enough to evaluate a fix against.
+
+Sequence: fix the denominator, re-measure this table, then decide on the knee with the
+*residual* clamping as the thing it has to fix.
+
+One part of the asymmetry will survive the denominator fix: left/right lightness sd genuinely
+differs (0.055 against 0.155 on `curly-blonde`), which is real shading rather than a
+measurement artifact. It is a much smaller effect than clamping and will be easier to see once
+clamping is not dominating.
+
 ---
 
 ## 5. Decisions

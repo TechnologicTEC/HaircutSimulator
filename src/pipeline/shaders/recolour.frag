@@ -99,6 +99,18 @@ void main() {
   // Preserving absolute lightness instead would mean black hair recoloured
   // blonde stays black, which is the single most likely real request for this
   // app. See the D9 amendment in docs/SPEC.md.
+  //
+  // HARD CLAMP, and known to be wrong. 10% of pixels sit outside a p5-p95
+  // window by construction, but measured against the SMOOTHED window the shader
+  // actually uses it reaches 60% of samples on one fixture and 86% of one side
+  // of a head, which renders as a flat blob (SPEC section 4.4). A soft knee
+  // fixes the symptom and is written up there.
+  //
+  // Not applied yet, deliberately. The window is misaligned because the
+  // measurement behind it is unstable (ADR 0003), and that is being fixed at
+  // source. Landing a mitigation first would make the improvement
+  // unattributable, and the knee would want retuning against a stable window
+  // regardless.
   float t = clamp((lab.x - uRange.x) / max(uRange.y - uRange.x, 1e-4), 0.0, 1.0);
 
   // Half-texel inset so the first and last ramp entries are reachable rather

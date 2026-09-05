@@ -1,5 +1,6 @@
 import { MIN_USABLE_SAMPLES } from '../pipeline/colourSampler';
 import type { SampleSet } from '../pipeline/colourSampler';
+import { slotUv } from '../pipeline/colourSampler';
 import { clusterHair, normalisedSamples } from './cluster';
 import type { HairColour } from './cluster';
 import { neutralityOf } from './neutrality';
@@ -53,6 +54,27 @@ export interface ColourReading {
    * that is where this case belongs rather than in a confident live answer.
    */
   readonly insufficient: boolean;
+  /**
+   * How the shader's lightness window actually lands on this frame's hair.
+   *
+   * Present only when a render window is supplied. The window is smoothed and
+   * therefore lags the hair, so the fraction clamped is not the 10% that p5-p95
+   * implies by construction — it is whatever the lag makes it.
+   */
+  readonly window: WindowFit | null;
+}
+
+export interface WindowFit {
+  /** Fraction of hair samples below the window, pinned to the ramp's dark end. */
+  readonly belowFraction: number;
+  /** Fraction above it, pinned to the bright end. */
+  readonly aboveFraction: number;
+  /** Lightness spread of samples in the left and right halves of the hair box. */
+  readonly leftSd: number;
+  readonly rightSd: number;
+  /** Clamped fraction within each half, which is what a flat side would show as. */
+  readonly leftClamped: number;
+  readonly rightClamped: number;
 }
 
 /** Mean of (l+m+s)/3 over valid samples, cube-rooted onto a lightness-like scale. */
@@ -68,7 +90,68 @@ function rawLevel(set: SampleSet): number {
   return n === 0 ? 0 : Math.cbrt(total / n);
 }
 
-export function readColour(hairSet: SampleSet, skinSet: SampleSet): ColourReading | null {
+/**
+ * Measure how the render window sits on the hair.
+ *
+ * Split left/right because a flat side is the symptom being chased: if one half
+ * clamps far more than the other, the window is the cause; if both clamp
+ * equally but one half has much lower spread to begin with, the detail was
+ * never in the source.
+ */
+function windowFit(
+  set: SampleSet,
+  lightness: readonly number[],
+  us: readonly number[],
+  low: number,
+  high: number,
+): WindowFit {
+  const middle = (set.region.x0 + set.region.x1) / 2;
+
+  let below = 0;
+  let above = 0;
+  const left: number[] = [];
+  const right: number[] = [];
+  let leftClamped = 0;
+  let rightClamped = 0;
+
+  for (let i = 0; i < lightness.length; i++) {
+    const L = lightness[i];
+    const isBelow = L < low;
+    const isAbove = L > high;
+    if (isBelow) below += 1;
+    if (isAbove) above += 1;
+
+    if (us[i] < middle) {
+      left.push(L);
+      if (isBelow || isAbove) leftClamped += 1;
+    } else {
+      right.push(L);
+      if (isBelow || isAbove) rightClamped += 1;
+    }
+  }
+
+  const sd = (values: number[]): number => {
+    if (values.length < 2) return 0;
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    return Math.sqrt(values.reduce((a, b) => a + (b - mean) * (b - mean), 0) / values.length);
+  };
+
+  const n = Math.max(1, lightness.length);
+  return {
+    belowFraction: below / n,
+    aboveFraction: above / n,
+    leftSd: sd(left),
+    rightSd: sd(right),
+    leftClamped: left.length === 0 ? 0 : leftClamped / left.length,
+    rightClamped: right.length === 0 ? 0 : rightClamped / right.length,
+  };
+}
+
+export function readColour(
+  hairSet: SampleSet,
+  skinSet: SampleSet,
+  renderWindow?: { low: number; high: number },
+): ColourReading | null {
   // The face geometry comes from the sample set, not from the live landmarks:
   // these samples were gathered against that geometry, several frames ago.
   const skin = skinReferenceFrom(skinSet, skinSet.faceMap);
@@ -84,11 +167,26 @@ export function readColour(hairSet: SampleSet, skinSet: SampleSet): ColourReadin
       grid: hairSet.grid,
       rawHairLevel: rawLevel(hairSet),
       rawSkinLevel: rawLevel(skinSet),
+      window: null,
       insufficient: true,
     };
   }
 
-  const hair = clusterHair(normalisedSamples(hairSet, skin.lms));
+  const normalised = normalisedSamples(hairSet, skin.lms);
+  const hair = clusterHair(normalised);
+
+  // Sample positions, recovered in the same order normalisedSamples produced.
+  let fit: WindowFit | null = null;
+  if (renderWindow !== undefined) {
+    const lightness: number[] = [];
+    const us: number[] = [];
+    for (let slot = 0; slot < hairSet.grid * hairSet.grid; slot++) {
+      if (hairSet.data[slot * 4 + 3] <= 0.5) continue;
+      us.push(slotUv(hairSet, slot).u);
+    }
+    for (const sample of normalised) lightness.push(sample.L);
+    fit = windowFit(hairSet, lightness, us, renderWindow.low, renderWindow.high);
+  }
 
   return {
     skin,
@@ -98,6 +196,7 @@ export function readColour(hairSet: SampleSet, skinSet: SampleSet): ColourReadin
     grid: hairSet.grid,
     rawHairLevel: rawLevel(hairSet),
     rawSkinLevel: rawLevel(skinSet),
+    window: fit,
     insufficient: false,
   };
 }
