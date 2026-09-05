@@ -268,6 +268,36 @@ test('computes absolute boundary wobble', async ({ page }) => {
   expect(wobble).toBeGreaterThanOrEqual(0);
 });
 
+test('recolours without dropping the frame rate', async ({ page }) => {
+  await runMirror(page, 3000);
+
+  // The recolour needs a measured lightness window before it can map anything,
+  // so this also checks the D8 -> D9 handoff arrives.
+  const range = await diag(page, 'recolourRange');
+  expect(range, 'no lightness window, so D9 has nothing to map from').not.toBe('');
+
+  // Exact: "Blonde" is also a substring of "Dark blonde".
+  await page.getByRole('button', { name: 'Blonde', exact: true }).click();
+  expect(await diag(page, 'targetId')).toBe('blonde');
+
+  // Long enough for the readouts to refill under the new pass.
+  await page.waitForTimeout(2000);
+
+  // D9 is per-pixel work in a shader (D1), so it should cost nothing visible.
+  // A drop here means the recolour pass is doing something it should not —
+  // most likely a readback.
+  const delegate = await diag(page, 'delegate');
+  test.skip(delegate !== 'GPU', `Delegate fell back to ${delegate}; the gate needs a real GPU.`);
+
+  const fps = await diagNumber(page, 'fps');
+  expect(fps, `${fps.toFixed(1)}fps with recolour on`).toBeGreaterThanOrEqual(24);
+
+  // The mask view is the comparison point every measurement was taken against,
+  // and it has to still be reachable.
+  await page.getByRole('button', { name: 'Mask' }).click();
+  expect(await diag(page, 'targetId')).toBe('');
+});
+
 test('holds the frame rate gate on the baseline fixture', async ({ page }) => {
   const fixture = currentFixture();
   test.skip(fixture.baseline !== true, 'The frame-rate gate is stated against the baseline clip.');

@@ -328,6 +328,24 @@ rotate existing chroma.**
 Rotating a near-zero chroma vector leaves it near zero, which is why the hue slider did
 nothing on both grey and dark hair — the two ends of the range this feature most needs.
 
+*Clarified during implementation: lightness is remapped, not preserved.* The original wording
+— and the `hair-pipeline` skill — said to preserve per-pixel lightness unchanged, so that
+strand detail survives. Taken literally that makes the headline use case impossible: black
+hair recoloured blonde stays black with a faint warm tint, and dark hair asking to see itself
+blonde is the most likely real request this app receives.
+
+What actually has to survive is the **relative** lightness across the hair — the ordering and
+spacing of strand to strand, which is what reads as shine and depth. So each pixel's position
+within the measured `[p5, p95]` window is carried through to a position on the target ramp,
+and the ramp supplies the absolute lightness. Detail survives; the range moves. Percentiles
+rather than min/max because the extremes are specular highlights and shadowed roots, and
+stretching a ramp across those spends most of it on pixels that barely exist.
+
+Two guards, both measured into `tests/ramp.test.ts`: the window is widened to a minimum span
+before use, because uniform hair can measure a `[p5, p95]` of almost nothing and stretching a
+full ramp across that amplifies sensor noise into banding; and positions clamp rather than
+extrapolate, since 10% of pixels sit outside the window by construction.
+
 **D10 — Sparse masks route to Studio mode.**
 When face-normalised coverage falls below the gate, Mirror does not degrade silently into a
 flickering mess. It says the hair is too fine for a live preview and hands off to Studio,
@@ -420,4 +438,26 @@ part of what the project demonstrates.
   Mitigated by holding the last face for 2s. **This is a product problem, not a test problem**
   — long hair is a first-class case and D2 coverage and D10 gating both depend on face area.
   The candidate fix is to take the denominator from the segmenter's face-skin class instead,
-  which has no tracking to lose; it needs measuring against the landmark polygon first.
+  which has no tracking to lose.
+
+  **What measuring that would take**, so it is a task rather than an idea:
+
+  1. Reduce class 3 to a pixel count on the GPU. `MaskStats` already does exactly this for
+     class 1 — it takes a target class, so this is a second instance, not new machinery.
+  2. Log face-skin area beside landmark polygon area on all six fixtures, at the colour
+     cadence. The question is whether they track each other, not whether they are equal:
+     class 3 covers a different region from the oval, so a constant ratio is a pass and a
+     drifting one is a fail.
+  3. Check the ratio holds across camera distance, since that is what D2 exists to cancel.
+     `thick-straight-dark` varies distance within the clip.
+  4. Check behaviour where the landmarker fails. Class 3 should still be reported on
+     `curly-blonde` and `long-brown` at the moments the polygon is missing — if it fails in
+     the same places, it is not an independent signal and the idea is dead.
+  5. Watch for the confound: hair across the face reduces visible face-skin as well as
+     defeating the landmarker, so class 3 area may shrink at exactly those moments. That
+     shrink is real occlusion rather than a detection failure, which makes it a *better*
+     denominator, but only if it is smooth. Measure the variance, not just the mean.
+
+  Cost is one extra reduction at the colour cadence, so roughly the 0.03ms the gather costs.
+  If the ratio is stable, D2 and D10 lose their dependence on the landmarker entirely and
+  the 2s hold can go.

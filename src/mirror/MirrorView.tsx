@@ -1,3 +1,4 @@
+import { HAIR_TARGETS, swatchHex } from '../colour/ramp';
 import { failureCopy } from './failureCopy';
 import { PHASE_NAMES, unaccountedMs } from './phases';
 import { useMirror } from './useMirror';
@@ -59,7 +60,7 @@ function Diag({
 }
 
 export function MirrorView() {
-  const { state, videoRef, canvasRef, start, stop } = useMirror();
+  const { state, videoRef, canvasRef, start, stop, setTarget } = useMirror();
 
   const failure = state.failure === null ? null : failureCopy(state.failure);
   const { camera, phases } = state;
@@ -130,6 +131,38 @@ export function MirrorView() {
 
       {state.phase === 'running' ? (
         <>
+          {/*
+            D9 picker. Deliberately plain: the point of this control is to let a
+            recolour be judged by eye on a real head, which is the only way this
+            particular feature can be judged at all. The instruments downstream
+            can confirm the chroma was set; they cannot say whether it reads as
+            hair.
+
+            "Mask" is not "off" — it is the diagnostic tint every measurement so
+            far was taken against, kept as the comparison point.
+          */}
+          <div className="targets" data-diag="targetId" data-value={state.targetId ?? ''}>
+            <button
+              type="button"
+              className={state.targetId === null ? 'target target--on' : 'target'}
+              onClick={() => setTarget(null)}
+            >
+              Mask
+            </button>
+            {HAIR_TARGETS.map((target) => (
+              <button
+                key={target.id}
+                type="button"
+                className={state.targetId === target.id ? 'target target--on' : 'target'}
+                onClick={() => setTarget(target.id)}
+                data-target={target.id}
+              >
+                <span className="target__swatch" style={{ background: swatchHex(target) }} />
+                {target.name}
+              </button>
+            ))}
+          </div>
+
           <dl className="diag">
             <Diag
               label="Camera negotiated"
@@ -382,6 +415,16 @@ export function MirrorView() {
                     : (state.colour.neutrality?.description ?? '—')
               }
               raw={state.colour?.neutrality?.verdict ?? ''}
+            />
+            <Diag
+              label="Recolour range (smoothed)"
+              name="recolourRange"
+              value={
+                state.recolourRange === null
+                  ? 'waiting for a reading'
+                  : `${lab(state.recolourRange.low)} – ${lab(state.recolourRange.high)}`
+              }
+              raw={state.recolourRange?.low ?? ''}
             />
             <Diag
               label="Hair lightness (p5–p95)"

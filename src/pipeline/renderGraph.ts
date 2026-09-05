@@ -2,6 +2,8 @@ import fullscreenVert from './shaders/fullscreen.vert?raw';
 import classifyFrag from './shaders/classify.frag?raw';
 import blurFrag from './shaders/blur.frag?raw';
 import compositeFrag from './shaders/composite.frag?raw';
+import recolourFrag from './shaders/recolour.frag?raw';
+import { RAMP_SIZE } from '../colour/ramp';
 import {
   createFrameTexture,
   createProgram,
@@ -40,6 +42,19 @@ export interface RenderOptions {
   /** Per-axis mirror of the mask before classification. See devFlags. */
   flipMaskX: boolean;
   flipMaskY: boolean;
+  /**
+   * D9. Null draws the diagnostic mask tint instead, which is what every
+   * measurement so far was taken against.
+   */
+  recolour: RecolourOptions | null;
+}
+
+export interface RecolourOptions {
+  /** Lightness window the hair occupies, from the D8 samples. */
+  rangeLow: number;
+  rangeHigh: number;
+  /** 0 shows the camera untouched, 1 the full recolour. */
+  amount: number;
 }
 
 export interface RenderTiming {
@@ -61,13 +76,16 @@ export class RenderGraph {
   private readonly classifyProgram: WebGLProgram;
   private readonly blurProgram: WebGLProgram;
   private readonly compositeProgram: WebGLProgram;
+  private readonly recolourProgram: WebGLProgram;
 
   private readonly classifyUniforms: UniformMap;
   private readonly blurUniforms: UniformMap;
   private readonly compositeUniforms: UniformMap;
+  private readonly recolourUniforms: UniformMap;
 
   private readonly vao: WebGLVertexArrayObject;
   private readonly frameTexture: WebGLTexture;
+  private readonly rampTexture: WebGLTexture;
 
   private readonly fences: FenceTracker;
 
@@ -80,6 +98,7 @@ export class RenderGraph {
     this.classifyProgram = createProgram(gl, fullscreenVert, classifyFrag, 'classify');
     this.blurProgram = createProgram(gl, fullscreenVert, blurFrag, 'blur');
     this.compositeProgram = createProgram(gl, fullscreenVert, compositeFrag, 'composite');
+    this.recolourProgram = createProgram(gl, fullscreenVert, recolourFrag, 'recolour');
 
     this.classifyUniforms = uniforms(gl, this.classifyProgram, [
       'uMask',
@@ -96,6 +115,13 @@ export class RenderGraph {
       'uStrength',
       'uMaskAmount',
     ]);
+    this.recolourUniforms = uniforms(gl, this.recolourProgram, [
+      'uFrame',
+      'uMask',
+      'uRamp',
+      'uRange',
+      'uAmount',
+    ]);
 
     const vao = gl.createVertexArray();
     if (vao === null) {
@@ -104,8 +130,44 @@ export class RenderGraph {
     // Bound before every draw so MediaPipe's attribute state cannot leak in.
     this.vao = vao;
     this.frameTexture = createFrameTexture(gl);
+    this.rampTexture = this.createRampTexture();
 
     live += 1;
+  }
+
+  /**
+   * The 64x1 ramp lookup (D9).
+   *
+   * RGBA32F because the entries are OKLab, where a and b are small signed
+   * numbers — quantising them to 8 bits would put visible steps in exactly the
+   * low-chroma colours (platinum, silver, jet) this feature exists to handle.
+   * LINEAR so the 64 entries interpolate into a smooth gradient rather than 64
+   * visible bands across the hair.
+   */
+  private createRampTexture(): WebGLTexture {
+    const { gl } = this;
+    const texture = gl.createTexture();
+    if (texture === null) throw new Error('Could not allocate the ramp texture.');
+
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, RAMP_SIZE, 1, 0, gl.RGBA, gl.FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return texture;
+  }
+
+  /**
+   * Upload a ramp. Call when the user picks a colour, not per frame.
+   *
+   * This is the entire CPU-to-GPU traffic for D9: 64 texels, on user input.
+   */
+  setRamp(ramp: Float32Array): void {
+    const { gl } = this;
+    gl.bindTexture(gl.TEXTURE_2D, this.rampTexture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RAMP_SIZE, 1, gl.RGBA, gl.FLOAT, ramp);
   }
 
   private ensureTargets(width: number, height: number): { ping: RenderTarget; pong: RenderTarget } {
@@ -213,19 +275,36 @@ export class RenderGraph {
 
     const featherEnd = performance.now();
 
-    // Pass 3 — composite to the screen.
+    // Pass 3 — to the screen. Either the D9 recolour or the diagnostic tint;
+    // both read the same two textures and differ only in what they do with them.
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    gl.useProgram(this.compositeProgram);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.frameTexture);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, pong.texture);
-    gl.uniform1i(this.compositeUniforms.uFrame ?? null, 0);
-    gl.uniform1i(this.compositeUniforms.uMask ?? null, 1);
-    gl.uniform3f(this.compositeUniforms.uTint ?? null, TINT[0], TINT[1], TINT[2]);
-    gl.uniform1f(this.compositeUniforms.uStrength ?? null, STRENGTH);
-    gl.uniform1f(this.compositeUniforms.uMaskAmount ?? null, options.showMask ? 1 : 0);
+
+    if (options.recolour !== null) {
+      gl.useProgram(this.recolourProgram);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, this.rampTexture);
+      gl.uniform1i(this.recolourUniforms.uFrame ?? null, 0);
+      gl.uniform1i(this.recolourUniforms.uMask ?? null, 1);
+      gl.uniform1i(this.recolourUniforms.uRamp ?? null, 2);
+      gl.uniform2f(
+        this.recolourUniforms.uRange ?? null,
+        options.recolour.rangeLow,
+        options.recolour.rangeHigh,
+      );
+      gl.uniform1f(this.recolourUniforms.uAmount ?? null, options.recolour.amount);
+    } else {
+      gl.useProgram(this.compositeProgram);
+      gl.uniform1i(this.compositeUniforms.uFrame ?? null, 0);
+      gl.uniform1i(this.compositeUniforms.uMask ?? null, 1);
+      gl.uniform3f(this.compositeUniforms.uTint ?? null, TINT[0], TINT[1], TINT[2]);
+      gl.uniform1f(this.compositeUniforms.uStrength ?? null, STRENGTH);
+      gl.uniform1f(this.compositeUniforms.uMaskAmount ?? null, options.showMask ? 1 : 0);
+    }
     drawFullscreen(gl);
 
     const compositeEnd = performance.now();
@@ -298,10 +377,12 @@ export class RenderGraph {
     this.pong = null;
 
     gl.deleteTexture(this.frameTexture);
+    gl.deleteTexture(this.rampTexture);
     gl.deleteVertexArray(this.vao);
     gl.deleteProgram(this.classifyProgram);
     gl.deleteProgram(this.blurProgram);
     gl.deleteProgram(this.compositeProgram);
+    gl.deleteProgram(this.recolourProgram);
 
     live -= 1;
   }

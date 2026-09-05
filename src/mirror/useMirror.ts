@@ -27,6 +27,8 @@ import { MaskBounds } from '../pipeline/maskBounds';
 import { ColourSampler } from '../pipeline/colourSampler';
 import { readColour } from '../colour/measure';
 import type { ColourReading } from '../colour/measure';
+import { HAIR_TARGETS, buildRamp, usableRange } from '../colour/ramp';
+import type { HairTarget } from '../colour/ramp';
 import { WobbleMeter } from '../shared/wobble';
 import { FpsMeter } from '../shared/fps';
 import { Stat } from '../shared/stat';
@@ -98,6 +100,10 @@ export interface MirrorState {
   /** Per-invocation colour costs, as opposed to the amortised phase means. */
   gatherCostMs: { mean: number; worst: number };
   colourCostMs: { mean: number; worst: number };
+  /** D9: the target the user picked, or null for the diagnostic mask view. */
+  targetId: string | null;
+  /** Smoothed lightness window the recolour is mapping from. */
+  recolourRange: { low: number; high: number } | null;
 }
 
 const NO_STAT = { mean: 0, worst: 0 } as const;
@@ -146,7 +152,21 @@ const INITIAL: MirrorState = {
   hairBoxAreaPx: null,
   gatherCostMs: NO_STAT,
   colourCostMs: NO_STAT,
+  targetId: null,
+  recolourRange: null,
 };
+
+/**
+ * How fast the lightness window follows the measurement.
+ *
+ * The window comes from the D8 samples and lands a few times a second, and it
+ * wanders — the head moves, the light changes. Feeding it straight to the
+ * shader makes the recolour shimmer, because every pixel's ramp position shifts
+ * whenever the window does. At 3Hz this is roughly a three-second constant:
+ * fast enough to follow someone turning towards a window, slow enough to be
+ * invisible frame to frame.
+ */
+const RANGE_SMOOTHING = 0.1;
 
 /** Publish to React at 4Hz. Re-rendering per frame would distort the number being measured. */
 const READOUT_INTERVAL_MS = 250;
@@ -172,6 +192,7 @@ export function useMirror(): {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   start: () => void;
   stop: () => void;
+  setTarget: (id: string | null) => void;
 } {
   const [state, setState] = useState<MirrorState>(INITIAL);
 
@@ -187,6 +208,15 @@ export function useMirror(): {
   const landmarkerRef = useRef<FaceLandmarks | null>(null);
   const boundsRef = useRef<MaskBounds | null>(null);
   const samplerRef = useRef<ColourSampler | null>(null);
+
+  // D9 target. Held in a ref as well as state because the render loop reads it
+  // every frame and must not be rebuilt when it changes.
+  const targetRef = useRef<HairTarget | null>(null);
+  // Ramps are uploaded from inside the render loop, never from the click
+  // handler: this GL context is shared with MediaPipe, and touching it from
+  // outside the loop means writing texture bindings in the middle of whatever
+  // the segmenter is doing.
+  const pendingRampRef = useRef<Float32Array | null>(null);
 
   const busyRef = useRef(false);
   const runIdRef = useRef(0);
@@ -413,6 +443,7 @@ export function useMirror(): {
     let lastFaceAt = 0;
     let lastColourAt = 0;
     let colour: ColourReading | null = null;
+    let range: { low: number; high: number } | null = null;
 
     // Same 0.9 factor as the landmarker, for the same reason: an exact interval
     // test against a frame gap that straddles it silently halves the rate.
@@ -514,6 +545,16 @@ export function useMirror(): {
           const maskTexture = categoryMask.getAsWebGLTexture();
           timer.record('texture', performance.now() - tTexture);
 
+          // Uploaded here rather than from the picker's click handler, so the
+          // only code writing GL state is the code that owns the loop.
+          const pendingRamp = pendingRampRef.current;
+          if (pendingRamp !== null) {
+            graph.setRamp(pendingRamp);
+            pendingRampRef.current = null;
+          }
+
+          const target = targetRef.current;
+
           gpuTimer.begin('render');
           const drawn = graph.render(video, maskTexture, width, height, SelfieClass.Hair, {
             featherRadius: flags.featherRadius,
@@ -521,6 +562,12 @@ export function useMirror(): {
             sync: flags.sync,
             flipMaskX: flags.flipMaskX,
             flipMaskY: flags.flipMaskY,
+            // Recolour needs a measured lightness window to map from, so it
+            // waits for the first colour reading rather than guessing one.
+            recolour:
+              target === null || range === null
+                ? null
+                : { rangeLow: range.low, rangeHigh: range.high, amount: 1 },
           });
           gpuTimer.end();
 
@@ -601,6 +648,19 @@ export function useMirror(): {
           const landed = sampler.collect();
           if (landed && sampler.hair !== null && sampler.skin !== null) {
             colour = readColour(sampler.hair, sampler.skin);
+
+            // The lightness window D9 maps from, smoothed. Widened first if the
+            // hair has too little tonal variation to stretch a ramp across.
+            if (colour?.hair != null) {
+              const measured = usableRange(colour.hair.lightnessLow, colour.hair.lightnessHigh);
+              range =
+                range === null
+                  ? measured
+                  : {
+                      low: range.low + (measured.low - range.low) * RANGE_SMOOTHING,
+                      high: range.high + (measured.high - range.high) * RANGE_SMOOTHING,
+                    };
+            }
           }
           const colourMs = performance.now() - tColour;
           if (landed) colourCost.push(colourMs);
@@ -661,6 +721,7 @@ export function useMirror(): {
                 hairBoxAreaPx: bounds.latest?.areaPx ?? null,
                 gatherCostMs: { mean: gatherCost.mean, worst: gatherCost.worst },
                 colourCostMs: { mean: colourCost.mean, worst: colourCost.worst },
+                recolourRange: range,
               }
             : prev,
         );
@@ -690,6 +751,9 @@ export function useMirror(): {
             sync: false,
             flipMaskX: flags.flipMaskX,
             flipMaskY: flags.flipMaskY,
+            // Warmup draws the diagnostic view: no target is picked yet, and no
+            // colour reading exists to supply a lightness window.
+            recolour: null,
           });
 
           const feathered = graph.featheredMask;
@@ -784,6 +848,14 @@ export function useMirror(): {
 
   useEffect(() => teardown, [teardown]);
 
+  const setTarget = useCallback((id: string | null) => {
+    const target = id === null ? null : (HAIR_TARGETS.find((entry) => entry.id === id) ?? null);
+    targetRef.current = target;
+    // Queued, not uploaded. The render loop owns the GL context.
+    pendingRampRef.current = target === null ? null : buildRamp(target);
+    setState((prev) => ({ ...prev, targetId: target?.id ?? null }));
+  }, []);
+
   return {
     state,
     videoRef,
@@ -792,5 +864,6 @@ export function useMirror(): {
       void start();
     },
     stop,
+    setTarget,
   };
 }

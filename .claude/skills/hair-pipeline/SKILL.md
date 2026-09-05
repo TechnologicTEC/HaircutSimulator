@@ -131,9 +131,26 @@ Rotation was tried and fails at both ends of the range: grey and near-black hair
 near-zero chroma, and rotating a zero-length vector leaves it zero. The hue slider had no
 visible effect on either subject.
 
-Preserve per-pixel **lightness** unchanged. That is what keeps strand detail and shine
-readable. Multi-tone colour comes from mapping the lightness histogram onto a colour ramp, so
-dark strands take the lowlight and bright strands take the highlight.
+Preserve **relative** per-pixel lightness — the ordering and spacing of strand to strand.
+That is what keeps strand detail and shine readable.
+
+Do **not** preserve absolute lightness. It is the obvious reading, and it makes the headline
+case impossible: black hair recoloured blonde stays black with a faint warm tint, and dark
+hair asking to see itself blonde is the most likely real request this app receives.
+
+The mechanism is the ramp. Each pixel's position within the hair's measured `[p5, p95]`
+lightness window becomes its position on the target ramp, and the ramp supplies the absolute
+lightness and the chroma. Dark strands take the lowlight, bright strands take the highlight,
+and the whole range moves to where the target lives.
+
+- Percentiles, not min/max. The extremes are specular highlights and shadowed roots, and a
+  ramp stretched across those spends most of itself on pixels that barely exist.
+- Widen a window narrower than ~0.09 before using it. Uniform hair can measure almost no
+  spread, and a full ramp across that turns sensor noise into banding.
+- Clamp outside the window rather than extrapolating — 10% of pixels are outside it by
+  construction.
+- Chroma scales with lightness and eases off at the very top: the brightest pixels on hair are
+  specular, and holding full chroma there looks like dyed plastic.
 
 ## Known-unresolved
 
