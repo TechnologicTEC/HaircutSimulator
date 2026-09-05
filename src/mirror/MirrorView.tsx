@@ -588,11 +588,13 @@ export function MirrorView() {
           {state.stability !== null && state.stability.chroma.count > 1 ? (
             <table className="phases">
               <caption>
-                Distribution of every colour reading this session, not the latest one. A D7
-                threshold is only meaningful if the gap it sits in is wider than the sd here.
-                &quot;within&quot; is the spread across samples inside one gather: if the
-                between-gather sd is much larger than within/sqrt(n), the reading is moving
-                because the scene is, not because different pixels were sampled.
+                Distribution of every colour reading this session, not the latest one. Any
+                number derived from a reading has to be read against the spread here — the
+                point estimates in this table&apos;s place are what made ADR 0002 look
+                validated. &quot;within&quot; is the spread across samples inside one gather:
+                if the between-gather sd is much larger than within/sqrt(n), the reading is
+                moving because the scene is, not because different pixels were sampled. The
+                clamp rows are the D9 window, whose smoothing lags the hair.
               </caption>
               <thead>
                 <tr>
@@ -612,6 +614,10 @@ export function MirrorView() {
                     ['skin lightness', state.stability.skinLightness],
                     ['raw hair level', state.stability.rawHair],
                     ['raw skin level', state.stability.rawSkin],
+                    ['clamped low', state.stability.clampedLow],
+                    ['clamped high', state.stability.clampedHigh],
+                    ['clamped left', state.stability.clampedLeft],
+                    ['clamped right', state.stability.clampedRight],
                   ] as const
                 ).map(([label, dist]) => (
                   <tr key={label}>

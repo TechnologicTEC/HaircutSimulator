@@ -1,12 +1,29 @@
 import { test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 /**
  * Not an assertion suite. Prints how the smoothed lightness window sits on the
  * hair, to tell a clamped region apart from a region that never had detail.
  *
  *   npx playwright test window --project=long-brown
+ *
+ * Prints the session DISTRIBUTION of the clamped fraction and the latest single
+ * reading, side by side and deliberately.
+ *
+ * The 60% / 85.6% that the soft knee was designed against were single readings
+ * taken 9s in. The window is smoothed and lags the hair, so the clamped fraction
+ * moves; a point estimate of it measures the lag at one instant. That is the
+ * same instrument error as ADR 0002's threshold table, and the camera-testing
+ * skill records it as a trap that has already fired. Reading the two together is
+ * how it stays caught: if the point estimate sits far from the mean, nothing
+ * should be tuned against the point estimate.
  */
-const KEYS = [
+
+/** Two loops of the longest fixture, matching stability.spec.ts. */
+const SETTLE_MS = 14_000;
+
+/** The latest-reading diagnostics, kept for the comparison. */
+const POINT_KEYS = [
   'clampedFraction',
   'clampedSides',
   'sideSd',
@@ -15,6 +32,26 @@ const KEYS = [
   'hairSamples',
 ] as const;
 
+const DIST_ROWS = ['clamped low', 'clamped high', 'clamped left', 'clamped right'] as const;
+
+async function readDistribution(page: Page): Promise<string[]> {
+  return page.evaluate((wanted) => {
+    const table = Array.from(document.querySelectorAll('table.phases')).find((candidate) =>
+      (candidate.querySelector('caption')?.textContent ?? '').includes(
+        'Distribution of every colour reading',
+      ),
+    );
+    if (table === undefined) return ['distribution table absent'];
+    return Array.from(table.querySelectorAll('tbody tr'))
+      .map((row) =>
+        Array.from(row.querySelectorAll('th,td'))
+          .map((cell) => cell.textContent?.trim() ?? '')
+          .join(' | '),
+      )
+      .filter((line) => wanted.some((name) => line.startsWith(name)));
+  }, DIST_ROWS as readonly string[] as string[]);
+}
+
 test('lightness window fit', async ({ page }, testInfo) => {
   test.setTimeout(200_000);
 
@@ -22,14 +59,20 @@ test('lightness window fit', async ({ page }, testInfo) => {
   await page.getByRole('button', { name: 'Turn on camera' }).click();
   await page.waitForSelector('[data-mirror-phase="running"]', { timeout: 60_000 });
   await page.getByRole('button', { name: 'Chestnut', exact: true }).click();
-  await page.waitForTimeout(9000);
+  await page.waitForTimeout(SETTLE_MS);
 
-  const out: string[] = [`--- ${testInfo.project.name} ---`];
-  for (const key of KEYS) {
+  const out: string[] = [
+    `--- ${testInfo.project.name} ---`,
+    'session distribution (label | mean | sd | min | max):',
+    ...(await readDistribution(page)).map((line) => `  ${line}`),
+    'latest single reading:',
+  ];
+  for (const key of POINT_KEYS) {
     const el = await page.$(`[data-diag="${key}"]`);
     const text = el === null ? 'absent' : ((await el.textContent()) ?? '').trim();
-    out.push(`${key}: ${text}`);
+    out.push(`  ${key}: ${text}`);
   }
+
   // eslint-disable-next-line no-console
   console.log(out.join('\n'));
   await testInfo.attach('window', { body: out.join('\n') });

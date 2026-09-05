@@ -35,6 +35,22 @@ Fixtures live in `tests/fixtures/camera/`. They are video of real people's faces
 command, so the set is rebuildable from the source footage without the footage being in the
 repo.
 
+## The pass count means all six fixtures, or nothing
+
+`npm run test:cam` runs one project per fixture and its pass count goes into commit messages.
+A `--project=` filter reports a smaller number **in the same shape**, and so does a run with a
+missing Y4M, where the fixture's tests skip rather than fail. "61 passed" and "139 passed" were
+the same suite. That is the denominator trap in miniature: a count that changes meaning between
+runs.
+
+`tests/camera/fullRunReporter.ts` closes it. Every run ends with one canonical line —
+`test:cam — 6/6 fixtures, 139 passed, 5 skipped. Comparable.` — and a run that does not cover
+all six **fails**, whatever the tests did. For a deliberate single-fixture debug run set
+`CAM_PARTIAL=1`; it prints the same line marked PARTIAL and exits clean. **Never quote a
+PARTIAL count in a commit message.**
+
+The 5 skips are by design, not missing footage: the frame-rate gate is baseline-only.
+
 ### Framing constraint
 
 **The crop must preserve the top of the head.** A fixture that clips the hairline removes mask
@@ -94,10 +110,18 @@ measurement.
   shot in.
 - Face-normalised coverage measures 0.53–6.57 across the set. The assertion bound is 0.02–10,
   which catches a broken denominator and nothing finer.
-- Colour measurements must be taken as **distributions, never point estimates**. Per-fixture
-  spread is in `docs/SPEC.md` §4.4; `tests/camera/stability.spec.ts` produces it. On one
-  subject the spread is wider than the differences between subjects, so a single reading
-  cannot support any comparison between fixtures.
+- **Anything smoothed or accumulated must be measured as a distribution, never a point
+  estimate.** Not just colour. Per-fixture spread is in `docs/SPEC.md` §4.4 and §4.6;
+  `stability.spec.ts` and `window.spec.ts` produce it. On one subject the colour spread is
+  wider than the differences between subjects, so a single reading cannot support any
+  comparison between fixtures — and the D9 clamp fraction is worse, with a coefficient of
+  variation above 1 on `curly-blonde` (0.300 ± 0.323, spanning 0% to 89%).
+
+  This has now driven three wrong conclusions: ADR 0002's threshold table, the rolling-window
+  face-rate error, and the 60% / 85.6% clamp figures that justified a soft knee. Each time the
+  single reading was a real sample that happened to sit near one end of its range. **If a
+  quantity is smoothed, lagged, or accumulated, a point estimate of it measures the lag at one
+  instant.** Print the distribution and the latest reading together so the gap is visible.
 - **There is no D7 verdict to assert, and adding one is not a test change.** The bands overlap
   on both chroma and lightness, and the deciding problem is not the overlap — it is that the
   set holds one unpigmented subject, so the error rate for the case that matters is

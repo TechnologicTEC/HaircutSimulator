@@ -31,7 +31,10 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   timeout: 90_000,
-  reporter: [['list']],
+  // fullRunReporter fails a run that does not cover all six fixtures, because
+  // this suite's pass count goes into commit messages and a filtered run reports
+  // a smaller number in the same shape. CAM_PARTIAL=1 opts out for debugging.
+  reporter: [['list'], ['./tests/camera/fullRunReporter.ts']],
 
   webServer: {
     command: 'npm run dev',

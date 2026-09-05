@@ -364,23 +364,99 @@ collapsed onto a single ramp entry — which renders as a flat region rather tha
 Left/right lightness sd does differ genuinely (0.055 against 0.155 on `curly-blonde`), so some
 of the asymmetry is real shading. The clamping asymmetry is far larger and dominates.
 
-**Not fixed yet, deliberately.** The obvious fix is a soft knee — give the window's core the
-middle ~73% of the ramp and compress the tails asymptotically into the rest, so ordering
-survives a window that does not fit. It was written and then reverted unshipped, because
-landing a mitigation before the cause is fixed would make the improvement unattributable, and
-the knee would want retuning against a stable window regardless.
+**Every number in that table is a single reading taken 9s in, and none of them is
+representative.** See §4.6, which re-measures the same quantity as a distribution and reaches a
+different conclusion about what the soft knee is worth. The table is kept because it is what
+the knee was designed against, and because the correction is the point.
 
-The clamp figures themselves demonstrate why. Re-measured on a later run, `curly-blonde` read
-17.5% where it had read 60.0%, with nothing in the measurement path changed — the window had
-simply drifted somewhere else. These numbers are not stable enough to evaluate a fix against.
+One part of the asymmetry is real regardless: left/right lightness sd genuinely differs (0.055
+against 0.155 on `curly-blonde`), which is shading rather than a measurement artifact.
 
-Sequence: fix the denominator, re-measure this table, then decide on the knee with the
-*residual* clamping as the thing it has to fix.
+## 4.6 The clamp, as a distribution
 
-One part of the asymmetry will survive the denominator fix: left/right lightness sd genuinely
-differs (0.055 against 0.155 on `curly-blonde`), which is real shading rather than a
-measurement artifact. It is a much smaller effect than clamping and will be easier to see once
-clamping is not dominating.
+The figures above are point estimates of a moving quantity. The window is smoothed and
+therefore lags the hair, so the clamped fraction is not a property of a fixture — it is a
+property of a fixture *at an instant*. Measured across a full clip at 3Hz instead, mean ± sd
+[min, max]:
+
+| Fixture | Clamped low | Clamped high | Clamped left | Clamped right |
+|---|---|---|---|---|
+| `thick-straight-dark` | 0.079 ± 0.093 [0.000, 0.299] | 0.056 ± 0.023 | 0.137 ± 0.057 | 0.115 ± 0.136 |
+| `thin-receding-grey` | 0.070 ± 0.039 [0.013, 0.155] | 0.064 ± 0.058 | 0.111 ± 0.066 | 0.143 ± 0.067 |
+| `dark-blonde` | 0.076 ± 0.053 [0.011, 0.170] | 0.054 ± 0.017 | 0.125 ± 0.041 | 0.136 ± 0.069 |
+| `blonde` | 0.083 ± 0.099 [0.001, 0.359] | 0.063 ± 0.065 | 0.164 ± 0.138 | 0.138 ± 0.095 |
+| `curly-blonde` | **0.186 ± 0.217 [0.000, 0.622]** | 0.052 ± 0.052 | **0.300 ± 0.323 [0.000, 0.889]** | 0.140 ± 0.082 |
+| `long-brown` | 0.062 ± 0.064 [0.005, 0.296] | 0.057 ± 0.035 | 0.093 ± 0.093 | 0.141 ± 0.047 |
+
+**The 60.0% and 85.6% were near the maximum of their ranges, not typical of them.**
+`curly-blonde` clamps low at 0.186 on average against a 0.622 maximum, and its left side at
+0.300 against 0.889. The earlier "re-measured at 17.5%" was not a contradiction to explain
+away — both readings were samples from a distribution spanning 0 to 0.62, and neither was
+wrong.
+
+Three things follow.
+
+- **On five of six fixtures the clamp is close to what `[p5, p95]` implies by construction.**
+  Mean low + high runs 0.12–0.15 against a designed 0.10. There is very little for a knee to
+  recover there.
+- **`curly-blonde` is genuinely worse** — 0.238 combined — but its sd is the finding, not its
+  mean. Clamped-left has a coefficient of variation above 1 (0.323 on a mean of 0.300) and
+  spans 0% to 89%. That is not a steadily misaligned window that a differently-shaped mapping
+  corrects. It is a window that intermittently loses the hair altogether.
+- **So the soft knee is worth much less than the point estimate implied**, and it addresses the
+  wrong term on the one fixture that needs help. A knee changes the *shape* of the mapping; the
+  measured problem is the window's *tracking*. The knee is still worth having as a bound on the
+  worst instant — 89% of one side on a single ramp entry is a visible flat blob whether or not
+  it is typical — but it should be described as capping a tail, not as fixing the blob.
+
+ADR 0004 already settled that the tracking will not improve: within-clip stability is not
+something D6 can deliver, and the three denominator fixes are recorded in §4.5 as dead ends.
+The remaining lever is smoothing the *reading* rather than the reference (D4's argument applied
+to colour), which is untried.
+
+### Multi-tone raised the cost of clamping
+
+Observed live, after multi-tone landed: with a colour applied, one side of a head reads almost
+skin-coloured and the other reads yellow — same head, same frame. Before multi-tone the two
+sides differed only in *flatness*, because every ramp entry shared one hue. Now the ramp varies
+hue along its length, so a side pinned to `t=0` renders at the lowlight hue and low chroma
+while the other spans to the highlight, and the asymmetry shows up as a **hue split across one
+head** rather than as a flat patch.
+
+That is worse than what §4.6 measured. It is also **not something the soft knee fixes**, and
+the first version of this paragraph claimed otherwise.
+
+Working it through: a knee reserves a margin at each end of the ramp and compresses the tails
+into it, so a side pinned at `t=0` spreads across roughly `t ∈ [0, 0.06]` instead of landing on
+one entry. That restores *ordering and texture* within the pinned region — which is the flat
+blob, and is worth having. But `t = 0.03` and `t = 0` sit at essentially the same hue, so the
+pinned side still renders at the lowlight hue. The left-right split survives the knee intact.
+
+The split has a different cause: the lowlight stops travel a long way from the midtones in both
+hue and chroma. Blonde's lowlight is chroma 0.028 at hue 56° against a highlight of 0.045 at
+76°, and at L 0.60 that lowlight reads as a desaturated brown — close to skin. So a side
+sitting in the tail does not merely go flat, it goes a *different colour*. Two candidate fixes,
+neither attempted:
+
+- **Reduce the hue and chroma travel at the lowlight end**, keeping most of the multi-tone
+  variation in the upper half of the ramp where it does the work. Cheap, and testable by eye.
+- **Fix the window tracking**, which §8's stale-face question may bear on and ADR 0004 says D6
+  cannot deliver.
+
+Not yet quantified either way: the `clampedLeft`/`clampedRight` distributions say how many
+pixels are pinned, not how far apart in hue the two sides land. The number that would size this
+is the hue distance between the ramp positions each side actually occupies, and nothing records
+it.
+
+**So the knee is justified by the flat blob alone** — 89% of one side on a single ramp entry —
+and that is the whole of its scope. It is a tail cap. It does not fix the tracking and it does
+not fix the hue split.
+
+**Instrument note.** This is the third time a point estimate of a moving quantity has produced
+a number that drove a design decision, after the ADR 0002 threshold table and the rolling-window
+face-rate error. The clamp fractions now accumulate as session distributions beside chroma and
+lightness, and `tests/camera/window.spec.ts` prints the distribution and the latest single
+reading together so the gap between them is visible rather than inferred.
 
 ---
 
@@ -526,7 +602,53 @@ stretching a ramp across those spends most of it on pixels that barely exist.
 Two guards, both measured into `tests/ramp.test.ts`: the window is widened to a minimum span
 before use, because uniform hair can measure a `[p5, p95]` of almost nothing and stretching a
 full ramp across that amplifies sensor noise into banding; and positions clamp rather than
-extrapolate, since 10% of pixels sit outside the window by construction.
+extrapolate, since 10% of pixels sit outside the window by construction. What the clamp
+actually costs is measured as a distribution in §4.6, and is smaller than the point estimates
+suggested.
+
+*Extended to multi-tone.* A target is a short list of stops — lightness, hue and chroma each —
+interpolated along the ramp, rather than one hue with a fixed chroma curve. The curve encoded
+two real effects (chroma rises with lightness, then falls at the top where highlights are
+specular) and both are kept, expressed directly in the stop values. What it could not express
+is the third and most visible: **real hair changes hue from root to tip**, cooler and duller in
+the lowlights, warmest at the highlights. One hue across the range is a swatch stretched over a
+head. Interpolation is polar, since interpolating `a`/`b` directly passes near the neutral axis
+and desaturates through the middle of a transition.
+
+Nothing crosses the CPU/GPU boundary that did not before: the ramp is still 64 OKLab texels
+uploaded on preset change only.
+
+**Preset chroma is set from measured hair, with platinum as the reference ratio.** This is a
+rule, not a one-off correction: peak chroma per preset sits near what real hair of that shade
+measures in §4.4, and platinum — the only shade judged to read as hair — anchors the
+chroma-to-lightness ratio at about 0.032. Blonde and dark blonde had drifted to 0.104 and 0.090
+against measured 0.064 and 0.043, and rendered as yellow and mustard; **mustard is what too
+much chroma for the lightness looks like.** Auburn has no fixture and is allowed past the
+measured maximum, capped at 0.09. Do not tune chroma upward by eye without re-anchoring it.
+
+The corollary is that **the hue ceiling tightens as chroma rises**. At chroma 0.013 hue barely
+shows, which is why platinum reads correctly at 88°; at 0.10, hue 90° is unmistakably yellow.
+Presets peaking above chroma 0.03 stay at or below 80°.
+
+**Silver shipped blue**, at hue 250° — in OKLab that is `−a/−b`, and it rendered as slate. The
+reasoning was that "cool" is the opposite of the "neon warm" it was being corrected from, which
+is wrong for hair: pigment lives in the warm quadrant, and blue is the one hue that reads
+unmistakably as fake. Every stop on every preset is now constrained to 20–100°, asserted in
+`tests/ramp.test.ts`. Silver peaks at chroma 0.011, below the 0.017 the grey-haired subject
+measured (§4.4), so it reads as unpigmented rather than as a pale tint.
+
+**Silver was also too dark, and the blue was hiding it.** Removing the blue changed no
+lightness — the envelope stayed at 0.46–0.68 and the rendered greys matched to within a hex
+digit — but a blue-grey against warm skin reads as metallic where the same lightness in warm
+grey reads as mousy brown. At 0.46–0.68 silver sat close enough to jet's highlight (L 0.41)
+that window drift could make the two read as inverted. Raised to 0.52–0.74, with a test that
+silver's floor clears jet's ceiling by 0.08. The general shape of the finding is worth keeping:
+**perceptual lightness moved while measured lightness did not**, so no instrument would have
+caught it and no test could have been written in advance — only looking at it.
+
+Lightness envelopes are otherwise unchanged from the values already judged by eye, and interior
+stops sit linearly between them, so hue and chroma can be judged without lightness having moved
+underneath them. A first draft widened all eight envelopes and the tests caught it.
 
 **D10 — Sparse masks route to Studio mode.**
 When face-normalised coverage falls below the gate, Mirror does not degrade silently into a
@@ -631,6 +753,37 @@ part of what the project demonstrates.
 
   Do not reopen this on a threshold that separates the current six. Two versions of D7 have now
   done exactly that and both were wrong about a group not in the set.
+
+- **Is one stale-face cause behind the face-area hold, the colour instability and the D9
+  window tracking?** `curly-blonde` is worst on all three: 46–55% face detection (§4.3), the
+  worst normalised lightness sd (0.0401 → 0.0984, §4.5), and a clamped-left fraction with a
+  coefficient of variation above 1 (0.300 ± 0.323, §4.6). There is a plausible chain: the face
+  is lost → the 2s hold keeps a stale oval → the skin gather reads a region that is no longer
+  the face → the D6 reference moves → normalised hair lightness moves → the p5–p95 window moves
+  → the clamp fraction swings. That would make three separately-mitigated symptoms one cause,
+  which is worth knowing before any of them is papered over individually.
+
+  **`long-brown` contradicts it, which is why this is an investigation and not a conclusion.**
+  It has the second-worst face detection (58–71%) and the *best* clamp figures in the set
+  (0.062 low, 0.093 left). If stale geometry drove window tracking, it should be second worst.
+  Either the chain is wrong, or something about `curly-blonde` — texture, or hair crossing the
+  face — matters more than the detection rate.
+
+  **What measuring it would take:**
+
+  1. Log a per-reading flag for whether the face was live or held, which `faceMap` already
+     carries into the sample set. Nothing new is needed to capture it.
+  2. Split every distribution in §4.6 by that flag. If the chain holds, clamp variance under
+     held geometry should be far higher than under live geometry, *within* a fixture — which
+     controls for everything that differs between subjects.
+  3. Re-run with `?facehold=0`. The hold is what makes stale geometry possible; without it a
+     lost face means no reading at all. Fewer readings, but they should be tighter.
+  4. Check `long-brown` specifically under (2). If its held-geometry readings are also tight,
+     the hold is not the mechanism and the cause is something about hair crossing the face.
+
+  Cost is a boolean through the existing distribution plumbing plus two fixture runs. Do this
+  before building anything that mitigates window tracking, colour drift, or face-area dropout
+  separately — mitigating a shared cause three times is how it stays invisible.
 
 - **D6's residual is correlated with skin tone.** The ratio cancels the illuminant exactly,
   but re-imposing a canonical skin leaves `subject skin / canonical skin` in the result —

@@ -103,17 +103,17 @@ void main() {
   // blonde stays black, which is the single most likely real request for this
   // app. See the D9 amendment in docs/SPEC.md.
   //
-  // HARD CLAMP, and known to be wrong. 10% of pixels sit outside a p5-p95
-  // window by construction, but measured against the SMOOTHED window the shader
-  // actually uses it reaches 60% of samples on one fixture and 86% of one side
-  // of a head, which renders as a flat blob (SPEC section 4.4). A soft knee
-  // fixes the symptom and is written up there.
+  // HARD CLAMP. 10% of pixels sit outside a p5-p95 window by construction, and
+  // measured as a distribution the smoothed window pins 12-15% on five of six
+  // fixtures — close to that, and not much for a soft knee to recover (SPEC
+  // section 4.6).
   //
-  // Not applied yet, deliberately. The window is misaligned because the
-  // measurement behind it is unstable (ADR 0003), and that is being fixed at
-  // source. Landing a mitigation first would make the improvement
-  // unattributable, and the knee would want retuning against a stable window
-  // regardless.
+  // The exception is curly-blonde at 0.186 +/- 0.217 low, 0.300 +/- 0.323 on
+  // one side. That sd, not that mean, is the finding: the window intermittently
+  // loses the hair rather than sitting steadily off it, and a knee reshapes the
+  // mapping without changing its tracking. Still worth adding as a cap on the
+  // worst instant, since 89% of one side on a single ramp entry is a visible
+  // flat blob. Not yet applied.
   float t = clamp((lab.x - uRange.x) / max(uRange.y - uRange.x, 1e-4), 0.0, 1.0);
 
   // Half-texel inset so the first and last ramp entries are reachable rather

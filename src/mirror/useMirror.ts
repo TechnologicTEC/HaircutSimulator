@@ -147,6 +147,21 @@ export interface ColourStability {
    */
   readonly rawCorrelation: number;
   readonly rawCorrelationCount: number;
+  /**
+   * How much of the hair the D9 window clamps, over the whole session.
+   *
+   * The 60% / 85.6% figures the soft knee was designed against were single
+   * readings taken 9s in. The window is smoothed and therefore lags the hair, so
+   * the clamped fraction is a moving quantity and a point estimate of it is
+   * exactly the instrument error that produced ADR 0002's threshold table. A
+   * knee tuned against one reading would be tuned against the lag at that
+   * instant.
+   */
+  readonly clampedLow: Distribution;
+  readonly clampedHigh: Distribution;
+  /** Per-side, because a flat blob on one side is the symptom being chased. */
+  readonly clampedLeft: Distribution;
+  readonly clampedRight: Distribution;
 }
 
 const NO_STAT = { mean: 0, worst: 0 } as const;
@@ -518,6 +533,10 @@ export function useMirror(): {
     const rawSkinDist = new Distribution();
     const skinLightnessDist = new Distribution();
     const skinChromaDist = new Distribution();
+    const clampedLowDist = new Distribution();
+    const clampedHighDist = new Distribution();
+    const clampedLeftDist = new Distribution();
+    const clampedRightDist = new Distribution();
     const withinChroma = new Stat();
     const withinLightness = new Stat();
     const skinRatioDist = new Distribution();
@@ -823,6 +842,12 @@ export function useMirror(): {
                 withinChroma.push(colour.hair.chromaSd);
                 withinLightness.push(colour.hair.lightnessSd);
               }
+              if (colour.window !== null) {
+                clampedLowDist.push(colour.window.belowFraction);
+                clampedHighDist.push(colour.window.aboveFraction);
+                clampedLeftDist.push(colour.window.leftClamped);
+                clampedRightDist.push(colour.window.rightClamped);
+              }
             }
 
             // The lightness window D9 maps from, smoothed. Widened first if the
@@ -914,6 +939,10 @@ export function useMirror(): {
                   skinChroma: skinChromaDist,
                   rawCorrelation: rawCorrelation.r,
                   rawCorrelationCount: rawCorrelation.count,
+                  clampedLow: clampedLowDist,
+                  clampedHigh: clampedHighDist,
+                  clampedLeft: clampedLeftDist,
+                  clampedRight: clampedRightDist,
                 },
               }
             : prev,
