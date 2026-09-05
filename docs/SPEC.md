@@ -253,7 +253,8 @@ reflectance. This is the main argument for D7's uncertain band.
 **D7 — Neutrality is detected and reported explicitly, on two axes, with three outcomes.**
 Emitting `#553f33` for grey hair is a confident wrong answer, not a near miss.
 
-*Amended after measuring all six fixtures — see §4.2.* The original rule thresholds on
+*Amended after measuring all six fixtures. Full reasoning, including the false starts, is in
+`docs/decisions/0002-neutrality-is-two-dimensional.md`; the numbers are in §4.2.* The original rule thresholds on
 chroma alone, and that is not sufficient: **black hair measured the lowest chroma in the
 set (0.017), below the grey-haired subject (0.021)**. Any chroma threshold low enough to
 exclude pigmented hair but high enough to catch grey catches black hair first — the same

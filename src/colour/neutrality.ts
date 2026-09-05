@@ -43,6 +43,8 @@
  *
  * Near the boundary the honest output is "not sure", which D11 presents as a
  * question rather than a statement.
+ *
+ * Full reasoning and the false starts: docs/decisions/0002-neutrality-is-two-dimensional.md
  */
 
 export type Neutrality = 'neutral' | 'uncertain' | 'chromatic';
