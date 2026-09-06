@@ -3,11 +3,13 @@ import type { RefObject } from 'react';
 import {
   CameraError,
   attachStream,
+  cameraConstraints,
   openCamera,
+  readCameraCapabilities,
   readCameraSettings,
   stopStream,
 } from '../vision/camera';
-import type { CameraFailure, CameraSettings } from '../vision/camera';
+import type { CameraCapabilities, CameraFailure, CameraSettings } from '../vision/camera';
 import { createHairSegmenter, liveSegmenterCount } from '../vision/segmenter';
 import type { HairSegmenter, SegmenterDelegate } from '../vision/segmenter';
 import { onEachVideoFrame } from '../vision/frameSource';
@@ -54,6 +56,8 @@ export interface MirrorState {
   worstIntervalMs: number;
   maskSize: string | null;
   camera: CameraSettings | null;
+  /** The camera's own ceiling, which is not what it negotiated. Null where unreported. */
+  cameraCapabilities: CameraCapabilities | null;
   timing: FrameTiming | null;
   segmenters: number;
   renderGraphs: number;
@@ -208,6 +212,7 @@ const INITIAL: MirrorState = {
   worstIntervalMs: 0,
   maskSize: null,
   camera: null,
+  cameraCapabilities: null,
   timing: null,
   segmenters: 0,
   renderGraphs: 0,
@@ -388,6 +393,10 @@ export function useMirror(): {
       return;
     }
 
+    // Read before the camera opens, not after: ?res= is a getUserMedia
+    // constraint, and the constraint is what decides the negotiated size.
+    const flags = readDevFlags(window.location.search);
+
     setState({ ...INITIAL, phase: 'starting', step: 'model' });
 
     // Claim the WebGL2 context before MediaPipe does, so the attributes are
@@ -418,7 +427,7 @@ export function useMirror(): {
 
     let stream: MediaStream;
     try {
-      stream = await openCamera();
+      stream = await openCamera(cameraConstraints(flags.resolution));
     } catch (err) {
       if (superseded()) return;
       fail(
@@ -463,7 +472,7 @@ export function useMirror(): {
     graphRef.current = graph;
 
     const camera = readCameraSettings(stream);
-    const flags = readDevFlags(window.location.search);
+    const cameraCapabilities = readCameraCapabilities(stream);
 
     let landmarks: FaceLandmarks | null = null;
     if (flags.landmarkHz > 0) {
@@ -1073,6 +1082,7 @@ export function useMirror(): {
       phase: 'running',
       step: null,
       camera,
+      cameraCapabilities,
       timing: source.timing,
       overlay: flags.overlay,
       featherRadius: flags.featherRadius,

@@ -460,6 +460,91 @@ reading together so the gap between them is visible rather than inferred.
 
 ---
 
+## 4.7 Resolution: what it costs, and what 640×480 was actually costing
+
+Every number above was measured at 640×480, which came from Spike 2 and was never revisited.
+It is not a camera limit. It is a `getUserMedia` constraint this app sends, and the pipeline
+sizes itself off whatever comes back — the mask arrives at input resolution, the feather
+targets and the canvas backing store are both sized from it.
+
+**Two measurement failures came first, and both would have produced a confident wrong answer.**
+
+Chrome's fake-capture device is hard-capped at the Y4M file's native size: `getCapabilities()`
+reports max 640×480 and `{width:{exact:1280}}` throws `OverconstrainedError`. The six shipping
+fixtures cannot exercise a higher resolution at all, so the sweep needed purpose-built fixtures
+— the same 90 frames of `dark-blonde.y4m` scaled to three sizes, so the only variable in a row
+is pixel count.
+
+Then, with those fixtures in place, **the first sweep came back flat because every rung
+negotiated 640×480.** The app asks `width: { ideal: 640 }`, and Chrome honours that by scaling
+a 1080p source *down*. The app's own constraint had silently defeated the measurement. It was
+caught only because the sweep printed the negotiated size and the canvas size beside each
+timing rather than trusting the fixture filename. **A sweep over an input the code overrides
+measures the override.** `?res=` exists so the constraint is a variable rather than a constant.
+
+### Cost per resolution
+
+`dark-blonde`, GPU delegate, 12s settle, two passes per rung: the diagnostic tint and the D9
+recolour. 1080p is 6.75x the pixels of 640x480.
+
+| | 640x480 | 1280x720 | 1920x1080 |
+|---|---|---|---|
+| GPU inference — mask | 18.07ms | 18.69ms | 19.66ms |
+| GPU inference — recolour | 17.81ms | 19.43ms | 19.40ms |
+| GPU render — mask | 0.204ms | 0.476ms | 0.683ms |
+| GPU render — recolour | 0.217ms | 0.526ms | 0.718ms |
+| CPU iteration mean — mask / recolour | 16.56 / 16.73ms | 16.93 / 17.47ms | 16.40 / 16.36ms |
+| fps — mask / recolour | 29.8 / 30.1 | 28.1 / 26.4 | 28.6 / 28.4 |
+
+- **Inference does not scale with resolution.** +1.6ms across 6.75x the pixels. The model runs
+  at 256x256 whatever the input, so all that grows is the input resize and the mask upscale.
+- **Render scales and does not matter.** 3.3x growth, landing at 0.72ms. Sub-millisecond at
+  every rung.
+- **Total GPU at 1080p with recolour is 20.1ms of the 33.3ms budget, against 18.0ms at
+  640x480.** 2.1ms buys 6.75x the pixels.
+
+The consequence: **segmenting at 640 and compositing at full resolution is unnecessary.** It
+was the right thing to consider — it is the standard answer when inference scales — but
+inference does not scale here, so the complexity would buy nothing.
+
+Three caveats. These are single readings per cell, so the fps column wobbles: 1280/recolour
+reading 26.4 is noise, not a trend, since 1080p beat it in the same sweep. Inference reads
+~18ms here against section 4.1's 11.69ms because that was `thick-straight-dark` on a different
+day; the sweep is internally consistent, which is what a comparison across rungs requires. And
+the CPU phases are submission, not completion (section 4.1).
+
+### The softness is display upscale, not only camera resolution
+
+The canvas backing store is `video.videoWidth`; CSS stretches it to fit. At 640x480 in a
+1600px viewport the canvas displays at 958 CSS px — **1.50x upscale at devicePixelRatio 1**.
+At the DPR 1.5-2 of a typical laptop that is 2.25-3.0x before the image reaches the eye.
+
+This is arithmetic, not a judgement, and it means the perceived sharpness problem has two
+independent factors: what the camera is asked for, and how far the result is stretched. Raising
+the first without checking the second would have fixed part of it and left the rest
+unexplained.
+
+### What the hardware offers is not what it negotiated
+
+`readCameraSettings` reports the negotiation. Only `getCapabilities()` reports the ceiling, and
+until now the app read neither. "Camera negotiated 640x480" and "the camera is 640x480" are
+different claims, and the diagnostics strip could only ever make the first. The **Camera
+ceiling** row now reads the second; `?res=max` asks for 4K, which any camera answers with its
+own maximum, and `?res=any` sends no size constraint at all as a cross-check.
+
+The device ceiling on the target machine is not recorded here, because it cannot be measured
+from a fixture. The fake device reports its file's size as its ceiling, which is correct and
+useless. That measurement needs the real camera.
+
+### Unrelated lead, recorded rather than chased
+
+`mask sum (GPU reduce)` is the largest phase in the loop at 6.1-6.6ms mean, and it is **flat
+across all three resolutions**. A reduction over WxH that does not scale with WxH is
+submission-bound or hiding a synchronisation. Not investigated — it is not a resolution
+finding, and it was found while measuring something else.
+
+---
+
 ## 5. Decisions
 
 **D1 — Per-pixel work runs in a fragment shader, never a JS loop over ImageData.**
@@ -762,10 +847,12 @@ part of what the project demonstrates.
 - **Coily hair result is n=1** (§4). Widen before claiming anything general. Nothing in the
   current fixture set moves it; `curly-blonde` is not a substitute.
 
-- **Two measurement traps have now been hit twice each**, both producing numbers that were
-  wrong rather than merely noisy: warmup inside the measured window, and averaging two
-  quantities over different denominators. Check both when adding any new timing. Written up in
-  the `camera-testing` skill.
+- **Four measurement traps are now documented**, all of which produced numbers that were wrong
+  rather than merely noisy, and the first two of which have been hit twice each: warmup inside
+  the measured window, averaging two quantities over different denominators, a rolling window
+  shorter than the thing being measured, and a swept variable the code under test silently
+  overrode (section 4.7). Check all four when adding any new timing. Written up in the
+  `camera-testing` skill.
 
 - **What would make D7 reconsiderable.** D7 now claims nothing (ADR 0005), and the blocker is
   not the threshold — it is that the error rate for unpigmented hair is *unmeasured at n=1*.
@@ -785,6 +872,19 @@ part of what the project demonstrates.
 
   Do not reopen this on a threshold that separates the current six. Two versions of D7 have now
   done exactly that and both were wrong about a group not in the set.
+
+- **The camera ceiling on the target machine is unmeasured.** Section 4.7 establishes that
+  resolution is nearly free — 2.1ms of GPU for 6.75x the pixels — and that the 640x480 default
+  is an app constraint rather than a hardware limit. What it cannot establish is what the
+  hardware offers, because a fake-capture device reports its own file size as its ceiling. That
+  needs a real camera: `?res=max` and read the **Camera ceiling** diagnostics row. Until that
+  number exists the default stays at 640x480, since raising it to a value the camera cannot
+  serve would trade sharpness for a renegotiation nobody measured.
+
+  The display-upscale half is separable and already measured: the canvas backing store is the
+  negotiated video size and CSS stretches it, 1.50x at DPR 1 in a 1600px viewport. Raising the
+  camera resolution addresses that too, but they are two factors and only one of them is about
+  the camera.
 
 - **Is one stale-face cause behind the face-area hold, the colour instability and the D9
   window tracking?** `curly-blonde` is worst on all three: 46–55% face detection (§4.3), the

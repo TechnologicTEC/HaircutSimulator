@@ -61,18 +61,42 @@ function classify(err: unknown): CameraFailure {
   }
 }
 
-/** 640x480 is the resolution every number in SPEC §4 was measured at. */
-export const CAMERA_CONSTRAINTS: MediaStreamConstraints = {
-  video: {
-    width: { ideal: 640 },
-    height: { ideal: 480 },
-    facingMode: 'user',
-  },
-  audio: false,
-};
+/** What resolution to ask for. Null asks for nothing and takes the camera's default. */
+export interface CameraResolution {
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * 640x480 is the resolution every number in SPEC §4 was measured at.
+ *
+ * It came from the original spike and is `ideal`, not `exact`, so it is a
+ * preference the camera is free to ignore — and does not: measured, Chrome
+ * honours it by scaling a higher-resolution source *down*. That cuts both ways.
+ * It is why the constraint is the thing to change to test a higher resolution,
+ * and it is why a fake-capture fixture at 1080p still arrives at 640x480 unless
+ * this is overridden.
+ */
+export const DEFAULT_RESOLUTION: CameraResolution = { width: 640, height: 480 };
+
+export function cameraConstraints(
+  resolution: CameraResolution | null = DEFAULT_RESOLUTION,
+): MediaStreamConstraints {
+  return {
+    video:
+      resolution === null
+        ? { facingMode: 'user' }
+        : {
+            width: { ideal: resolution.width },
+            height: { ideal: resolution.height },
+            facingMode: 'user',
+          },
+    audio: false,
+  };
+}
 
 export async function openCamera(
-  constraints: MediaStreamConstraints = CAMERA_CONSTRAINTS,
+  constraints: MediaStreamConstraints = cameraConstraints(),
 ): Promise<MediaStream> {
   if (!window.isSecureContext) {
     throw new CameraError(
@@ -109,7 +133,7 @@ export interface CameraSettings {
 /**
  * Read the negotiated track settings.
  *
- * CAMERA_CONSTRAINTS asks with `ideal`, which is a preference, not a
+ * cameraConstraints() asks with `ideal`, which is a preference, not a
  * requirement — the camera is free to hand back something else and does. Frame
  * rate especially: many webcams drop to 15fps in low light to keep exposure up,
  * without telling anyone. Any statement about a frame-rate ceiling that has not
@@ -124,6 +148,52 @@ export function readCameraSettings(stream: MediaStream): CameraSettings | null {
     width: settings.width ?? null,
     height: settings.height ?? null,
     frameRate: settings.frameRate ?? null,
+  };
+}
+
+/**
+ * The camera's own ceiling, as opposed to what this app asked for.
+ *
+ * `cameraConstraints()` asks with `ideal`, so `readCameraSettings` reports the
+ * negotiation, not the hardware. Only capabilities say what was available to
+ * negotiate — which is the difference between "the camera is 640x480" and "we
+ * asked for 640x480 and it obliged".
+ *
+ * Absent on some browsers, so this returns null rather than assuming.
+ */
+export interface CameraCapabilities {
+  readonly maxWidth: number | null;
+  readonly maxHeight: number | null;
+  readonly maxFrameRate: number | null;
+}
+
+interface CapabilityRange {
+  max?: number;
+}
+
+interface TrackCapabilities {
+  width?: CapabilityRange;
+  height?: CapabilityRange;
+  frameRate?: CapabilityRange;
+}
+
+interface CapabilityReader {
+  getCapabilities(): TrackCapabilities;
+}
+
+function canReadCapabilities(track: MediaStreamTrack): track is MediaStreamTrack & CapabilityReader {
+  return 'getCapabilities' in track && typeof track.getCapabilities === 'function';
+}
+
+export function readCameraCapabilities(stream: MediaStream): CameraCapabilities | null {
+  const track = stream.getVideoTracks()[0];
+  if (track === undefined || !canReadCapabilities(track)) return null;
+
+  const caps = track.getCapabilities();
+  return {
+    maxWidth: caps.width?.max ?? null,
+    maxHeight: caps.height?.max ?? null,
+    maxFrameRate: caps.frameRate?.max ?? null,
   };
 }
 

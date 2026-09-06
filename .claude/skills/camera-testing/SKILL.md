@@ -225,9 +225,9 @@ present is really asserting the hold works.
 
 ## Measurement traps
 
-Three mistakes, none of which produced a number that looked suspicious — they produced
+Four mistakes, none of which produced a number that looked suspicious — they produced
 confident, plausible, wrong numbers that were reported before being caught. The first two have
-each been made twice. **Check all three whenever adding or changing a measurement.**
+each been made twice. **Check all four whenever adding or changing a measurement.**
 
 ### 1. Warmup inside the measured window
 
@@ -282,6 +282,32 @@ the colour fixture table was left alone because nothing about it looked wrong. I
 defect. Point estimates sampled 3s into each clip put black hair's chroma at 0.017 and grey's
 at 0.021; measured as distributions they are 0.016 and 0.017 — the same value. A whole ADR had
 been written to explain the gap. See `docs/decisions/0003-d7-is-unsupportable-on-these-axes.md`.
+
+### 4. The variable did not vary, because the code under test overrode it
+
+A resolution sweep ran three fixtures — the same footage at 640x480, 1280x720 and 1920x1080 —
+and produced a flat table. Flat looked like the finding: the pipeline does not care about
+resolution. It was not the finding. **Every rung negotiated 640x480**, because the app asks
+`width: { ideal: 640 }` and Chrome honours that by scaling a 1080p source down. The measurement
+was three identical runs with three different filenames.
+
+Nothing about the output looked wrong. The costs were plausible, the variance was ordinary, and
+the conclusion — resolution is free — happened to be the same conclusion the corrected sweep
+reached. It would have been reported as measured when it was not measured at all.
+
+What exposed it was printing `cameraNegotiated` and the canvas size **beside every timing**,
+rather than labelling rows by the fixture that was fed in. The input to the pipeline is what
+the pipeline negotiated, not what was on disk.
+
+**Record the achieved value of the independent variable in every row, and check it varied
+before reading the dependent one.** This generalises past resolution: any parameter the app
+normalises, clamps, defaults or negotiates can absorb a sweep silently. The rate-limit case
+below is the same shape — `?landmarks=30` achieving 15Hz — which is why intervals are set at
+0.9x nominal.
+
+The corollary is that a sweep needs a knob at the layer that actually decides. `?res=` exists
+because the constraint had to become a variable before anything downstream of it could be
+measured.
 
 ### Related: rate limiting against a matching frame rate
 

@@ -63,7 +63,7 @@ export function MirrorView() {
   const { state, videoRef, canvasRef, start, stop, setTarget } = useMirror();
 
   const failure = state.failure === null ? null : failureCopy(state.failure);
-  const { camera, phases } = state;
+  const { camera, cameraCapabilities: caps, phases } = state;
 
   return (
     // data-mirror-phase is what the camera fixture tests wait on, rather than
@@ -186,6 +186,24 @@ export function MirrorView() {
                   ? ''
                   : `${camera.width ?? 0}x${camera.height ?? 0}@${camera.frameRate ?? 0}`
               }
+            />
+            {/*
+              Negotiated is what we asked for and got. This is what was on
+              offer. The two being equal is not evidence the camera is limited —
+              it is evidence the ask was honoured, which is a different claim.
+              ?res=max to see the ceiling.
+            */}
+            <Diag
+              label="Camera ceiling"
+              name="cameraCeiling"
+              value={
+                caps === null
+                  ? 'unreported'
+                  : `${caps.maxWidth ?? '?'}x${caps.maxHeight ?? '?'} @ ${
+                      caps.maxFrameRate === null ? '?' : caps.maxFrameRate.toFixed(0)
+                    }fps`
+              }
+              raw={caps === null ? '' : `${caps.maxWidth ?? 0}x${caps.maxHeight ?? 0}@${caps.maxFrameRate ?? 0}`}
             />
             <Diag label="Mask returned" name="maskSize" value={state.maskSize ?? '—'} />
             <Diag

@@ -1,5 +1,7 @@
 import { DEFAULT_CLOCK } from '../vision/frameSource';
 import type { FrameClock } from '../vision/frameSource';
+import { DEFAULT_RESOLUTION } from '../vision/camera';
+import type { CameraResolution } from '../vision/camera';
 
 /**
  * Diagnostic switches, read from the query string so a comparison is a reload
@@ -24,6 +26,13 @@ import type { FrameClock } from '../vision/frameSource';
  *                                    once. Measured as having no useful effect
  *                                    (SPEC 4.3); kept so that sweep can be
  *                                    re-run against a future MediaPipe release.
+ *   ?res=WxH|max|any                 what resolution to ask the camera for.
+ *                                    `max` asks for 4K, which any sane camera
+ *                                    answers with its own ceiling; `any` sends
+ *                                    no size constraint at all and takes the
+ *                                    camera's default. Both are how you find out
+ *                                    what the hardware offers, because the
+ *                                    negotiated size is a function of the ask.
  *
  * The two flip flags exist because MediaPipe's mask orientation was derived by
  * reading their bundle and the derivation was wrong. Defaults below are the
@@ -76,6 +85,15 @@ export interface DevFlags {
    * the first and stops the second being injected into every hair reading.
    */
   skinSmoothing: number;
+  /**
+   * What resolution to ask the camera for. Null sends no size constraint.
+   *
+   * Every per-pixel cost in this pipeline is sized off the negotiated frame:
+   * the mask arrives at input resolution, the feather targets and the canvas
+   * are both sized from it. So this one flag scales the whole graph, which is
+   * what makes a resolution sweep a reload rather than a rebuild.
+   */
+  resolution: CameraResolution | null;
 }
 
 /**
@@ -148,7 +166,21 @@ export function readDevFlags(search: string): DevFlags {
     skinRegion: readSkinRegion(params.get('skinregion')),
     faceHoldMs: readHold(params.get('facehold')),
     skinSmoothing: readSmoothing(params.get('skinsmooth')),
+    resolution: readResolution(params.get('res')),
   };
+}
+
+/** Asking for 4K is how you ask for "the most you have" — `ideal` never fails. */
+const MAX_RESOLUTION: CameraResolution = { width: 3840, height: 2160 };
+
+function readResolution(raw: string | null): CameraResolution | null {
+  if (raw === null) return DEFAULT_RESOLUTION;
+  if (raw === 'any') return null;
+  if (raw === 'max') return MAX_RESOLUTION;
+
+  const match = /^(\d{2,5})x(\d{2,5})$/.exec(raw);
+  if (match === null) return DEFAULT_RESOLUTION;
+  return { width: Number(match[1]), height: Number(match[2]) };
 }
 
 function readSmoothing(raw: string | null): number {

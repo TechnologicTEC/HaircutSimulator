@@ -159,6 +159,50 @@ number that was only ever incidental.
 
 ---
 
+## Derived fixtures: the resolution sweep
+
+Not part of the standing set. These are generated on demand, measured, and deleted — they are
+recorded here because the measurement in SPEC section 4.7 is otherwise unreproducible.
+
+**Why they have to exist.** Chrome's fake-capture device is hard-capped at the Y4M file's own
+size: `getCapabilities()` reports the file's dimensions as the maximum, and `{width:{exact:1280}}`
+against a 640x480 file throws `OverconstrainedError`. The six standing fixtures are all 640x480,
+so nothing in the set can exercise a higher resolution. Feeding an upscaled frame through an
+offscreen canvas instead was rejected: it changes the texture-upload path, so the cost measured
+would not be the cost that ships.
+
+```
+cd tests/fixtures/camera
+for spec in 640x480 1280x720 1920x1080; do
+  w=${spec%x*}; h=${spec#*x}
+  ffmpeg -y -i dark-blonde.y4m -frames:v 90 -vf "scale=${w}:${h}:flags=lanczos" \
+    -pix_fmt yuv420p "res-${spec}.y4m"
+done
+```
+
+90 frames is three seconds, which loops. That is enough: the phase timers are rolling 120-sample
+windows (~4s), and the loop discontinuity affects wobble, not per-frame cost. Sizes are 41MB,
+124MB and 280MB.
+
+`dark-blonde` is the source because it is the primary judgement fixture — short-haired male is
+the target user. The 640x480 rung is regenerated from it rather than reusing `dark-blonde.y4m`
+directly, so all three rungs are the same 90 frames through the same encoder and the only
+variable in a row is pixel count.
+
+**The 4:3 source is stretched to 16:9, not cropped.** Cropping to 16:9 would cut the top of the
+head off, which is unusable in a hair app. The face is therefore wider than life in the two
+upper rungs. That is a content artefact and does not affect what the sweep measures, because
+per-pixel cost is a function of pixel count.
+
+**Run them with `?res=`, or the sweep measures nothing.** The app asks for `width: { ideal: 640 }`
+and Chrome honours that by scaling a 1080p source *down*, so without the flag all three rungs
+negotiate 640x480 and return a flat table that looks like a finding. See trap 4 in the
+`camera-testing` skill.
+
+**Delete them when the measurement is done.** They are gitignored twice over — by the
+`tests/fixtures/camera/*` block and by `*.y4m` — but they are 446MB of video of a real person
+and there is no reason to keep them lying around between sweeps.
+
 ## Known gaps
 
 Failure modes with **no fixture**, and therefore untested. Recorded here so the set is not
