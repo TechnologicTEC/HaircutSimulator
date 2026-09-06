@@ -115,6 +115,34 @@ export interface HairTarget {
  * blonde 0.050 against 0.043, silver 0.011 against grey's 0.017. Previously
  * blonde peaked at 0.104 and dark blonde at 0.090.
  *
+ * ROOT-TO-TIP TRAVEL IS ANCHORED TOO, AND THE OLD COEFFICIENT WAS REASONED.
+ *
+ * The chroma curve this replaced was `0.3 + 0.7t`, putting the lowlight at 30%
+ * of peak, from the principle that a strand in shadow shows less of its colour.
+ * Directionally right, and about half of what hair does. Measured from the
+ * k-means end clusters, which are ordered lowlight to highlight by
+ * construction (the table under D9 in docs/SPEC.md):
+ *
+ *   blonde        84 readings   +11.2deg +/- 2.4   ratio 0.883
+ *   long-brown    85 readings   +13.9deg +/- 3.0   ratio 0.689
+ *   dark-blonde   64 readings   +22.4deg +/- 7.5   ratio 0.529
+ *   curly-blonde  18 readings   +20.9deg +/- 5.2   ratio 0.486
+ *
+ * So hue travel is 11-22deg where presets did 20-24, and lowlight-to-peak
+ * chroma is 0.49-0.88 where every preset sat at 0.42 -- below the whole
+ * measured range, making preset lowlights MORE desaturated than real hair's
+ * darkest tone. That is why a side pinned to t=0 read as skin rather than as
+ * dark hair. Presets now travel 14deg and hold a ratio of 0.62.
+ *
+ * The achromatic fixtures are excluded and must stay excluded: hue is
+ * atan2(b, a), and thick-straight-dark reported -16.9deg, hair cooling towards
+ * the tip, which is not a thing. The ratio is also measured between cluster
+ * centroids near p12 and p88 while the ramp spans p5-p95, so the true endpoint
+ * ratio is more extreme and 0.62 is conservative.
+ *
+ * Lightness envelopes stayed fixed through this revision as well, so the travel
+ * change can be judged on its own.
+ *
  * HUE CEILING TIGHTENS AS CHROMA RISES.
  *
  * The 20–100° bound that fixed silver's blue is too loose for a saturated
@@ -136,83 +164,89 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'jet',
     name: 'Jet black',
     stops: [
-      { t: 0.0, L: 0.23, hueDeg: 50, chroma: 0.007 },
-      { t: 0.45, L: 0.311, hueDeg: 56, chroma: 0.014 },
+      { t: 0.0, L: 0.23, hueDeg: 53, chroma: 0.011 },
+      { t: 0.45, L: 0.311, hueDeg: 57, chroma: 0.015 },
       { t: 0.8, L: 0.374, hueDeg: 62, chroma: 0.018 },
-      { t: 1.0, L: 0.41, hueDeg: 68, chroma: 0.011 },
+      { t: 1.0, L: 0.41, hueDeg: 67, chroma: 0.011 },
     ],
   },
   {
     id: 'darkbrown',
     name: 'Dark brown',
     stops: [
-      { t: 0.0, L: 0.26, hueDeg: 42, chroma: 0.017 },
-      { t: 0.45, L: 0.355, hueDeg: 50, chroma: 0.036 },
+      { t: 0.0, L: 0.26, hueDeg: 46, chroma: 0.028 },
+      { t: 0.45, L: 0.355, hueDeg: 52, chroma: 0.038 },
       { t: 0.8, L: 0.428, hueDeg: 56, chroma: 0.045 },
-      { t: 1.0, L: 0.47, hueDeg: 62, chroma: 0.031 },
+      { t: 1.0, L: 0.47, hueDeg: 60, chroma: 0.031 },
     ],
   },
   {
     id: 'chestnut',
     name: 'Chestnut',
     stops: [
-      { t: 0.0, L: 0.34, hueDeg: 34, chroma: 0.024 },
-      { t: 0.45, L: 0.444, hueDeg: 42, chroma: 0.051 },
+      { t: 0.0, L: 0.34, hueDeg: 40, chroma: 0.038 },
+      { t: 0.45, L: 0.444, hueDeg: 45, chroma: 0.052 },
       { t: 0.8, L: 0.524, hueDeg: 49, chroma: 0.062 },
-      { t: 1.0, L: 0.57, hueDeg: 56, chroma: 0.042 },
+      { t: 1.0, L: 0.57, hueDeg: 54, chroma: 0.042 },
     ],
   },
   {
     id: 'auburn',
     name: 'Auburn',
     stops: [
-      { t: 0.0, L: 0.34, hueDeg: 24, chroma: 0.034 },
-      { t: 0.45, L: 0.457, hueDeg: 30, chroma: 0.07 },
+      { t: 0.0, L: 0.34, hueDeg: 28, chroma: 0.053 },
+      { t: 0.45, L: 0.457, hueDeg: 32, chroma: 0.071 },
       { t: 0.8, L: 0.548, hueDeg: 37, chroma: 0.085 },
-      { t: 1.0, L: 0.6, hueDeg: 44, chroma: 0.058 },
+      { t: 1.0, L: 0.6, hueDeg: 42, chroma: 0.058 },
     ],
   },
   {
     id: 'darkblonde',
     name: 'Dark blonde',
     stops: [
-      { t: 0.0, L: 0.46, hueDeg: 52, chroma: 0.021 },
-      { t: 0.45, L: 0.573, hueDeg: 60, chroma: 0.042 },
+      { t: 0.0, L: 0.46, hueDeg: 56, chroma: 0.031 },
+      { t: 0.45, L: 0.573, hueDeg: 62, chroma: 0.042 },
       { t: 0.8, L: 0.66, hueDeg: 66, chroma: 0.05 },
-      { t: 1.0, L: 0.71, hueDeg: 72, chroma: 0.034 },
+      { t: 1.0, L: 0.71, hueDeg: 70, chroma: 0.034 },
     ],
   },
   {
     id: 'blonde',
     name: 'Blonde',
     stops: [
-      { t: 0.0, L: 0.6, hueDeg: 56, chroma: 0.028 },
-      { t: 0.45, L: 0.717, hueDeg: 64, chroma: 0.056 },
+      { t: 0.0, L: 0.6, hueDeg: 60, chroma: 0.041 },
+      { t: 0.45, L: 0.717, hueDeg: 66, chroma: 0.055 },
       { t: 0.8, L: 0.808, hueDeg: 70, chroma: 0.066 },
-      { t: 1.0, L: 0.86, hueDeg: 76, chroma: 0.045 },
+      { t: 1.0, L: 0.86, hueDeg: 74, chroma: 0.045 },
     ],
   },
-  // Platinum is the reference, not a candidate for tuning. It is the one preset
-  // judged to read as hair, and its chroma-to-lightness ratio (peak 0.024 at
-  // L 0.75, about 0.032) is what the warm presets were rescaled against.
+  // Platinum anchors the chroma-to-lightness ratio the warm presets were
+  // rescaled against: peak 0.024 at L 0.75, about 0.032. It is the one preset
+  // judged by eye to read as hair.
+  //
+  // Its travel changed with the rest, from 24deg to 14 and from a 0.42 lowlight
+  // ratio to 0.62, because the anchor is measured hair rather than this preset.
+  // At peak chroma 0.024 hue is barely visible -- which is why it read correctly
+  // at 88deg where blonde did not -- so the change should be small here. Worth a
+  // second look regardless: it is the reference.
   {
     id: 'platinum',
     name: 'Platinum',
     stops: [
-      { t: 0.0, L: 0.6, hueDeg: 64, chroma: 0.01 },
-      { t: 0.45, L: 0.686, hueDeg: 74, chroma: 0.019 },
+      { t: 0.0, L: 0.6, hueDeg: 72, chroma: 0.015 },
+      { t: 0.45, L: 0.686, hueDeg: 77, chroma: 0.02 },
       { t: 0.8, L: 0.752, hueDeg: 82, chroma: 0.024 },
-      { t: 1.0, L: 0.79, hueDeg: 88, chroma: 0.013 },
+      { t: 1.0, L: 0.79, hueDeg: 86, chroma: 0.013 },
     ],
   },
   {
     id: 'silver',
     name: 'Silver',
     stops: [
-      { t: 0.0, L: 0.52, hueDeg: 56, chroma: 0.005 },
-      { t: 0.45, L: 0.619, hueDeg: 62, chroma: 0.009 },
+      { t: 0.0, L: 0.52, hueDeg: 59, chroma: 0.007 },
+      { t: 0.45, L: 0.619, hueDeg: 63, chroma: 0.009 },
       { t: 0.8, L: 0.696, hueDeg: 68, chroma: 0.011 },
-      { t: 1.0, L: 0.74, hueDeg: 74, chroma: 0.007 },
+      { t: 1.0, L: 0.74, hueDeg: 73, chroma: 0.007 },
     ],
   },
 ];

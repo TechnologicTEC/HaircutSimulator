@@ -630,6 +630,38 @@ The corollary is that **the hue ceiling tightens as chroma rises**. At chroma 0.
 shows, which is why platinum reads correctly at 88°; at 0.10, hue 90° is unmistakably yellow.
 Presets peaking above chroma 0.03 stay at or below 80°.
 
+**Root-to-tip travel is anchored the same way, and the original coefficient was reasoned rather
+than measured.** `chromaScaleAt` was `0.3 + 0.7t`, putting the lowlight at **30%** of peak
+chroma, from the principle that a strand in shadow shows less of its colour. The principle is
+directionally right and quantitatively about half of what hair does. Measured from the k-means
+end clusters, which are ordered lowlight to highlight by construction:
+
+| Fixture | qualifying readings | hue travel | chroma low → high | ratio |
+|---|---|---|---|---|
+| `blonde` | 84 | +11.2° ± 2.4 | 0.059 → 0.067 | 0.883 |
+| `long-brown` | 85 | +13.9° ± 3.0 | 0.037 → 0.055 | 0.689 |
+| `dark-blonde` | 64 | +22.4° ± 7.5 | 0.030 → 0.065 | 0.529 |
+| `curly-blonde` | 18 | +20.9° ± 5.2 | 0.014 → 0.047 | 0.486 |
+
+So hue travel is **11–22°** where presets did 20–24°, and the chroma ratio is **0.49–0.88**
+where every preset sat at 0.42 — *below the entire measured range*. Presets now travel **14°**
+and hold a ratio of **0.62**, both inside the measured range rather than chosen.
+
+Two things about how to read that table. **The achromatic fixtures are excluded and must stay
+excluded**: hue is `atan2(b, a)`, and at the chroma black and grey measure the angle is noise —
+`thick-straight-dark` reported −16.9°, hair cooling towards the tip, which is not a thing.
+Only readings where both end clusters clear a 0.02 chroma floor are counted, and the counts are
+in the table because `curly-blonde`'s 18 is worth far less than `blonde`'s 84.
+
+And **the ratio is measured between cluster centroids, near p12 and p88, while the ramp spans
+p5–p95.** The true endpoint ratio is therefore somewhat more extreme than these figures, which
+makes 0.62 conservative rather than aggressive. It does not close a factor of two.
+
+**This is the second principle on this project that sounded right and measured wrong**, after
+D6's scope (ADR 0004). Both were written from reasoning about the physics, both were plausible,
+and both were applied without anyone reading a number off an instrument. Where a coefficient
+encodes a claim about what hair does, the claim is measurable and should be measured.
+
 **Silver shipped blue**, at hue 250° — in OKLab that is `−a/−b`, and it rendered as slate. The
 reasoning was that "cool" is the opposite of the "neon warm" it was being corrected from, which
 is wrong for hair: pigment lives in the warm quadrant, and blue is the one hue that reads

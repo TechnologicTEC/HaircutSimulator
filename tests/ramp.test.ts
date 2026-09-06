@@ -148,6 +148,37 @@ describe('ramp construction', () => {
     }
   });
 
+  it('travels root to tip by as much as real hair does, and no more', () => {
+    // Measured from the k-means end clusters across the four pigmented fixtures
+    // (SPEC 4.7): hue travel 11.2-22.4deg. Presets were at 20-24, at or above
+    // the top of that, and now sit at 14.
+    //
+    // The bound is the measured range rather than 14 exactly, so a new preset
+    // has room without being able to wander outside what hair does.
+    for (const target of HAIR_TARGETS) {
+      const travel = target.stops[target.stops.length - 1].hueDeg - target.stops[0].hueDeg;
+      expect(travel, `${target.id} hue travel`).toBeGreaterThanOrEqual(11);
+      expect(travel, `${target.id} hue travel`).toBeLessThanOrEqual(22);
+    }
+  });
+
+  it('keeps the lowlight as chromatic as real hair keeps it', () => {
+    // The one that was backwards. Every preset sat at 0.42 of peak chroma at the
+    // lowlight, below the whole measured range of 0.49-0.88 -- so preset
+    // lowlights were MORE desaturated than real hair's darkest tone, which is
+    // why a pinned side read as skin rather than as dark hair.
+    //
+    // The old coefficient, 0.3 + 0.7t, was reasoned from "a strand in shadow
+    // shows less of its colour" and never measured. Right in direction, about
+    // half in size.
+    for (const target of HAIR_TARGETS) {
+      const peak = Math.max(...target.stops.map((stop) => stop.chroma));
+      const ratio = target.stops[0].chroma / peak;
+      expect(ratio, `${target.id} lowlight/peak chroma`).toBeGreaterThanOrEqual(0.55);
+      expect(ratio, `${target.id} lowlight/peak chroma`).toBeLessThanOrEqual(0.9);
+    }
+  });
+
   it('keeps silver clear of jet, so the two cannot read as inverted', () => {
     // Silver rendered as mousy brown once its blue was removed, and close enough
     // to jet's highlight that window drift could make it look darker. The blue

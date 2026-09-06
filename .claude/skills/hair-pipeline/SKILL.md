@@ -185,6 +185,21 @@ Auburn is the one preset with no fixture, so it is allowed past the measured max
 dye job legitimately exceeds anything in the set — but stays inside the same order of
 magnitude. `tests/ramp.test.ts` caps every preset at 0.09.
 
+**Root-to-tip travel is anchored the same way.** Measured from the k-means end clusters, which
+are ordered lowlight to highlight by construction: hue travel **11–22°**, lowlight-to-peak
+chroma ratio **0.49–0.88**. Presets travel 14° and hold a ratio of 0.62.
+
+Exclude the achromatic fixtures when measuring hue — `atan2(b, a)` is noise at the chroma black
+and grey carry, and `thick-straight-dark` reported −16.9°, hair cooling towards the tip. Gate on
+a 0.02 chroma floor and report the qualifying count beside the figure.
+
+**The coefficient this replaced was reasoned, not measured.** `chromaScaleAt` was `0.3 + 0.7t` —
+lowlight at 30% of peak, from "a strand in shadow shows less of its colour". True in direction,
+about half the real value, and it made preset lowlights *more* desaturated than real hair's
+darkest tone. That is the second principle here that sounded right and measured wrong, after
+D6's scope. **Where a coefficient encodes a claim about what hair does, that claim is measurable
+— measure it.**
+
 The corollary is the hue ceiling: **it tightens as chroma rises.** At chroma 0.013 the hue
 barely shows, which is why platinum reads right at 88°. At chroma 0.10, hue 90° is
 unmistakably yellow. Anything peaking above chroma 0.03 stays at or below 80° — real blonde is

@@ -34,7 +34,7 @@ import { FpsMeter } from '../shared/fps';
 import { Stat } from '../shared/stat';
 import { Distribution } from '../shared/distribution';
 import { Correlation } from '../shared/correlation';
-import { chroma as chromaOf } from '../colour/lms';
+import { chroma as chromaOf, hueDegrees } from '../colour/lms';
 import { PhaseTimer } from './phases';
 import type { PhaseReport } from './phases';
 import { readDevFlags } from './devFlags';
@@ -162,7 +162,38 @@ export interface ColourStability {
   /** Per-side, because a flat blob on one side is the symptom being chased. */
   readonly clampedLeft: Distribution;
   readonly clampedRight: Distribution;
+  /**
+   * How far real hair travels in hue and chroma from its darkest tone to its
+   * brightest — the anchor for how far a D9 preset's stops should travel.
+   *
+   * k-means is seeded by lightness percentiles, so clusters come out ordered
+   * lowlight to highlight and the first and last are exactly the two ends the
+   * ramp models. Preset chroma is already anchored to measured hair; this is
+   * the same treatment for the shape of the ramp rather than its peak.
+   *
+   * GATED ON A CHROMA FLOOR. Hue is `atan2(b, a)`, and at the chroma black
+   * (0.016) and grey (0.017) measure, a and b are small enough that the angle is
+   * mostly noise. Averaging six numbers of which two are noise, then anchoring
+   * preset hue to the result, is the ADR 0002 error in a new place. Only
+   * readings where BOTH endpoint clusters clear the floor are counted, and
+   * `travelCount` says how many did — read the travel figures against it.
+   */
+  readonly hueTravel: Distribution;
+  readonly chromaLowlight: Distribution;
+  readonly chromaHighlight: Distribution;
+  /** Lowlight chroma as a fraction of highlight chroma. Gated on the same floor. */
+  readonly chromaRatio: Distribution;
+  readonly travelCount: number;
+  readonly travelSkipped: number;
 }
+
+/**
+ * Chroma below which a cluster's hue angle is not worth reading.
+ *
+ * Set just above the 0.017 the grey-haired subject measures, so the two
+ * achromatic fixtures are excluded rather than contributing noise.
+ */
+const HUE_FLOOR = 0.02;
 
 const NO_STAT = { mean: 0, worst: 0 } as const;
 
@@ -537,6 +568,12 @@ export function useMirror(): {
     const clampedHighDist = new Distribution();
     const clampedLeftDist = new Distribution();
     const clampedRightDist = new Distribution();
+    const hueTravelDist = new Distribution();
+    const chromaLowDist = new Distribution();
+    const chromaHighDist = new Distribution();
+    const chromaRatioDist = new Distribution();
+    let travelCount = 0;
+    let travelSkipped = 0;
     const withinChroma = new Stat();
     const withinLightness = new Stat();
     const skinRatioDist = new Distribution();
@@ -842,6 +879,27 @@ export function useMirror(): {
                 withinChroma.push(colour.hair.chromaSd);
                 withinLightness.push(colour.hair.lightnessSd);
               }
+              // Root-to-tip travel, from the two end clusters.
+              const clusters = colour.hair?.clusters ?? [];
+              if (clusters.length >= 2) {
+                const low = clusters[0].okLab;
+                const high = clusters[clusters.length - 1].okLab;
+                const lowC = chromaOf(low);
+                const highC = chromaOf(high);
+                chromaLowDist.push(lowC);
+                chromaHighDist.push(highC);
+
+                if (lowC >= HUE_FLOOR && highC >= HUE_FLOOR) {
+                  // Shortest arc, so a pair straddling 0deg does not read as 350.
+                  const delta = (((hueDegrees(high) - hueDegrees(low)) % 360) + 540) % 360 - 180;
+                  hueTravelDist.push(delta);
+                  chromaRatioDist.push(lowC / highC);
+                  travelCount += 1;
+                } else {
+                  travelSkipped += 1;
+                }
+              }
+
               if (colour.window !== null) {
                 clampedLowDist.push(colour.window.belowFraction);
                 clampedHighDist.push(colour.window.aboveFraction);
@@ -943,6 +1001,12 @@ export function useMirror(): {
                   clampedHigh: clampedHighDist,
                   clampedLeft: clampedLeftDist,
                   clampedRight: clampedRightDist,
+                  hueTravel: hueTravelDist,
+                  chromaLowlight: chromaLowDist,
+                  chromaHighlight: chromaHighDist,
+                  chromaRatio: chromaRatioDist,
+                  travelCount,
+                  travelSkipped,
                 },
               }
             : prev,

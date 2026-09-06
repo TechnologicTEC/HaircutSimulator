@@ -618,6 +618,10 @@ export function MirrorView() {
                     ['clamped high', state.stability.clampedHigh],
                     ['clamped left', state.stability.clampedLeft],
                     ['clamped right', state.stability.clampedRight],
+                    ['hue travel deg', state.stability.hueTravel],
+                    ['chroma lowlight', state.stability.chromaLowlight],
+                    ['chroma highlight', state.stability.chromaHighlight],
+                    ['chroma ratio', state.stability.chromaRatio],
                   ] as const
                 ).map(([label, dist]) => (
                   <tr key={label}>
@@ -659,6 +663,14 @@ export function MirrorView() {
                     r = {state.stability.rawCorrelation.toFixed(3)} over{' '}
                     {state.stability.rawCorrelationCount} readings — D6 only cancels variance
                     the two share
+                  </td>
+                </tr>
+                <tr className="phases__rest">
+                  <th scope="row">travel readings</th>
+                  <td data-diag="travelCount" data-value={state.stability.travelCount} colSpan={4}>
+                    {state.stability.travelCount} counted, {state.stability.travelSkipped} below
+                    the 0.02 chroma floor — hue is atan2(b,a) and is noise on achromatic hair, so
+                    read the travel rows against this
                   </td>
                 </tr>
                 <tr className="phases__rest">

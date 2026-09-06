@@ -105,6 +105,10 @@ PARTIAL count in a commit message.**
 
 The 5 skips are by design, not missing footage: the frame-rate gate is baseline-only.
 
+**Never grep across `tests/fixtures/camera/`.** The `.y4m` files are ~83MB of binary that
+matches almost any pattern; a repo-wide search that includes them returns tens of megabytes of
+noise. Scope searches with a glob or exclude that directory.
+
 ### Framing constraint
 
 **The crop must preserve the top of the head.** A fixture that clips the hairline removes mask
