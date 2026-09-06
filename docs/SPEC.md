@@ -452,6 +452,130 @@ it.
 and that is the whole of its scope. It is a tail cap. It does not fix the tracking and it does
 not fix the hue split.
 
+*Superseded by the tail measurement below.* The scoping held; the end it was aimed at did not.
+
+### The tail was measured before the knee was built, and it pointed the other way
+
+The knee was scoped as a tail cap and justified by the flat blob. Both were right. What was
+wrong was which tail.
+
+`clampedLow` and `clampedLeft` say how many pixels land on one ramp entry. They do not say
+whether those pixels differed from each other beforehand, and that is the question a knee turns
+on: a knee redistributes the tail across the ramp, so it can only give back variation the tail
+still holds. Nothing recorded that, so it was measured — tail depth (mean distance past the
+window edge) and tail spread (sd of lightness among the clamped samples), as session
+distributions, 60-63 readings per fixture.
+
+| Fixture | Window | Clamp low | Below spread | / width | Clamp high | Above spread | / width |
+|---|---|---|---|---|---|---|---|
+| thick-straight-dark | 0.388 | 0.066 | 0.005 | **1%** | 0.054 | 0.068 | **18%** |
+| thin-receding-grey | 0.262 | 0.064 | 0.030 | 11% | 0.061 | 0.029 | 11% |
+| dark-blonde | 0.363 | 0.065 | 0.012 | **3%** | 0.058 | 0.053 | **15%** |
+| blonde | 0.368 | 0.119 | 0.025 | 7% | 0.055 | 0.041 | 11% |
+| curly-blonde | 0.549 | 0.167 | 0.016 | 3% | 0.047 | 0.053 | 10% |
+| long-brown | 0.334 | 0.057 | 0.022 | 7% | 0.059 | 0.036 | 11% |
+
+Mean tail depth is 0.008-0.034 below the window and 0.044-0.095 above. **The bright tail is
+around four times deeper than the dark one, and carries far more of its own variation.** On
+`thick-straight-dark` the dark tail's spread is 1% of the window width — there is essentially
+nothing down there to recover — while its bright tail is 18%.
+
+This inverts the assumption the entire knee discussion rested on. Everything, in this spec and
+in the conversation around it, was aimed at the dark end, because that is where the 89% figure
+and the "pinned side reads as skin" symptom were. A symmetric knee sized for the dark end would
+have spent in-window contrast to buy back almost nothing on the two darkest fixtures, one of
+which is the primary judgement fixture.
+
+It also fits the photographic evidence better: the flat blocks reported on a short-haired
+subject are on the upper crown where the light falls, not in the shadowed roots. That is
+specular clipping, which is exactly where the depth is.
+
+### What shipped instead: extension, not compression
+
+A knee compresses the tail into a slice of the ramp and pays for it by compressing everything
+inside the window too — roughly 16% of contrast across five fixtures for the version previously
+scoped. Since what it buys back is bounded by the tail spread above, that trade is bad at the
+dark end and merely acceptable at the bright one.
+
+So the clamp was replaced with a **continuous extension** rather than a knee. Outside the
+window, hue holds at the endpoint and both lightness and chroma continue at the slope the ramp
+already has at that end. Written as `rampSample` in `src/colour/ramp.ts`, which is the
+specification `recolour.frag` implements and `tests/ramp.test.ts` asserts against.
+
+- **It costs the in-window pixels nothing.** There is no compression, so the 85-95% of pixels
+  inside the window render exactly as before.
+- **The two ends size themselves independently, without a constant.** The effect at each end is
+  that end's tail depth times that end's ramp slope. Nothing is tuned. Ramp end slopes measure
+  0.180-0.260 across the eight presets, and `tests/ramp.test.ts` fails any preset whose end
+  segment goes flat, because that would silently disable the mechanism for that preset alone.
+- **Continuity is the point.** The same slope either side of the window edge leaves no kink, and
+  no coefficient to pick by eye.
+- **The four end slopes travel as a uniform, not as extra texture reads.** The first version
+  read them back out of the ramp texture, two fetches per out-of-window pixel. That measured
+  free on a GPU at full clock and was not free once the GPU had downclocked under sustained
+  load — which is exactly the state the frame-rate gate runs in. `rampEndSlopes` computes them
+  from the same stops `buildRamp` walks, so there is no second source of truth, and they upload
+  on user input with the ramp.
+
+Restored lightness sd, where a hard clamp gave exactly zero, using the `darkblonde` preset:
+
+| Fixture | Below (% of px) | sd gained | Above (% of px) | sd gained |
+|---|---|---|---|---|
+| thick-straight-dark | 6.6% | 0.0032 | 5.4% | **0.0438** |
+| thin-receding-grey | 6.4% | 0.0288 | 6.1% | 0.0277 |
+| dark-blonde | 6.5% | 0.0083 | 5.8% | **0.0365** |
+| blonde | 11.9% | 0.0171 | 5.5% | 0.0279 |
+| curly-blonde | 16.7% | 0.0073 | 4.7% | 0.0241 |
+| long-brown | 5.7% | 0.0165 | 5.9% | 0.0269 |
+
+On `dark-blonde` the bright tail now carries 0.0365 of lightness sd against a ramp spanning 0.25
+in total — 15% of the ramp's whole range, in a region that was one flat value. The dark end does
+almost nothing on the two darkest fixtures, which is correct behaviour rather than a shortfall:
+there was nothing there. It is kept because on `thin-receding-grey` it restores 0.0288,
+comparable to that fixture's bright end, and because costing nothing it does not have to earn
+its place on every head.
+
+### Chroma continues falling, or the fix would have been worse than the fault
+
+`p5-p95` discards specular highlights deliberately, and the bright tail is where they live.
+Recovering them at the ramp's endpoint chroma would render shine as hair colour — the failure
+the specular rolloff above t=0.8 exists to prevent. Holding chroma at the endpoint does not undo
+that rolloff, but it freezes it at exactly the point it should keep going: a pixel past the
+window is further into the specular regime, not level with it.
+
+So chroma extends along its own end slope too, with hue held exactly — a and b scale together,
+so only the vector's length moves. Both ends desaturate, for two different physical reasons that
+need no separate code: chroma rises from the lowlight into the midtone, so extending downward
+reduces it, and the specular rolloff reduces it going up.
+
+A pixel at each fixture's mean bright-tail depth, `darkblonde`:
+
+| Fixture | Overflow | Lightness | Chroma | |
+|---|---|---|---|---|
+| thick-straight-dark | +0.245t | 0.710 -> 0.771 | 0.0340 -> 0.0144 | 58% desaturated |
+| dark-blonde | +0.187t | 0.710 -> 0.757 | 0.0340 -> 0.0190 | 44% desaturated |
+| blonde | +0.163t | 0.710 -> 0.751 | 0.0340 -> 0.0210 | 38% desaturated |
+| curly-blonde | +0.144t | 0.710 -> 0.746 | 0.0340 -> 0.0225 | 34% desaturated |
+| long-brown | +0.132t | 0.710 -> 0.743 | 0.0340 -> 0.0235 | 31% desaturated |
+| thin-receding-grey | +0.118t | 0.710 -> 0.740 | 0.0340 -> 0.0245 | 28% desaturated |
+
+Brighter and less saturated together, which is the trajectory of light rather than of pigment.
+A genuine blowout reaches fully neutral at +0.42t past the window on most presets, +0.24t on
+platinum, which starts nearly neutral. Under the hard clamp every one of these pixels sat at
+exactly L 0.710, chroma 0.0340.
+
+### What this does not fix
+
+Extension gives back the variation the tail still contains. Where the source is genuinely flat
+it will stay flat: `thick-straight-dark`'s dark tail spread of 0.005 is not a clamping artefact,
+and no remapping puts texture into it. **A flat region that survives this change is evidence
+about the mask or the source, not about the ramp**, and should be investigated as such rather
+than by reshaping the mapping again.
+
+It also does not fix window *tracking*. `curly-blonde` still clamps 0.167 low with the sd that
+says the window intermittently loses the hair rather than sitting steadily off it, and that
+remains ADR 0004's problem, not this one.
+
 **Instrument note.** This is the third time a point estimate of a moving quantity has produced
 a number that drove a design decision, after the ADR 0002 threshold table and the rolling-window
 face-rate error. The clamp fractions now accumulate as session distributions beside chroma and
@@ -686,10 +810,16 @@ stretching a ramp across those spends most of it on pixels that barely exist.
 
 Two guards, both measured into `tests/ramp.test.ts`: the window is widened to a minimum span
 before use, because uniform hair can measure a `[p5, p95]` of almost nothing and stretching a
-full ramp across that amplifies sensor noise into banding; and positions clamp rather than
-extrapolate, since 10% of pixels sit outside the window by construction. What the clamp
-actually costs is measured as a distribution in §4.6, and is smaller than the point estimates
-suggested.
+full ramp across that amplifies sensor noise into banding; and every preset keeps a non-flat
+segment at each end of its ramp, because that end slope is what the mapping extends along
+outside the window.
+
+*Amended: positions no longer clamp.* 10% of pixels sit outside the window by construction, and
+a hard clamp gave all of them one ramp entry — which is precisely what a flat block is, and why
+multi-tone could not fix one. Outside the window hue holds at the endpoint while lightness and
+chroma each continue at the ramp's own end slope, so those pixels stay distinct from one another
+at no cost to the pixels inside. The tail was measured before the mechanism was chosen, and it
+overturned the assumption that the dark end was the problem: see §4.6.
 
 *Extended to multi-tone.* A target is a short list of stops — lightness, hue and chroma each —
 interpolated along the ramp, rather than one hue with a fixed chroma curve. The curve encoded

@@ -89,6 +89,9 @@ export class RenderGraph {
 
   private readonly fences: FenceTracker;
 
+  /** [dL/dt low, dC/dt low, dL/dt high, dC/dt high]. Zero until a target is picked. */
+  private endSlopes: Float32Array<ArrayBufferLike> = new Float32Array(4);
+
   private ping: RenderTarget | null = null;
   private pong: RenderTarget | null = null;
   private classTarget: RenderTarget | null = null;
@@ -122,6 +125,7 @@ export class RenderGraph {
       'uRamp',
       'uRange',
       'uAmount',
+      'uEndSlope',
     ]);
 
     const vao = gl.createVertexArray();
@@ -164,11 +168,14 @@ export class RenderGraph {
    *
    * This is the entire CPU-to-GPU traffic for D9: 64 texels, on user input.
    */
-  setRamp(ramp: Float32Array): void {
+  setRamp(ramp: Float32Array, endSlopes: Float32Array<ArrayBufferLike>): void {
     const { gl } = this;
     gl.bindTexture(gl.TEXTURE_2D, this.rampTexture);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RAMP_SIZE, 1, gl.RGBA, gl.FLOAT, ramp);
+    // Held rather than uploaded here: uniforms belong to a program, and the
+    // recolour program is not current at this point in the frame.
+    this.endSlopes = endSlopes;
   }
 
   private ensureTargets(width: number, height: number): { ping: RenderTarget; pong: RenderTarget } {
@@ -298,6 +305,7 @@ export class RenderGraph {
         options.recolour.rangeHigh,
       );
       gl.uniform1f(this.recolourUniforms.uAmount ?? null, options.recolour.amount);
+      gl.uniform4fv(this.recolourUniforms.uEndSlope ?? null, this.endSlopes);
     } else {
       gl.useProgram(this.compositeProgram);
       gl.uniform1i(this.compositeUniforms.uFrame ?? null, 0);

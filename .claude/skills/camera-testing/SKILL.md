@@ -309,6 +309,121 @@ The corollary is that a sweep needs a knob at the layer that actually decides. `
 because the constraint had to become a variable before anything downstream of it could be
 measured.
 
+### The screensaver races the suite, and idle is exactly when it starts
+
+On this machine the frame-rate assertion failed on four separate runs across one session, at
+22.9, 23.5, 22.0, 21.0 and 20.8fps, drifting steadily downward while the code under it did not
+change. The cause was `OLED Care Screensaver.scr`, measured at 9.1% GPU 3D plus 8% video
+processing against a total of 22.1%.
+
+The trap is that it is **self-inflicted by the way these runs are done**. The suite takes 7-9
+minutes and nobody touches the keyboard while it runs, so Windows decides the machine is idle
+and starts a GPU-bound screensaver partway through. The longer the run, the larger the fraction
+of it that executes under contention — which is why failures drift downward within a session and
+why the last fixtures in a run fail more often than the first. An interactive run, where someone
+is watching and occasionally moving the mouse, never sees it.
+
+**Stop it first, then keep it from restarting. In that order.**
+
+```powershell
+# 1. Dismiss the one already running. Equivalent to moving the mouse.
+Get-Process -Name 'OLED Care Screensaver' -ErrorAction SilentlyContinue | Stop-Process -Force
+
+# 2. Keep the next one from starting. Process-scoped; reverts when this exits.
+Add-Type -Name Power -Namespace Win32 -MemberDefinition @'
+[DllImport("kernel32.dll", SetLastError = true)]
+public static extern uint SetThreadExecutionState(uint esFlags);
+'@
+# ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED
+[void][Win32.Power]::SetThreadExecutionState(0x80000000 -bor 0x00000002 -bor 0x00000001)
+Start-Sleep -Seconds 1200
+```
+
+**Order matters, and getting it wrong cost a whole extra debugging cycle here.**
+`ES_DISPLAY_REQUIRED` stops a screensaver *starting*; it does nothing to one already running.
+Setting the flag and immediately launching a run looked like a fix, produced a *worse* result --
+five failures instead of three -- and briefly made a shader change look responsible for it. The
+screensaver had simply never stopped. Verify with the counter below rather than assuming the
+hold worked.
+
+Do not disable the screensaver in the user's settings. Killing the process is what moving the
+mouse would do and it restarts on the next idle; a settings change persists after the run.
+
+**Check for it before blaming a change, and check again after any mitigation.**
+
+```powershell
+$s = (Get-Counter '\GPU Engine(*)\Utilization Percentage').CounterSamples
+[math]::Round(($s | Measure-Object CookedValue -Sum).Sum, 1)   # total
+$s | Where-Object CookedValue -gt 1 | Sort-Object CookedValue -Descending |
+  Select-Object InstanceName, CookedValue     # InstanceName carries pid_NNNN
+```
+
+Measured here: **22.1% total with the screensaver running, 1.3-1.5% without.** Any GPU consumer
+that is not the test browser invalidates the frame-rate numbers from that run. On the clean
+machine the same paired A/B that had looked ambiguous came back 30.20 vs 30.54fps and 29.66 vs
+30.14fps -- the change was free, and every frame-rate failure that session had been the
+screensaver.
+
+### The GPU downclocks over a long run, and the frame-rate gate is what notices
+
+Separate from the screensaver, and the larger effect. Across ten consecutive page loads in one
+browser on an idle machine, `gpuInference` steps from ~12ms on loads 1-4 to ~25ms from load 5
+onward and stays there, with `gpuRender` doubling alongside. Frame rate holds at 30fps
+throughout, because 25ms still fits a 33.3ms budget — so nothing looks wrong until the budget is
+tight, and then the `>= 24fps` assertion fails on whichever fixtures happen to run late.
+
+This is why the gate's failures cluster in the back half of a run, drift downward within a
+session, and never reproduce when the failing test is re-run on its own. **It is not a leak.**
+Live segmenter and render-graph counts return to zero, and frame rate does not decay across
+page loads — only the GPU's clock does.
+
+**The consequence: a single full-suite frame-rate failure proves nothing on its own.** Measured
+here, the same assertion failed twice on unmodified `HEAD` code and once on a change, in the
+same session, at 22-23fps — while a paired run of that assertion alone passed 24 times out of
+24, twelve per version, across all six fixtures.
+
+**Isolate the assertion to compare versions.** It costs about 90 seconds per version and is the
+only comparison that is not dominated by thermal state:
+
+```bash
+CAM_PARTIAL=1 npx playwright test mirror.spec.ts -g "recolours without dropping the frame rate"
+```
+
+Alternate versions round by round rather than running a block of each, and restore the working
+tree afterwards. If both versions pass in isolation and the full suite fails intermittently for
+both, the change is not the cause and the suite's own length is.
+
+### Related: the frame-rate gate reads machine load as a regression
+
+The `>= 24fps` assertion is a real gate and it is also the most load-sensitive number in the
+suite. Across one working session it failed at 22.0, 22.9 and 23.5fps on three separate runs and
+passed on four others, with no code change explaining any of it. The tell is the whole-suite
+duration: 6.7 minutes idle against 8.4-8.8 loaded, and `gpuInference` reading 11.6ms idle
+against 29-31ms under load on the same fixture.
+
+**Do not conclude anything from a frame-rate failure without one of these:**
+
+- The suite's own wall-clock, compared against its idle baseline. A 25% longer run is a slower
+  machine, not a slower pipeline.
+- `gpuInference` on the baseline fixture, which should read ~11.7ms. Anything near 30ms means
+  the GPU is shared with something else right now.
+- An **alternating** A/B against the previous version of the changed file — old, new, old, new,
+  not a block of each. Load drifts within a session, and blocked runs attribute that drift to
+  the change. Three alternating pairs separated a shader change costing nothing (29.85 vs
+  30.11fps, 0.1875 vs 0.1704ms of GPU render) from a machine that had been reading 22fps twenty
+  minutes earlier.
+
+Re-running the single failing test in isolation is weaker evidence than it looks: two tests are
+a lighter load than sixty-seven, so it can pass for a reason unrelated to the fix.
+
+### Never edit source while a run is in flight
+
+Vite serves the dev server the suite runs against, so a save mid-run hot-reloads into whichever
+fixture is executing. Even a rename-only edit makes the pass count mean two things — part of it
+tested one file, part another — which is the same defect `fullRunReporter` exists to prevent at
+the fixture level. Finish the run, then edit. If an edit does land mid-run, discard that run's
+count rather than reasoning about which tests it could not have affected.
+
 ### Related: rate limiting against a matching frame rate
 
 `?landmarks=30` against a 30fps camera silently ran at ~15Hz, because a fixed 33.33ms interval

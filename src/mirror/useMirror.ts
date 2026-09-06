@@ -29,7 +29,7 @@ import { MaskBounds } from '../pipeline/maskBounds';
 import { ColourSampler } from '../pipeline/colourSampler';
 import { readColour } from '../colour/measure';
 import type { ColourReading } from '../colour/measure';
-import { HAIR_TARGETS, buildRamp, usableRange } from '../colour/ramp';
+import { HAIR_TARGETS, buildRamp, rampEndSlopes, usableRange } from '../colour/ramp';
 import type { HairTarget } from '../colour/ramp';
 import { WobbleMeter } from '../shared/wobble';
 import { FpsMeter } from '../shared/fps';
@@ -166,6 +166,22 @@ export interface ColourStability {
   /** Per-side, because a flat blob on one side is the symptom being chased. */
   readonly clampedLeft: Distribution;
   readonly clampedRight: Distribution;
+  /**
+   * What the clamp destroys, beside how much of it it does.
+   *
+   * `clampedLow` counts pixels landing on one ramp entry. These say whether
+   * those pixels differed from each other first. A soft knee redistributes the
+   * tail across the ramp, so it recovers exactly the variation the tail still
+   * holds and no more — if the spread is near zero the tail was already uniform
+   * and a knee is the wrong fix, however convincing the clamped fraction looks.
+   *
+   * Read `spread` against the window width in `recolourRange`, and `depth`
+   * against the same, since depth sizes how far a knee has to reach.
+   */
+  readonly tailBelowDepth: Distribution;
+  readonly tailBelowSpread: Distribution;
+  readonly tailAboveDepth: Distribution;
+  readonly tailAboveSpread: Distribution;
   /**
    * How far real hair travels in hue and chroma from its darkest tone to its
    * brightest — the anchor for how far a D9 preset's stops should travel.
@@ -314,7 +330,7 @@ export function useMirror(): {
   // handler: this GL context is shared with MediaPipe, and touching it from
   // outside the loop means writing texture bindings in the middle of whatever
   // the segmenter is doing.
-  const pendingRampRef = useRef<Float32Array | null>(null);
+  const pendingRampRef = useRef<{ ramp: Float32Array; endSlopes: Float32Array } | null>(null);
 
   const busyRef = useRef(false);
   const runIdRef = useRef(0);
@@ -577,6 +593,10 @@ export function useMirror(): {
     const clampedHighDist = new Distribution();
     const clampedLeftDist = new Distribution();
     const clampedRightDist = new Distribution();
+    const tailBelowDepthDist = new Distribution();
+    const tailBelowSpreadDist = new Distribution();
+    const tailAboveDepthDist = new Distribution();
+    const tailAboveSpreadDist = new Distribution();
     const hueTravelDist = new Distribution();
     const chromaLowDist = new Distribution();
     const chromaHighDist = new Distribution();
@@ -696,7 +716,7 @@ export function useMirror(): {
           // only code writing GL state is the code that owns the loop.
           const pendingRamp = pendingRampRef.current;
           if (pendingRamp !== null) {
-            graph.setRamp(pendingRamp);
+            graph.setRamp(pendingRamp.ramp, pendingRamp.endSlopes);
             pendingRampRef.current = null;
           }
 
@@ -914,6 +934,17 @@ export function useMirror(): {
                 clampedHighDist.push(colour.window.aboveFraction);
                 clampedLeftDist.push(colour.window.leftClamped);
                 clampedRightDist.push(colour.window.rightClamped);
+                // Only when there is a tail to describe. Pushing a zero for a
+                // reading with nothing clamped would average "no tail" together
+                // with "a flat tail", which are different findings.
+                if (colour.window.belowFraction > 0) {
+                  tailBelowDepthDist.push(colour.window.belowDepth);
+                  tailBelowSpreadDist.push(colour.window.belowSpread);
+                }
+                if (colour.window.aboveFraction > 0) {
+                  tailAboveDepthDist.push(colour.window.aboveDepth);
+                  tailAboveSpreadDist.push(colour.window.aboveSpread);
+                }
               }
             }
 
@@ -1010,6 +1041,10 @@ export function useMirror(): {
                   clampedHigh: clampedHighDist,
                   clampedLeft: clampedLeftDist,
                   clampedRight: clampedRightDist,
+                  tailBelowDepth: tailBelowDepthDist,
+                  tailBelowSpread: tailBelowSpreadDist,
+                  tailAboveDepth: tailAboveDepthDist,
+                  tailAboveSpread: tailAboveSpreadDist,
                   hueTravel: hueTravelDist,
                   chromaLowlight: chromaLowDist,
                   chromaHighlight: chromaHighDist,
@@ -1148,7 +1183,8 @@ export function useMirror(): {
     const target = id === null ? null : (HAIR_TARGETS.find((entry) => entry.id === id) ?? null);
     targetRef.current = target;
     // Queued, not uploaded. The render loop owns the GL context.
-    pendingRampRef.current = target === null ? null : buildRamp(target);
+    pendingRampRef.current =
+      target === null ? null : { ramp: buildRamp(target), endSlopes: rampEndSlopes(target) };
     setState((prev) => ({ ...prev, targetId: target?.id ?? null }));
   }, []);
 

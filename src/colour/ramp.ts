@@ -315,6 +315,38 @@ export function buildRamp(target: HairTarget): Float32Array {
   return data;
 }
 
+/**
+ * The ramp's slopes at its two ends: [dL/dt low, dC/dt low, dL/dt high, dC/dt high].
+ *
+ * Uploaded as one vec4 beside the ramp itself, on user input and at no other
+ * time. The shader needs these to extend the ramp outside the lightness window,
+ * and it originally read them back out of the ramp texture — two extra fetches
+ * per out-of-window pixel. Measured, that was free on a GPU at full clock and
+ * not free once the GPU had downclocked under sustained load, which is exactly
+ * where the frame budget is already tight. Four floats on a click costs nothing
+ * in either state.
+ *
+ * Computed here, from the same stops `buildRamp` walks, so there is no second
+ * source of truth to drift.
+ */
+export function rampEndSlopes(target: HairTarget): Float32Array {
+  const step = 1 / RAMP_SIZE;
+  const at = (t: number): OkLab => rampEntry(target, t);
+  const chroma = (c: OkLab): number => Math.hypot(c.a, c.b);
+
+  const low0 = at(0);
+  const low1 = at(step);
+  const high0 = at(1 - step);
+  const high1 = at(1);
+
+  return new Float32Array([
+    (low1.L - low0.L) / step,
+    (chroma(low1) - chroma(low0)) / step,
+    (high1.L - high0.L) / step,
+    (chroma(high1) - chroma(high0)) / step,
+  ]);
+}
+
 /** Hex for a swatch. Display only — never a measurement, and never asserted on. */
 export function swatchHex(target: HairTarget, t = 0.62): string {
   const { r, g, b } = okLabToLinearRgb(rampEntry(target, t));
@@ -372,6 +404,77 @@ export const MIN_LIGHTNESS_RANGE = 0.09;
 export function rampPosition(L: number, low: number, high: number): number {
   const u = (L - low) / Math.max(high - low, 1e-4);
   return Math.min(1, Math.max(0, u));
+}
+
+/** Unclamped position, so a caller can see how far outside the window a pixel is. */
+export function rampOverflow(L: number, low: number, high: number): number {
+  const u = (L - low) / Math.max(high - low, 1e-4);
+  return u - Math.min(1, Math.max(0, u));
+}
+
+/**
+ * One pixel, recoloured. The specification `recolour.frag` implements.
+ *
+ * The shader computes this itself — per-pixel work belongs in a fragment shader
+ * (D1) — so this is not called at render time. It exists so the mapping has one
+ * written definition that `tests/ramp.test.ts` can assert against, the way
+ * `rampPosition` already did. Change one and change the other.
+ *
+ * OUTSIDE THE WINDOW THE RAMP IS EXTENDED, NOT CLAMPED. Hue holds at the
+ * endpoint, so identity is the endpoint's colour; lightness and chroma each
+ * continue at the slope the ramp already has at that end, so pixels out there
+ * still differ from each other. A hard clamp gave every one of them the same value, which is what
+ * a flat block is — many pixels reading one ramp entry, so a ramp that varies
+ * along its length cannot help.
+ *
+ * The slope is taken from the ramp rather than chosen, which makes the mapping
+ * continuous at the window edge: no kink, and no coefficient to tune. What it
+ * recovers at each end is whatever the tail still varies by, which was measured
+ * before this was built — 1-11% of the window width below, 10-18% above (SPEC
+ * section 4.6). A knee would have compressed the in-window pixels to buy back
+ * the same variation, and on the two darkest fixtures the dark tail had almost
+ * none to buy.
+ */
+export function rampSample(
+  target: HairTarget,
+  L: number,
+  low: number,
+  high: number,
+): OkLab {
+  const entry = rampEntry(target, rampPosition(L, low, high));
+  const overflow = rampOverflow(L, low, high);
+  if (overflow === 0) return entry;
+
+  // The same four numbers the shader receives as a uniform, so the written
+  // specification and the executing code cannot disagree about the slope.
+  const slopes = rampEndSlopes(target);
+  const lightnessSlope = overflow < 0 ? slopes[0] : slopes[2];
+  const chromaSlopeAtEnd = overflow < 0 ? slopes[1] : slopes[3];
+
+  const lightness = Math.min(1, Math.max(0, entry.L + overflow * lightnessSlope));
+
+  // Chroma continues along its own end slope as well, and both ends fall.
+  //
+  // Holding chroma at the endpoint would have left the specular rolloff frozen
+  // at exactly the point it is meant to keep going: above t=0.8 a preset's
+  // chroma drops because the brightest pixels on hair are specular, and shine
+  // rendered at full pigment reads as dyed plastic. A pixel past the window is
+  // further into that regime, not level with it. Extending the slope means a
+  // blown highlight lands brighter AND less saturated than the ramp's top —
+  // which is the difference between rendering it as light and rendering it as
+  // hair colour.
+  //
+  // At the dark end the same arithmetic desaturates too, because chroma rises
+  // from the lowlight into the midtone, so a deeper shadow shows less of its
+  // colour. Both ends are correct for the same reason and neither is a
+  // separate case.
+  //
+  // Scaling a and b together holds hue exactly: only the vector's length moves.
+  const chromaEnd = Math.hypot(entry.a, entry.b);
+  const chroma = Math.max(0, chromaEnd + overflow * chromaSlopeAtEnd);
+  const scale = chromaEnd > 1e-6 ? chroma / chromaEnd : 0;
+
+  return { L: lightness, a: entry.a * scale, b: entry.b * scale };
 }
 
 export function usableRange(low: number, high: number): { low: number; high: number } {

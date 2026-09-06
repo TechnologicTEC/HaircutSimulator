@@ -72,6 +72,26 @@ export interface WindowFit {
   /** Clamped fraction within each half, which is what a flat side would show as. */
   readonly leftClamped: number;
   readonly rightClamped: number;
+  /**
+   * What the clamp is actually destroying, as opposed to how much of it it does.
+   *
+   * `belowFraction` says how many pixels land on one ramp entry. It does not say
+   * whether those pixels differed from each other to begin with, and that is the
+   * question a soft knee turns on: a knee spreads the tail back across the ramp,
+   * so it can only recover detail the tail still contains. If `belowSpread` is
+   * near zero the tail was uniform before it was clamped and no remapping will
+   * put texture back into it — the flatness would be in the source, or in the
+   * mask, and the knee would be the wrong fix aimed confidently.
+   *
+   * `depth` is the mean distance past the window edge, which sizes how far a
+   * knee or an extrapolation has to reach. `spread` is the standard deviation of
+   * lightness among the clamped samples themselves, which says whether there is
+   * anything out there to reach for. Read `spread` against the window width.
+   */
+  readonly belowDepth: number;
+  readonly belowSpread: number;
+  readonly aboveDepth: number;
+  readonly aboveSpread: number;
 }
 
 /** Mean of (l+m+s)/3 over valid samples, cube-rooted onto a lightness-like scale. */
@@ -110,13 +130,26 @@ function windowFit(
   const right: number[] = [];
   let leftClamped = 0;
   let rightClamped = 0;
+  // The clamped samples themselves, kept so their own spread can be measured.
+  const belowValues: number[] = [];
+  const aboveValues: number[] = [];
+  let belowDepthTotal = 0;
+  let aboveDepthTotal = 0;
 
   for (let i = 0; i < lightness.length; i++) {
     const L = lightness[i];
     const isBelow = L < low;
     const isAbove = L > high;
-    if (isBelow) below += 1;
-    if (isAbove) above += 1;
+    if (isBelow) {
+      below += 1;
+      belowValues.push(L);
+      belowDepthTotal += low - L;
+    }
+    if (isAbove) {
+      above += 1;
+      aboveValues.push(L);
+      aboveDepthTotal += L - high;
+    }
 
     if (us[i] < middle) {
       left.push(L);
@@ -141,6 +174,10 @@ function windowFit(
     rightSd: sd(right),
     leftClamped: left.length === 0 ? 0 : leftClamped / left.length,
     rightClamped: right.length === 0 ? 0 : rightClamped / right.length,
+    belowDepth: below === 0 ? 0 : belowDepthTotal / below,
+    belowSpread: sd(belowValues),
+    aboveDepth: above === 0 ? 0 : aboveDepthTotal / above,
+    aboveSpread: sd(aboveValues),
   };
 }
 

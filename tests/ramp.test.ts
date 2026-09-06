@@ -8,7 +8,7 @@ import {
   rampEntry,
   rampHigh,
   rampLow,
-  rampPosition,
+  rampSample,
   usableRange,
 } from '../src/colour/ramp';
 
@@ -28,12 +28,16 @@ const JET = targetNamed('jet');
  * the same arithmetic — so this exercises the real mapping rather than a
  * paraphrase of it.
  */
+const chromaOf = (c: { a: number; b: number }): number => Math.hypot(c.a, c.b);
+const hueDeg = (c: { a: number; b: number }): number =>
+  ((Math.atan2(c.b, c.a) * 180) / Math.PI + 360) % 360;
+
 function recolourPixel(
   lightness: number,
   range: { low: number; high: number },
   target: typeof BLONDE,
 ) {
-  return rampEntry(target, rampPosition(lightness, range.low, range.high));
+  return rampSample(target, lightness, range.low, range.high);
 }
 
 describe('ramp construction', () => {
@@ -294,22 +298,91 @@ describe('D9 — the extremes of the lightness remap', () => {
     }
   });
 
-  it('clamps outside the window', () => {
-    // Documents current behaviour. A p5-p95 window puts 10% of pixels outside by
-    // construction, and measured as a distribution the smoothed window pins
-    // 0.12-0.15 on five of six fixtures — close to that (SPEC section 4.6).
+  it('keeps pixels outside the window distinct from each other', () => {
+    // This replaces a test that asserted the opposite, on that test's own
+    // instruction: it documented the hard clamp and said to replace it if a
+    // softer mapping landed.
     //
-    // The 60% / 86% figures that made this look urgent were single readings near
-    // the maximum of their ranges. What survives is curly-blonde's tail: 0.300
-    // +/- 0.323 on one side, spanning 0% to 89%. A soft knee would cap that
-    // worst instant, and if one lands this test should be replaced by one
-    // asserting that pixels outside the window still differ from each other.
+    // A flat block is many pixels reading ONE ramp entry, so varying the ramp
+    // cannot help there — the fix has to be that they stop sharing an entry.
+    // Outside the window, hue and chroma hold at the endpoint and lightness
+    // continues at the ramp's own end slope.
     const edge = recolourPixel(BLACK_HAIR.low, BLACK_HAIR, BLONDE);
     const below = recolourPixel(BLACK_HAIR.low - 0.05, BLACK_HAIR, BLONDE);
     const wayBelow = recolourPixel(BLACK_HAIR.low - 0.15, BLACK_HAIR, BLONDE);
 
-    expect(below.L).toBeCloseTo(edge.L, 6);
-    expect(wayBelow.L).toBeCloseTo(edge.L, 6);
+    expect(below.L).toBeLessThan(edge.L);
+    expect(wayBelow.L).toBeLessThan(below.L);
+
+    // Identity is the endpoint's: hue is unchanged, only length moves.
+    expect(hueDeg(below)).toBeCloseTo(hueDeg(edge), 4);
+    expect(hueDeg(wayBelow)).toBeCloseTo(hueDeg(edge), 4);
+  });
+
+  it('extends the bright end too, which is where the tail actually is', () => {
+    // Measured, the bright tail is 4x deeper than the dark one and carries
+    // 10-18% of the window width in spread against 1-11% below. On
+    // thick-straight-dark the dark tail spread is 1% — nothing to recover —
+    // while its bright tail is 18%. An extension applied at only the dark end
+    // would have missed the half that matters. See SPEC section 4.6.
+    const edge = recolourPixel(BLACK_HAIR.high, BLACK_HAIR, BLONDE);
+    const above = recolourPixel(BLACK_HAIR.high + 0.05, BLACK_HAIR, BLONDE);
+
+    expect(above.L).toBeGreaterThan(edge.L);
+    expect(hueDeg(above)).toBeCloseTo(hueDeg(edge), 4);
+  });
+
+  it('keeps desaturating past the bright end, so shine reads as light', () => {
+    // The specular rolloff above t=0.8 exists because the brightest pixels on
+    // hair are specular and full pigment there reads as dyed plastic. Freezing
+    // chroma at the endpoint would stop that rolloff exactly where it should
+    // continue: a pixel past the window is further into the specular regime,
+    // not level with it. Recovering the bright tail without this would render
+    // shine as hair colour, which is worse than the flat block it replaces.
+    const edge = recolourPixel(BLACK_HAIR.high, BLACK_HAIR, BLONDE);
+    const above = recolourPixel(BLACK_HAIR.high + 0.05, BLACK_HAIR, BLONDE);
+    const wayAbove = recolourPixel(BLACK_HAIR.high + 0.15, BLACK_HAIR, BLONDE);
+
+    expect(chromaOf(above)).toBeLessThan(chromaOf(edge));
+    expect(chromaOf(wayAbove)).toBeLessThan(chromaOf(above));
+    // Never through zero, which would flip hue by 180 degrees.
+    expect(chromaOf(wayAbove)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('also desaturates past the dark end, where chroma rises into the midtone', () => {
+    // Same arithmetic, same direction, for a different physical reason: a
+    // strand deeper in shadow shows less of its colour. Both ends fall, and
+    // neither is a special case in the code.
+    const edge = recolourPixel(BLACK_HAIR.low, BLACK_HAIR, BLONDE);
+    const below = recolourPixel(BLACK_HAIR.low - 0.15, BLACK_HAIR, BLONDE);
+
+    expect(chromaOf(below)).toBeLessThan(chromaOf(edge));
+    expect(chromaOf(below)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('is continuous at the window edge, so there is no visible kink', () => {
+    // The slope outside is the ramp's own slope at that end, which is what
+    // makes this need no tuning constant. Approaching the edge from either
+    // side has to converge on the same value and the same rate of change.
+    const inside = recolourPixel(BLACK_HAIR.low + 0.001, BLACK_HAIR, BLONDE);
+    const outside = recolourPixel(BLACK_HAIR.low - 0.001, BLACK_HAIR, BLONDE);
+    const edge = recolourPixel(BLACK_HAIR.low, BLACK_HAIR, BLONDE);
+
+    expect(inside.L - edge.L).toBeCloseTo(edge.L - outside.L, 4);
+  });
+
+  it('gives every preset a non-flat ramp end to extend along', () => {
+    // The mechanism reads its slope from the ramp's first and last segments. A
+    // preset with a flat end segment would extend by nothing and the flat block
+    // would come back for that preset alone, silently. Measured range across
+    // the eight presets is 0.180 to 0.260.
+    const step = 1 / RAMP_SIZE;
+    for (const target of HAIR_TARGETS) {
+      const low = (rampEntry(target, step).L - rampEntry(target, 0).L) / step;
+      const high = (rampEntry(target, 1).L - rampEntry(target, 1 - step).L) / step;
+      expect(low, `${target.id} low end slope`).toBeGreaterThan(0.05);
+      expect(high, `${target.id} high end slope`).toBeGreaterThan(0.05);
+    }
   });
 
 });

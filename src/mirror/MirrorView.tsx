@@ -532,6 +532,26 @@ export function MirrorView() {
               }
               raw={state.recolourRange?.low ?? ''}
             />
+            {/*
+              Its own row rather than widening recolourRange's raw value, which
+              feedback.spec.ts parses as a single number. This is the denominator
+              every tail figure is read against: a tail spread of 0.02 means
+              something different across a 0.09 window than across a 0.25 one.
+            */}
+            <Diag
+              label="Recolour window width"
+              name="recolourWidth"
+              value={
+                state.recolourRange === null
+                  ? '—'
+                  : lab(state.recolourRange.high - state.recolourRange.low)
+              }
+              raw={
+                state.recolourRange === null
+                  ? ''
+                  : state.recolourRange.high - state.recolourRange.low
+              }
+            />
             <Diag
               label="Hair lightness (p5–p95)"
               name="hairLightness"
@@ -612,7 +632,11 @@ export function MirrorView() {
                 validated. &quot;within&quot; is the spread across samples inside one gather:
                 if the between-gather sd is much larger than within/sqrt(n), the reading is
                 moving because the scene is, not because different pixels were sampled. The
-                clamp rows are the D9 window, whose smoothing lags the hair.
+                clamp rows are the D9 window, whose smoothing lags the hair. The tail rows
+                say what the clamp destroys rather than how much of it it does: depth is how
+                far past the window edge the clamped samples sit, spread is how much they
+                differ from each other. Read both against the window width. A knee can only
+                give back the variation in spread.
               </caption>
               <thead>
                 <tr>
@@ -636,6 +660,10 @@ export function MirrorView() {
                     ['clamped high', state.stability.clampedHigh],
                     ['clamped left', state.stability.clampedLeft],
                     ['clamped right', state.stability.clampedRight],
+                    ['tail below depth', state.stability.tailBelowDepth],
+                    ['tail below spread', state.stability.tailBelowSpread],
+                    ['tail above depth', state.stability.tailAboveDepth],
+                    ['tail above spread', state.stability.tailAboveSpread],
                     ['hue travel deg', state.stability.hueTravel],
                     ['chroma lowlight', state.stability.chromaLowlight],
                     ['chroma highlight', state.stability.chromaHighlight],

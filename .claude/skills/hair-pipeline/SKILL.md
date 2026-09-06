@@ -155,9 +155,26 @@ and the whole range moves to where the target lives.
   ramp stretched across those spends most of itself on pixels that barely exist.
 - Widen a window narrower than ~0.09 before using it. Uniform hair can measure almost no
   spread, and a full ramp across that turns sensor noise into banding.
-- Clamp outside the window rather than extrapolating — 10% of pixels are outside it by
-  construction, and measured as a distribution the smoothed window pins 0.12–0.15 on five of
-  six fixtures (SPEC §4.6).
+- **Do not clamp outside the window — extend the ramp.** 10% of pixels sit outside it by
+  construction, and a clamp gives every one of them the same ramp entry. That is the definition
+  of a flat block, and it is why multi-tone cannot fix one: the block is many pixels reading a
+  single entry, so how much the ramp varies elsewhere is irrelevant. Outside the window, hold
+  hue at the endpoint and continue lightness and chroma along the slope the ramp already has at
+  that end. `rampSample` in `src/colour/ramp.ts` is the specification; `recolour.frag`
+  implements it.
+
+  **Measure the tail before choosing how to treat it.** The clamped *fraction* says nothing
+  about whether the clamped pixels differed from each other, and only their spread decides what
+  any remapping can give back. Measured: the bright tail is ~4x deeper than the dark one and
+  carries 10–18% of the window width in spread, against 1–11% below — 1% on
+  `thick-straight-dark`, 3% on `dark-blonde`. Every prior discussion here, including the spec,
+  had aimed the fix at the dark end. A symmetric knee sized for it would have compressed
+  in-window contrast to recover nearly nothing on the two darkest fixtures.
+
+  **Chroma has to keep falling out there, or shine renders as hair colour.** `p5–p95` discards
+  specular highlights deliberately and the bright tail is where they live; freezing chroma at
+  the endpoint stops the specular rolloff exactly where it should continue. Extending its slope
+  desaturates 28–58% at the measured tail depths and reaches neutral at +0.42t.
 - Chroma scales with lightness and eases off at the very top: the brightest pixels on hair are
   specular, and holding full chroma there looks like dyed plastic.
 - **A target is multi-tone: stops of lightness, hue and chroma, interpolated along the ramp.**

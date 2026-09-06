@@ -31,6 +31,9 @@ uniform sampler2D uRamp;
 // Lightness window the hair actually occupies: [p5, p95] of the measured
 // samples, widened if too narrow. See usableRange in src/colour/ramp.ts.
 uniform vec2 uRange;
+// The ramp's slopes at its two ends: [dL/dt low, dC/dt low, dL/dt high, dC/dt high].
+// Uploaded with the ramp, on user input. See rampEndSlopes in src/colour/ramp.ts.
+uniform vec4 uEndSlope;
 // 0 shows the untouched camera frame, 1 the full recolour. The mask scales this
 // per pixel, so feathered edges blend rather than cut.
 uniform float uAmount;
@@ -78,6 +81,15 @@ vec3 okLabToLinear(vec3 lab) {
   );
 }
 
+const float RAMP_STEP = 1.0 / 64.0;
+
+// The ramp at position t, with the half-texel inset that makes the first and
+// last entries reachable rather than half-blended with the edge clamp.
+vec3 rampAt(float t) {
+  float u = mix(0.5 * RAMP_STEP, 1.0 - 0.5 * RAMP_STEP, t);
+  return texture(uRamp, vec2(u, 0.5)).rgb;
+}
+
 void main() {
   vec3 srgb = texture(uFrame, vUv).rgb;
   float coverage = texture(uMask, vUv).r;
@@ -103,23 +115,59 @@ void main() {
   // blonde stays black, which is the single most likely real request for this
   // app. See the D9 amendment in docs/SPEC.md.
   //
-  // HARD CLAMP. 10% of pixels sit outside a p5-p95 window by construction, and
-  // measured as a distribution the smoothed window pins 12-15% on five of six
-  // fixtures — close to that, and not much for a soft knee to recover (SPEC
-  // section 4.6).
+  // NO HARD CLAMP. Outside the window, hue holds at the endpoint while lightness
+  // and chroma each continue at the slope the ramp already has at that end.
   //
-  // The exception is curly-blonde at 0.186 +/- 0.217 low, 0.300 +/- 0.323 on
-  // one side. That sd, not that mean, is the finding: the window intermittently
-  // loses the hair rather than sitting steadily off it, and a knee reshapes the
-  // mapping without changing its tracking. Still worth adding as a cap on the
-  // worst instant, since 89% of one side on a single ramp entry is a visible
-  // flat blob. Not yet applied.
-  float t = clamp((lab.x - uRange.x) / max(uRange.y - uRange.x, 1e-4), 0.0, 1.0);
+  // The clamp this replaces pinned every out-of-window pixel to one ramp entry,
+  // which is what a flat block is: many pixels reading the SAME entry, so
+  // varying the ramp cannot help there. Measured, the smoothed window pins
+  // 5.7-16.7% low and 4.7-6.1% high (SPEC section 4.6).
+  //
+  // WHY EXTENSION RATHER THAN A KNEE. A knee compresses the tail into a slice
+  // of the ramp and pays for it by compressing everything inside the window
+  // too. What it buys back is bounded by how much the tail still varies, and
+  // that was measured before choosing: below the window the tail spread is
+  // 1-11% of the window width -- 1% on thick-straight-dark, 3% on dark-blonde
+  // -- while above it, it is 10-18%. A knee sized for the dark end would spend
+  // in-window contrast to recover almost nothing. Extension costs the in-window
+  // pixels nothing at all, and its effect at each end is automatically
+  // proportional to the tail that is actually there.
+  //
+  // The slopes arrive as a uniform, computed from the same stops that built the
+  // ramp. Reading them back out of the ramp texture instead costs two extra
+  // fetches per out-of-window pixel, which measured free on a GPU at full clock
+  // and not free once it had downclocked under sustained load. Continuity is the
+  // point: the same slope either side of the window edge leaves no kink to see
+  // and nothing to tune.
+  //
+  // `rampSample` in src/colour/ramp.ts is the written specification of what
+  // follows, and tests/ramp.test.ts asserts against it. Change one, change both.
+  float span = max(uRange.y - uRange.x, 1e-4);
+  float tRaw = (lab.x - uRange.x) / span;
+  float t = clamp(tRaw, 0.0, 1.0);
 
-  // Half-texel inset so the first and last ramp entries are reachable rather
-  // than half-blended with the clamp.
-  float rampU = mix(0.5 / 64.0, 1.0 - 0.5 / 64.0, t);
-  vec3 target = texture(uRamp, vec2(rampU, 0.5)).rgb;
+  vec3 target = rampAt(t);
+
+  float overflow = tRaw - t;
+  if (overflow != 0.0) {
+    // Whichever end we left. Both slopes run in the increasing-t direction;
+    // `overflow` carries the sign, so one expression serves either end.
+    vec2 slope = overflow < 0.0 ? uEndSlope.xy : uEndSlope.zw;
+
+    // Bounded only by the sRGB range. A pixel far outside the window is a
+    // specular highlight or a deep shadow, and both should read as one.
+    target.x = clamp(target.x + overflow * slope.x, 0.0, 1.0);
+
+    // Chroma continues along its end slope too, and both ends fall. Holding it
+    // at the endpoint would freeze the specular rolloff exactly where it should
+    // keep going -- above t=0.8 a preset's chroma drops because the brightest
+    // pixels on hair are specular, and shine at full pigment reads as dyed
+    // plastic. A pixel past the window is further into that, not level with it.
+    // Scaling a and b together holds hue exactly; only the length moves.
+    float chromaEnd = length(target.yz);
+    float chroma = max(0.0, chromaEnd + overflow * slope.y);
+    target.yz *= chromaEnd > 1e-6 ? chroma / chromaEnd : 0.0;
+  }
 
   vec3 recoloured = okLabToLinear(target);
   vec3 blended = mix(lin, recoloured, strength);
