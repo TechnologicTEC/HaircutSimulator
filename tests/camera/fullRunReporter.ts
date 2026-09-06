@@ -1,3 +1,6 @@
+import { readdirSync } from 'node:fs';
+import { basename, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { FullResult, Reporter, TestCase } from '@playwright/test/reporter';
 import { FIXTURES, fixtureExists } from './fixtures';
 
@@ -27,8 +30,25 @@ import { FIXTURES, fixtureExists } from './fixtures';
 
 const EXPECTED = FIXTURES.map((fixture) => fixture.name);
 
+/**
+ * Every spec file on disk, so a scope label cannot go stale when one is added.
+ *
+ * The suite splits by scope as well as by fixture: `test:cam` runs everything
+ * and `test:cam:fast` runs only the assertions. Both cover 6/6 fixtures, so
+ * fixture coverage alone no longer says which number you are looking at — and
+ * two runs reporting different counts at full coverage is the same meaning-drift
+ * this reporter exists to stop. The scope goes in the line.
+ */
+const ALL_SPECS = readdirSync(dirname(fileURLToPath(import.meta.url)))
+  .filter((name) => name.endsWith('.spec.ts'))
+  .sort();
+
+/** The only spec file carrying assertions. The rest print diagnostic tables. */
+const ASSERTION_SPEC = 'mirror.spec.ts';
+
 export default class FullRunReporter implements Reporter {
   private readonly covered = new Set<string>();
+  private readonly specs = new Set<string>();
   private passed = 0;
   private skipped = 0;
   private failed = 0;
@@ -36,6 +56,7 @@ export default class FullRunReporter implements Reporter {
   onTestEnd(test: TestCase): void {
     const project = test.parent.project()?.name;
     if (project !== undefined) this.covered.add(project);
+    this.specs.add(basename(test.location.file));
 
     switch (test.outcome()) {
       case 'skipped':
@@ -47,6 +68,17 @@ export default class FullRunReporter implements Reporter {
       default:
         this.failed += 1;
     }
+  }
+
+  /**
+   * Which slice of the suite ran, inferred from the spec files rather than from
+   * an env var, so it cannot disagree with what actually executed.
+   */
+  private scope(): string {
+    const ran = [...this.specs].sort();
+    if (ran.length === ALL_SPECS.length) return 'full';
+    if (ran.length === 1 && ran[0] === ASSERTION_SPEC) return 'assertions only';
+    return `partial scope: ${ran.join(' ')}`;
   }
 
   // Async because Reporter declares it so, not because anything here awaits.
@@ -62,7 +94,7 @@ export default class FullRunReporter implements Reporter {
       `${this.skipped} skipped`,
       ...(this.failed > 0 ? [`${this.failed} failed`] : []),
     ].join(', ');
-    const coverage = `${this.covered.size}/${EXPECTED.length} fixtures`;
+    const coverage = `${this.covered.size}/${EXPECTED.length} fixtures, ${this.scope()}`;
 
     if (notRun.length === 0 && noFootage.length === 0) {
       // "Comparable" is a claim about the denominator, not about the run. Saying
@@ -72,8 +104,18 @@ export default class FullRunReporter implements Reporter {
         this.failed > 0
           ? `Coverage is complete, but ${this.failed} failed — fix before quoting this count.`
           : 'Comparable.';
+
+      // Only the full scope re-runs the diagnostic specs, and those specs ARE
+      // the source of the §4 tables. Saying so on both lines is how a reader
+      // notices the tables have gone stale relative to the code: a long run of
+      // fast-scope passes means nothing has re-measured them.
+      const tables =
+        this.scope() === 'full'
+          ? 'Diagnostic specs re-ran: docs/SPEC.md §4 tables reflect this code.'
+          : 'Diagnostics did NOT run — docs/SPEC.md §4 tables are as stale as the last full run.';
+
       // eslint-disable-next-line no-console
-      console.log(`\ntest:cam — ${coverage}, ${counts}. ${verdict}`);
+      console.log(`\ntest:cam — ${coverage}, ${counts}. ${verdict}\n${tables}`);
       return;
     }
 

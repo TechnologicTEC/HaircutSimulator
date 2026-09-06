@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:cam": "playwright test",
+    "test:cam:fast": "playwright test mirror.spec.ts",
     "vendor": "node scripts/vendor-mediapipe.mjs"
   },
   "dependencies": {

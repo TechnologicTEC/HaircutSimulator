@@ -35,6 +35,60 @@ Fixtures live in `tests/fixtures/camera/`. They are video of real people's faces
 command, so the set is rebuildable from the source footage without the footage being in the
 repo.
 
+## Estimate to decide what to measure, not what to build
+
+**Four plans in this project have rested on an estimate that measurement then moved.** Each
+estimate was reasonable and each was wrong by enough to change the decision:
+
+| Estimated | Measured | What changed |
+|---|---|---|
+| Adaptive landmark rate would be cheap | 27.47ms mean, 233ms worst | Built, measured, reverted |
+| Half the landmarker miss rate was self-inflicted | ~10 points, not a doubling | A rolling window held half the clip |
+| Clamping cost 60% / 85.6% | 0.186 ± 0.217 / 0.300 ± 0.323 | Those were near the maximum; the knee's justification shrank |
+| Suite time was ~16–20 min of startup | 20.3 min settle, ~6.3 min startup | The planned fix attacked the smaller half |
+
+The rule: **an estimate is for deciding what to measure, not what to build.** It is legitimate
+to estimate in order to rank candidates, and illegitimate to carry that number into a design.
+The tell is a plan whose shape depends on a figure nobody has read off an instrument.
+
+Cheap to obey, because measurement is usually far cheaper than the build it would justify: the
+suite decomposition above took two greps and some arithmetic against a run that had already
+happened, and it redirected the whole change.
+
+## Two scopes: assertions, and the diagnostics
+
+**Every assertion in the camera suite is in `mirror.spec.ts`.** The other eight spec files
+contain zero `expect()` calls — they are diagnostic printers that generate the tables in
+`docs/SPEC.md` §4. That split is what makes a fast subset safe.
+
+| | Command | Covers | Time |
+|---|---|---|---|
+| Gate | `npm run test:cam:fast` | `mirror.spec.ts`, six fixtures | ~6 min |
+| Full | `npm run test:cam` | everything | ~26 min |
+
+`test:cam` keeps meaning the full run and the number that goes in commit messages. Renaming it
+to the fast subset would re-introduce exactly the drift the section below exists to stop.
+
+Use `test:cam:fast` while iterating; `test:cam` before committing, and whenever a §4 table is
+being regenerated. A single fixture is `CAM_PARTIAL=1 npx playwright test mirror --project=<name>`,
+about a minute — never quote its count.
+
+**Measured, so the trade is known.** Of the 26.6 min full run, **20.3 min is settle** — the
+`waitForTimeout` constants, read from source — and ~6.3 min is browser launch, page load,
+MediaPipe init and every assertion together, over ~174 page loads at ~2.2s each. Settle is
+76% of the runtime. Anything that attacks startup instead is attacking the smaller half.
+
+Two things deliberately **not** done:
+
+- **Parallel fixtures.** `workers: 1` is load-bearing. Two runs that overlapped with someone
+  using the app failed the frame-rate gate *and* the colour-drift invariant, and the same suite
+  passed 139/139 idle. Parallel fixtures would make the frame-rate assertion meaningless and
+  inject drift into every colour reading.
+- **Shorter settles.** Every constant traces to a measured error: 3s because Chrome loops the
+  fake-capture file and sampling across the loop point moved wobble from 800px to 4,400px; 14s
+  is two loops of the longest fixture; 8s because a rolling window read 36% and 72% for the
+  same config.
+
 ## The pass count means all six fixtures, or nothing
 
 `npm run test:cam` runs one project per fixture and its pass count goes into commit messages.
@@ -122,10 +176,33 @@ measurement.
   single reading was a real sample that happened to sit near one end of its range. **If a
   quantity is smoothed, lagged, or accumulated, a point estimate of it measures the lag at one
   instant.** Print the distribution and the latest reading together so the gap is visible.
+
+- **A tolerance goes against the sd of the STATISTIC, not the sd of its inputs.** The
+  feedback-invariant test compares two readings and was given a tolerance of "about 2× the
+  worst measured drift", using a single reading's sd of 0.0855. A difference of two readings has
+  sd `0.0855·√2 = 0.121`, so 0.2 was 1.65 sd and the test failed ~12% of the time — measured at
+  one failure in eight runs, at 0.207.
+
+  **The fix is never to widen the bound.** Widening it towards the effect being detected leaves
+  the test unable to tell signal from noise, which is the only thing it exists to do. Reduce the
+  noise in the statistic instead: averaging n readings cuts its sd by `√n`, which moved the same
+  0.2 from 1.65 sd to over 3 and passed 8/8 on the two worst fixtures.
 - **There is no D7 verdict to assert, and adding one is not a test change.** The bands overlap
   on both chroma and lightness, and the deciding problem is not the overlap — it is that the
   set holds one unpigmented subject, so the error rate for the case that matters is
   unmeasurable (ADR 0005). Assert the measurement, never a verdict derived from it.
+
+### curly-blonde intermittently has no colour reading at all
+
+Its hair sample count dips under `MIN_USABLE_SAMPLES` (256) from time to time, and the reading
+declines rather than inventing a colour from too few pixels. **That is D8 and D10 working as
+specified, not a fault** — but it means any assertion of the form "a colour is available right
+now" will flake on that fixture, and three separate tests tripped over it in consecutive runs
+before the cause was recognised as one thing rather than three flakes.
+
+Assert that a reading *is produced* — poll for it — never that one exists at an arbitrary
+instant. And put the observed values in the failure message: the first of those three failures
+reported no numbers and passed on retry, so there was nothing left to diagnose.
 
 ### Face detection is not uniform across the set
 

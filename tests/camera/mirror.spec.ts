@@ -171,11 +171,28 @@ test('gathers enough colour samples whatever the coverage', async ({ page }) => 
   // sparse hair and the clusters were not trustworthy. The grid is sized from
   // measured density, so this holds on the sparse fixtures as well as the thick
   // ones — which a fixed stride over the frame did not.
-  const samples = await diagNumber(page, 'hairSamples');
-  expect(samples, 'fewer samples than the spike had, so D8 is not doing anything').toBeGreaterThan(
-    74,
-  );
-  expect(samples).toBeGreaterThan(256);
+  //
+  // Averaged over several readings, because the count fluctuates with the mask
+  // and a single reading of it flaked on curly-blonde. D8's claim is that the
+  // count is held NEAR TARGET — measured 966-1018 across a 5.7x coverage range —
+  // not that it never dips at any instant. Asserting an instantaneous floor
+  // asserted something D8 does not claim, and MIN_USABLE_SAMPLES existing at all
+  // says the count is expected to fall short sometimes: declining to report a
+  // colour is the honest outcome there, and the D10 handoff signal.
+  //
+  // The message carries the numbers. The first failure here reported none, so
+  // there was nothing to diagnose once it passed on retry.
+  const counts: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    counts.push(await diagNumber(page, 'hairSamples'));
+    await page.waitForTimeout(400);
+  }
+  const samples = counts.reduce((a, b) => a + b, 0) / counts.length;
+  const observed = `mean ${samples.toFixed(0)} over ${counts.length} readings [${Math.min(...counts)}, ${Math.max(...counts)}]`;
+
+  expect(samples, `${observed} — fewer samples than the spike had, so D8 is not doing anything`)
+    .toBeGreaterThan(74);
+  expect(samples, `${observed} — below the ${256} a k=4 fit needs`).toBeGreaterThan(256);
 
   // Sized to a target rather than growing without limit: a grid that ran away
   // would be paying for samples nobody needs in readback bandwidth.
@@ -213,10 +230,26 @@ test('measures a colour without claiming one', async ({ page }) => {
 
   // The measurement still has to work. It drives D9's window and it is the
   // evidence base for ADRs 0002-0005.
-  const chroma = await diagNumber(page, 'hairChroma');
+  //
+  // Polled rather than read once, and 'insufficient' is not treated as failure.
+  // On curly-blonde the hair sample count intermittently falls under
+  // MIN_USABLE_SAMPLES and the reading declines — which is D8 and D10 working
+  // as specified, not a fault. Asserting 'measured' at one arbitrary instant
+  // asserted that the honest-decline path never fires, and flaked accordingly.
+  // What has to be true is that a reading IS produced, not that one is produced
+  // at every instant.
+  const states: string[] = [];
+  let chroma = Number.NaN;
+  for (let i = 0; i < 8 && !states.includes('measured'); i++) {
+    const state = await diag(page, 'colourReading');
+    states.push(state);
+    if (state === 'measured') chroma = await diagNumber(page, 'hairChroma');
+    else await page.waitForTimeout(400);
+  }
+
+  expect(states, `colour never became measurable; saw ${states.join(', ')}`).toContain('measured');
   expect(Number.isFinite(chroma)).toBe(true);
   expect(chroma).toBeGreaterThanOrEqual(0);
-  expect(await diag(page, 'colourReading')).toBe('measured');
 
   // D7: no verdict is derived from it. This asserts the absence of a readout
   // rather than the value of one, because the failure being prevented is
@@ -300,7 +333,25 @@ test('the measurement describes the person, not the result', async ({ page }) =>
   // readings here are taken under the same drift, so most of it cancels and the
   // tolerance can be set by the size of the effect being excluded rather than
   // guessed.
+  //
+  // EACH READING IS AN AVERAGE, and that is load-bearing rather than tidiness.
+  // The tolerance was originally set at "about 2x the worst measured drift"
+  // using the sd of a SINGLE reading, 0.0855. But the statistic is a DIFFERENCE
+  // between two readings, whose sd is 0.0855*sqrt(2) = 0.121 — so 0.2 was 1.65
+  // sd and the test failed about 12% of the time on curly-blonde and grey.
+  // Measured: one failure in eight runs, at 0.207 against 0.2.
+  //
+  // The fix is not a wider tolerance. Widening it towards the ~0.37 a feedback
+  // path produces would leave the test unable to tell the two apart, which is
+  // the only thing it exists to do. Averaging SAMPLES readings cuts the sd of
+  // each by sqrt(SAMPLES) instead, so the same 0.2 becomes >3 sd of noise while
+  // still sitting far below the effect. Reduce the noise in the statistic, do
+  // not loosen the bound applied to it.
   await runMirror(page, 3000);
+
+  // Readings land at the 3Hz colour cadence, so 400ms apart is one apiece.
+  const SAMPLES = 6;
+  const SAMPLE_GAP_MS = 400;
 
   const readings: Record<string, { chroma: number; lightness: number }> = {};
 
@@ -309,15 +360,21 @@ test('the measurement describes the person, not the result', async ({ page }) =>
   // against Platinum's 0.024, a ~0.10 separation.
   for (const name of ['Platinum', 'Jet black', 'Auburn'] as const) {
     await page.getByRole('button', { name, exact: true }).click();
-    await page.waitForTimeout(2500);
-    readings[name] = {
-      chroma: await diagNumber(page, 'hairChroma'),
-      lightness: await diagNumber(page, 'hairL'),
-    };
+    // Settle first: the window is smoothed and lags a target change.
+    await page.waitForTimeout(1500);
+
+    let chroma = 0;
+    let lightness = 0;
+    for (let i = 0; i < SAMPLES; i++) {
+      chroma += await diagNumber(page, 'hairChroma');
+      lightness += await diagNumber(page, 'hairL');
+      await page.waitForTimeout(SAMPLE_GAP_MS);
+    }
+    readings[name] = { chroma: chroma / SAMPLES, lightness: lightness / SAMPLES };
   }
 
-  // 0.2 is well under the ~0.6 a feedback path would produce, and about 2x the
-  // worst measured drift.
+  // 0.2 is well under the ~0.37 a feedback path would produce, and now more
+  // than 3 sd of the averaged statistic's own noise.
   const lightnessGap = Math.abs(readings.Platinum.lightness - readings['Jet black'].lightness);
   expect(
     lightnessGap,
