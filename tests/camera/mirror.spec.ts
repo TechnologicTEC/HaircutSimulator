@@ -143,6 +143,43 @@ async function medianFps(page: Page): Promise<number> {
   return samples[Math.floor(samples.length / 2)];
 }
 
+/**
+ * Poll a diagnostic until it reports a usable value, and say what was seen.
+ *
+ * A colour reading declines rather than inventing one when the hair sample
+ * count dips under MIN_USABLE_SAMPLES — D8 and D10 working as specified, not a
+ * fault — so anything of the form "a reading exists right now" flakes on the
+ * fixtures where that happens. `curly-blonde` is the documented case, but
+ * `thin-receding-grey` and `thick-straight-dark` have each produced it too.
+ *
+ * Returns the best value seen rather than the last, and reports the attempt
+ * count, because a failure that says only "not numeric" leaves nothing to
+ * diagnose — which is exactly how this flake stayed unrecognised across three
+ * separate tests.
+ */
+async function pollForReading(
+  page: Page,
+  name: string,
+  timeoutMs = 12_000,
+  intervalMs = 400,
+): Promise<{ best: number; attempts: number; elapsedMs: number }> {
+  const started = Date.now();
+  let best = 0;
+  let attempts = 0;
+
+  while (Date.now() - started < timeoutMs) {
+    attempts += 1;
+    const parsed = Number.parseFloat(await diag(page, name));
+    if (Number.isFinite(parsed)) {
+      if (parsed > best) best = parsed;
+      if (best > 0) break;
+    }
+    await page.waitForTimeout(intervalMs);
+  }
+
+  return { best, attempts, elapsedMs: Date.now() - started };
+}
+
 /** Start the mirror and wait until it is actually producing frames. */
 async function runMirror(page: Page, settleMs = 3000): Promise<void> {
   await page.goto('/');
@@ -293,8 +330,19 @@ test('measures colour against skin, and keeps the mask on the GPU while doing it
 
   // D6 needs a skin reference from the same frame. No reference, no measurement
   // — and silently falling back to an absolute reading is the failure mode.
-  const skinSamples = await diagNumber(page, 'skinSamples');
-  expect(skinSamples, 'no face-skin samples, so D6 has no reference').toBeGreaterThan(0);
+  //
+  // Polled, not sampled at an instant. A reading declines rather than inventing
+  // a colour when the sample count dips under MIN_USABLE_SAMPLES, which is D8
+  // and D10 working as specified — so the question is whether a reference is
+  // ever produced, not whether one happens to exist at the moment of the read.
+  // Sampling this at an instant flaked on three different fixtures across this
+  // session alone.
+  const skinSamples = await pollForReading(page, 'skinSamples');
+  expect(
+    skinSamples.best,
+    `no face-skin samples in ${skinSamples.attempts} readings over ` +
+      `${(skinSamples.elapsedMs / 1000).toFixed(1)}s, so D6 never had a reference`,
+  ).toBeGreaterThan(0);
 
   // The D1 guard again, restated for the colour path specifically. Colour
   // sampling is the most tempting place to reintroduce a readback, because
@@ -305,9 +353,12 @@ test('measures colour against skin, and keeps the mask on the GPU while doing it
   // The face-skin class covers lips, eyes and brows — measured, see SPEC 4.2 —
   // so the reference excludes them. If this ever reads 0 the exclusion has
   // stopped running, most likely because the face geometry went missing.
-  const slotsInFeature = await diagNumber(page, 'slotsInFeature');
-  expect(slotsInFeature, 'no slots landed in a facial feature, so nothing is being excluded')
-    .toBeGreaterThan(0);
+  const slotsInFeature = await pollForReading(page, 'slotsInFeature');
+  expect(
+    slotsInFeature.best,
+    `no slots landed in a facial feature in ${slotsInFeature.attempts} readings, so nothing ` +
+      'is being excluded',
+  ).toBeGreaterThan(0);
 });
 
 test('measures a colour without claiming one', async ({ page }) => {
@@ -554,14 +605,33 @@ test('the measurement describes the person, not the result', async ({ page }) =>
     // Settle first: the window is smoothed and lags a target change.
     await page.waitForTimeout(1500);
 
-    let chroma = 0;
-    let lightness = 0;
-    for (let i = 0; i < SAMPLES; i++) {
-      chroma += await diagNumber(page, 'hairChroma');
-      lightness += await diagNumber(page, 'hairL');
+    // Declined readings are skipped, not counted and not fatal. A reading
+    // declines when the hair sample count dips under MIN_USABLE_SAMPLES, which
+    // is D8 and D10 working as specified; averaging through it with
+    // diagNumber() threw "not numeric" on three different fixtures this
+    // session. The sample count still has to be met, because the 0.2 tolerance
+    // below is 3 sd of the AVERAGE of six readings, not of one.
+    const chromas: number[] = [];
+    const lightnesses: number[] = [];
+    const deadline = Date.now() + SAMPLES * SAMPLE_GAP_MS * 4;
+    while (chromas.length < SAMPLES && Date.now() < deadline) {
+      const c = Number.parseFloat(await diag(page, 'hairChroma'));
+      const l = Number.parseFloat(await diag(page, 'hairL'));
+      if (Number.isFinite(c) && Number.isFinite(l)) {
+        chromas.push(c);
+        lightnesses.push(l);
+      }
       await page.waitForTimeout(SAMPLE_GAP_MS);
     }
-    readings[name] = { chroma: chroma / SAMPLES, lightness: lightness / SAMPLES };
+
+    expect(
+      chromas.length,
+      `only ${chromas.length} of ${SAMPLES} readings on ${name} were measurable, so the ` +
+        'average is noisier than the tolerance below assumes',
+    ).toBe(SAMPLES);
+
+    const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
+    readings[name] = { chroma: mean(chromas), lightness: mean(lightnesses) };
   }
 
   // 0.2 is well under the ~0.37 a feedback path would produce, and now more
