@@ -656,9 +656,23 @@ different claims, and the diagnostics strip could only ever make the first. The 
 ceiling** row now reads the second; `?res=max` asks for 4K, which any camera answers with its
 own maximum, and `?res=any` sends no size constraint at all as a cross-check.
 
-The device ceiling on the target machine is not recorded here, because it cannot be measured
-from a fixture. The fake device reports its file's size as its ceiling, which is correct and
-useless. That measurement needs the real camera.
+**Measured on the target machine: ceiling 1920x1080 @ 30fps, negotiated 1920x1080 @ 30fps.**
+So 640x480 was never a hardware limit — it was this app's own constraint, carried unrevisited
+from Spike 2. The default is now 1920x1080 `ideal`, capped there rather than asking for the
+maximum, because 1080p is the resolution that was actually measured and 4K is four times these
+pixels with nothing behind it.
+
+The fixtures are unaffected and so is every other number in section 4: Chrome's fake capture
+cannot exceed its file's own size, and the six fixtures are 640x480. The suite still measures
+640x480. **Section 4's numbers therefore no longer describe what the app negotiates on real
+hardware**, which is a gap to close when a fixture set at 1080p exists, not a contradiction to
+resolve now.
+
+**The ceiling row is only trustworthy under `?res=max`.** Measured on the same hardware,
+`?res=any` reported a ceiling of 640x480 while negotiating 1920x1080 — a ceiling below the
+negotiated size, which cannot be true. Chrome appears to report the device's default format
+rather than its capabilities when no size is constrained. This is a second instance of the
+shape in section 4.7's own lesson: what an API reports depends on what was asked of it.
 
 ### Unrelated lead, recorded rather than chased
 

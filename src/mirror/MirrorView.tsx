@@ -192,6 +192,14 @@ export function MirrorView() {
               offer. The two being equal is not evidence the camera is limited —
               it is evidence the ask was honoured, which is a different claim.
               ?res=max to see the ceiling.
+
+              This row is only trustworthy under ?res=max. Measured on real
+              hardware: ?res=max reports ceiling 1920x1080 and negotiates
+              1920x1080, but ?res=any reports a ceiling of 640x480 while
+              negotiating 1920x1080 — a ceiling below the negotiated size, which
+              cannot be true. Chrome appears to describe the device's default
+              format rather than its capabilities when no size is constrained.
+              Read the ceiling from a ?res=max run and nothing else.
             */}
             <Diag
               label="Camera ceiling"

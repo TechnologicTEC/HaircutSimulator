@@ -68,16 +68,29 @@ export interface CameraResolution {
 }
 
 /**
- * 640x480 is the resolution every number in SPEC §4 was measured at.
+ * 1920x1080, raised from the 640x480 the original spike picked.
  *
- * It came from the original spike and is `ideal`, not `exact`, so it is a
- * preference the camera is free to ignore — and does not: measured, Chrome
- * honours it by scaling a higher-resolution source *down*. That cuts both ways.
- * It is why the constraint is the thing to change to test a higher resolution,
- * and it is why a fake-capture fixture at 1080p still arrives at 640x480 unless
- * this is overridden.
+ * Measured before changing it (SPEC §4.7). Inference does not scale with input
+ * resolution — the model runs at 256x256 whatever it is given, so only the
+ * input resize and the mask upscale grow: +1.6ms across 6.75x the pixels. Render
+ * does scale and is irrelevant at 0.72ms. Total GPU at 1080p with the recolour
+ * on is 20.1ms of the 33.3ms budget, against 18.0ms at 640x480.
+ *
+ * The old value was not a camera limit. It was this constraint, unrevisited, and
+ * the canvas backing store is sized from whatever comes back — so at 640x480 the
+ * canvas was being stretched 1.5x at DPR 1 before it reached the eye, and 2-3x
+ * on a typical laptop. That was the reported softness.
+ *
+ * `ideal`, not `exact`, so a camera that cannot do 1080p negotiates down instead
+ * of failing. Capped at 1080p rather than asking for the maximum: 1080p is what
+ * was measured, and 4K is four times these pixels with no measurement behind it.
+ *
+ * Every other number in SPEC §4 was measured at 640x480 and still is — the
+ * fixtures are 640x480 files and Chrome's fake capture cannot exceed a file's
+ * own size, so the test suite is unaffected by this. Do not read §4 as
+ * describing what the app now negotiates on real hardware.
  */
-export const DEFAULT_RESOLUTION: CameraResolution = { width: 640, height: 480 };
+export const DEFAULT_RESOLUTION: CameraResolution = { width: 1920, height: 1080 };
 
 export function cameraConstraints(
   resolution: CameraResolution | null = DEFAULT_RESOLUTION,
