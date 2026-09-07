@@ -186,16 +186,26 @@ and the whole range moves to where the target lives.
 ### Preset lightness envelopes: width is anchored, level is not
 
 **Rule: a preset's lightness envelope is as wide as the window it maps from, and its level stays
-whatever was approved by eye.** Widen downward, hold the highlight. Seven presets sit at 0.350;
-silver is exempt, below.
+whatever was approved by eye.** Widen downward, hold the highlight. Seven presets sit at
+**0.368**; silver is exempt, below.
 
-**Know which width you are matching.** The shader divides by `uRange`, which is percentiles of
-the **normalised** samples — mean **0.368** across the four sound fixtures. The raw mean is
-**0.349**. The shipped envelopes are at 0.350, so the realised slope is **0.95**, not 1.00, and
-reaches 1.00 only if SPEC §8 is fixed. That value was also carried forward from an estimate that
-predated the measurement and coincides with the raw column rather than being derived from it —
-trap 5, inside the change written to avoid it. Neither 0.350 nor 0.368 is settled; check D9
-before treating either as an anchor.
+**Know which width you are matching — there are two and they differ by 5%.** The shader divides
+by `uRange`, percentiles of the **normalised** samples, mean **0.368** across the four sound
+fixtures (SPEC §4.8). The raw mean is **0.349**. Since `u = (raw pixel L − uRange.low) / width`,
+the slope against the actual frame pixels is envelope width over the *normalised* width, so
+0.368 is unit slope today.
+
+**This first shipped at 0.350 and that is a trap-5 entry, kept deliberately.** 0.350 was carried
+forward from a "~0.35" that predated the measurement; the floors were computed from it and the
+table was then read as agreeing rather than as the source. It coincides with the raw column, so
+the realised slope was 0.95 while the write-up said 1.00. **The tell: the number existed before
+the instrument did.** When a value survives a measurement unchanged, establish whether it was
+derived from it or merely compatible with it, and say which.
+
+**§8 still forces a re-check, in the other direction.** No width is correct both before and after
+that fix. After it the denominator becomes the raw 0.349 and 0.368 renders at 1.054 — amplifying,
+where 0.350 was compressive. 0.368 is chosen so the value being judged is correct in the state it
+is judged in.
 
 **Why width is anchorable.** Envelope width over window width *is* the mapping's slope, and unit
 slope is what preserves per-pixel contrast instead of compressing or amplifying it. Presets
@@ -203,7 +213,7 @@ spanned 0.18–0.26 against windows of 0.33–0.39, so every recolour compressed
 contrast by about a third.
 
 **The reason is NOT "real hair spans 0.35".** That is an appeal to a measurement in the wrong
-space. The 0.35 is the §4.6 p5–p95 *window* width, and it enters as the slope's denominator.
+space. The window width enters as the slope's denominator, not as a fact about hair.
 
 **Why level cannot anchor, and what happens if you try.** Within-shade spread beats the
 between-shade signal: raw p5 across three blonde fixtures runs **0.211–0.398**, and p5 is shadow
@@ -213,19 +223,19 @@ jet. Only width.
 
 **The space caveat.** Window widths are D6-normalised; envelopes are absolute output lightness.
 The residual scales widths rather than offsetting them (it is multiplicative), and the ratio is
-measured per fixture in SPEC §4.8: **0.886–0.992 on five of six, 0.653 on `curly-blonde`** —
+measured per fixture in SPEC §4.8: **0.889–0.991 on five of six, 0.663 on `curly-blonde`** —
 whose raw width is normal and whose normalised width is inflated by the skin reference that is
 already the worst thing about that fixture. Near 1, so the anchor carries between the spaces.
 
 **The anchor is conditional on the current shader space mismatch (SPEC §8).** The shader compares
-a raw pixel lightness against a normalised window, so 0.350 is a normalised width. If §8 is
-fixed, `t` is computed differently, the slope changes by the §4.8 ratio, and **the envelopes must
-be re-derived in that same change** — up to 11% on five fixtures, 35% on `curly-blonde`. §8 says
+a raw pixel lightness against a normalised window, so 0.368 is that normalised width. If §8 is
+fixed, `t` is computed differently, the denominator becomes the raw 0.349, and **the envelopes
+must be re-derived in that same change** — up to 11% on five fixtures, 34% on `curly-blonde`. §8 says
 so at its own end too, so the fix cannot silently invalidate this.
 
 **Silver is exempt, and the exemption is enforced by a test.** Its floor is held at 0.52 because
 0.46–0.68 read as **mousy brown** against warm skin — a finding SPEC records as one no instrument
-would have caught and no test could have anticipated. Widening it would put the floor at 0.39,
+would have caught and no test could have anticipated. Widening it would put the floor at 0.372,
 below a value already judged wrong. The reason generalises: at peak chroma 0.011 lightness
 carries the whole perception of the shade, so a near-achromatic preset cannot spend level to buy
 contrast. Jet is *not* exempt despite the same shape of history — it has chroma to carry it.

@@ -145,29 +145,56 @@ export interface HairTarget {
  *
  * LIGHTNESS ENVELOPE WIDTH IS ANCHORED. LEVEL IS NOT, AND CANNOT BE.
  *
- * Every preset used to span 0.18-0.26 of lightness. Seven now span 0.350,
+ * Every preset used to span 0.18-0.26 of lightness. Seven now span 0.368,
  * widened downward with the highlight held, because WIDTH is the one thing about
  * an envelope that a measurement can fix. Silver is exempt at 0.22; its reason
  * is beside the preset.
  *
- * WHERE 0.350 CAME FROM, STATED HONESTLY: NOT FROM THE TABLE BELOW.
+ * 0.368 IS THE NORMALISED COLUMN OF SPEC SECTION 4.8, AND THAT IS THE ONE THE
+ * SHADER DIVIDES BY.
  *
- * It was carried forward from a "~0.35" that predated the measurement, and every
- * floor was computed as `high - 0.35` before the table existed. It then landed
- * on the RAW column by coincidence -- across the four sound pigmented fixtures
- * the raw mean is 0.349 and the normalised mean is 0.368.
+ * `uRange` comes from `hair.lightnessLow/High`, which are percentiles of the
+ * D6-NORMALISED samples. Their mean across the four sound pigmented fixtures --
+ * excluding grey as sparse and curly-blonde as defective -- is 0.368. The raw
+ * mean is 0.349. Since the shader computes
  *
- * That matters, because the shader divides by `uRange`, which is percentiles of
- * the NORMALISED samples. So the denominator today is 0.368 and the realised
- * slope is 0.350 / 0.368 = 0.95 -- slightly compressive, reaching 1.00 only if
- * the section 8 mismatch is fixed and the denominator becomes the raw width.
+ *     u = (raw pixel L - uRange.low) / (uRange.high - uRange.low)
  *
- * This is SPEC's trap 5, an estimate standing in for a measurement, inside the
- * change written to avoid it. It is labelled rather than quietly corrected
- * because a number that coincides with a measurement is not the same as one
- * derived from it, and the envelopes are being judged at 0.95 slope. Choosing
- * between 0.350 (raw, correct once section 8 is fixed) and 0.368 (normalised,
- * correct today) is a live decision, not a settled anchor.
+ * and the ramp spans the envelope linearly over u, the slope with respect to the
+ * actual frame pixels is `envelope width / normalised window width`. At 0.368
+ * that is exactly 1.000 today.
+ *
+ * FIRST SHIPPED AT 0.350, WHICH WAS AN ESTIMATE THAT COINCIDED WITH THE RAW MEAN.
+ *
+ * Kept here because how the number was nearly set matters more than the number.
+ * 0.350 was carried forward from a "~0.35" that predated the measurement -- the
+ * floors were computed as `high - 0.35` and the table was then read as agreeing
+ * rather than as the source. It landed on the raw column (0.349) by coincidence
+ * and not on the normalised one, giving a realised slope of 0.95: compressive,
+ * and presented as unit slope. That is SPEC's trap 5 inside the change written
+ * to avoid it, and the tell was that the number existed before the instrument
+ * did. Approving it by eye would have ratified an estimate and left eight values
+ * anchored to nothing.
+ *
+ * WHAT SECTION 8 DOES TO THIS, STATED PRECISELY, BECAUSE IT IS NOT SYMMETRIC.
+ *
+ * There is no width that is correct both before and after the section 8 fix; the
+ * two differ by the 4.8 ratio, about 5%. What 0.368 buys is that the value being
+ * judged is correct in the state it is being judged in.
+ *
+ * After the fix the shader compares like with like, so the denominator becomes
+ * the RAW width 0.349 -- whether the fix normalises the pixel or de-normalises
+ * the window, the arithmetic is the same -- and 0.368 would render at slope
+ * 1.054, mildly amplifying, where 0.350 would render at 1.003. So section 8 still
+ * triggers a re-check; it flips the error from compressive to amplifying rather
+ * than removing it.
+ *
+ * The one reading under which 0.368 needs no re-check is if contrast should be
+ * preserved in NORMALISED space rather than in the frame's own -- restoring the
+ * hair's contrast rather than the room's, which is what D6 exists to do
+ * elsewhere. That is a real position and it is not the one recorded here, since
+ * per-pixel contrast has always meant contrast against the source frame. Settle
+ * it when section 8 is settled; it is the same decision.
  *
  * Why width is anchorable: the shader divides a pixel's offset into the window
  * by the window's width and reads the ramp at that position, so
@@ -188,41 +215,39 @@ export interface HairTarget {
  * LIGHTER than dark blonde. Envelope levels therefore stay at the values
  * approved by eye, and only their floors move.
  *
- * THE WINDOW WIDTH IS MEASURED IN A DIFFERENT SPACE FROM THE ENVELOPE.
+ * THE TWO WIDTHS DIFFER BY THE SKIN RESIDUAL, WHICH IS WHY THE COLUMN MATTERS.
  *
- * The 0.35 comes from the SPEC section 4.6 window widths, which are p5-p95 of
- * D6-NORMALISED lightness. An envelope is absolute output lightness in OKLab.
- * The two differ by the subject's own skin residual — `subject skin / canonical
- * skin`, which SPEC section 8 records as unquantified and larger in L. It is
- * multiplicative, so it SCALES a width rather than offsetting it, and the ratio
- * of the two widths is the whole of the gap. Measured, per fixture, as a session
- * distribution (raw width / normalised width):
+ * An envelope is absolute output lightness in OKLab; a window width is p5-p95 of
+ * D6-NORMALISED lightness. The two differ by the subject's own skin residual --
+ * `subject skin / canonical skin`, which SPEC section 8 records as unquantified
+ * and larger in L. It is multiplicative, so it SCALES a width rather than
+ * offsetting it, and the ratio of the two widths is the whole of the gap.
+ * Measured per fixture as a session distribution (raw / normalised, then ratio):
  *
- *   thick-straight-dark  0.352 / 0.369   0.954 +/- 0.012
- *   thin-receding-grey   0.233 / 0.254   0.918 +/- 0.025
- *   dark-blonde          0.361 / 0.364   0.992 +/- 0.020
- *   blonde               0.347 / 0.393   0.886 +/- 0.049
- *   curly-blonde         0.364 / 0.561   0.653 +/- 0.060
- *   long-brown           0.334 / 0.345   0.967 +/- 0.039
+ *   thick-straight-dark  0.354 / 0.370   0.954 +/- 0.012
+ *   thin-receding-grey   0.236 / 0.257   0.918 +/- 0.022
+ *   dark-blonde          0.361 / 0.365   0.991 +/- 0.016
+ *   blonde               0.348 / 0.392   0.889 +/- 0.046
+ *   curly-blonde         0.371 / 0.562   0.663 +/- 0.065
+ *   long-brown           0.331 / 0.341   0.970 +/- 0.036
  *
- * Near 1 on five of six, so the anchor carries between the spaces. The ratio's
- * own sd is far smaller than either width's, which is the multiplicative model
- * confirming itself: the two widths move together.
+ * The ratio's own sd is far smaller than either width's, which is the
+ * multiplicative model confirming itself: the two widths move together. Two
+ * independent six-fixture runs agree to within 0.010 on every fixture.
  *
- * curly-blonde is the exception at 0.653, and its RAW width (0.364) is in line
- * with the other five — the inflation is in the normalised width. That is its
+ * curly-blonde is the exception at 0.663, and its RAW width (0.371) is in line
+ * with the other five -- the inflation is in the normalised width. That is its
  * skin reference, already the worst in the set on every other measure (SPEC
  * sections 4.4, 4.6 and 8), not a property of the subject.
  *
  * THE ANCHOR IS CONDITIONAL ON THE SECTION 8 SPACE MISMATCH.
  *
- * The shader currently compares a RAW pixel lightness against a NORMALISED
- * window, so the slope it actually realises is `envelope / normalised window`
- * and 0.35 is the normalised width. If section 8 is fixed, the denominator
- * becomes the raw width, the slope changes by the ratio above, and these
- * envelopes have to be re-derived — by up to 11% on five fixtures and 35% on
- * curly-blonde. Fixing that item means redoing this one, and the widths are not
- * to be treated as settled until it is.
+ * The shader compares a RAW pixel lightness against a NORMALISED window, so the
+ * slope it realises is `envelope / normalised window` and 0.368 is that
+ * normalised width. If section 8 is fixed the denominator becomes the raw width,
+ * so these envelopes have to be re-derived -- by up to 11% on five fixtures and
+ * 34% on curly-blonde. Fixing that item means redoing this one, and the widths
+ * are not to be treated as settled until it is.
  *
  * HUE CEILING TIGHTENS AS CHROMA RISES.
  *
@@ -236,8 +261,8 @@ export interface HairTarget {
  *
  * Interior stops sit linearly between the endpoints, so an envelope is fully
  * described by its floor and ceiling and the end slope the extension reads is
- * the envelope width itself — 0.350 on every preset now, where it was 0.180 to
- * 0.260.
+ * the envelope width itself — 0.368 on seven presets and 0.220 on silver, where
+ * the range was 0.180 to 0.260 before.
  *
  * An earlier draft widened all eight envelopes by 0.02–0.06 for no reason and
  * the tests caught it, because jet's highlight rose far enough to stop being
@@ -258,8 +283,8 @@ export interface HairTarget {
  * THAT 0.49 IS A SPACING CONVENTION, NOT AN ANCHOR. Nothing measures it and
  * nothing could -- level is the quantity these fixtures cannot settle. It is an
  * even-spacing rule applied to one preset because that preset had a reported
- * fault, and the other seven floors do not obey it: sorted, they gap 0.08 /
- * 0.08 / 0.03 / 0.11 / 0.08 / 0.07 / 0.01. Read it as a tie-break between
+ * fault, and the other seven floors do not obey it: sorted, they gap 0.080 /
+ * 0.080 / 0.030 / 0.110 / 0.080 / 0.070 / 0.028. Read it as a tie-break between
  * plausible values; if it reads wrong by eye there is no measurement to defend
  * it.
  *
@@ -272,9 +297,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'jet',
     name: 'Jet black',
     stops: [
-      { t: 0.0, L: 0.06, hueDeg: 53, chroma: 0.011 },
-      { t: 0.45, L: 0.2175, hueDeg: 57, chroma: 0.015 },
-      { t: 0.8, L: 0.34, hueDeg: 62, chroma: 0.018 },
+      { t: 0.0, L: 0.042, hueDeg: 53, chroma: 0.011 },
+      { t: 0.45, L: 0.2076, hueDeg: 57, chroma: 0.015 },
+      { t: 0.8, L: 0.3364, hueDeg: 62, chroma: 0.018 },
       { t: 1.0, L: 0.41, hueDeg: 67, chroma: 0.011 },
     ],
   },
@@ -282,9 +307,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'darkbrown',
     name: 'Dark brown',
     stops: [
-      { t: 0.0, L: 0.14, hueDeg: 46, chroma: 0.028 },
-      { t: 0.45, L: 0.2975, hueDeg: 52, chroma: 0.038 },
-      { t: 0.8, L: 0.42, hueDeg: 56, chroma: 0.045 },
+      { t: 0.0, L: 0.122, hueDeg: 46, chroma: 0.028 },
+      { t: 0.45, L: 0.2876, hueDeg: 52, chroma: 0.038 },
+      { t: 0.8, L: 0.4164, hueDeg: 56, chroma: 0.045 },
       { t: 1.0, L: 0.49, hueDeg: 60, chroma: 0.031 },
     ],
   },
@@ -292,9 +317,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'chestnut',
     name: 'Chestnut',
     stops: [
-      { t: 0.0, L: 0.22, hueDeg: 40, chroma: 0.038 },
-      { t: 0.45, L: 0.3775, hueDeg: 45, chroma: 0.052 },
-      { t: 0.8, L: 0.5, hueDeg: 49, chroma: 0.062 },
+      { t: 0.0, L: 0.202, hueDeg: 40, chroma: 0.038 },
+      { t: 0.45, L: 0.3676, hueDeg: 45, chroma: 0.052 },
+      { t: 0.8, L: 0.4964, hueDeg: 49, chroma: 0.062 },
       { t: 1.0, L: 0.57, hueDeg: 54, chroma: 0.042 },
     ],
   },
@@ -302,9 +327,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'auburn',
     name: 'Auburn',
     stops: [
-      { t: 0.0, L: 0.25, hueDeg: 28, chroma: 0.053 },
-      { t: 0.45, L: 0.4075, hueDeg: 32, chroma: 0.071 },
-      { t: 0.8, L: 0.53, hueDeg: 37, chroma: 0.085 },
+      { t: 0.0, L: 0.232, hueDeg: 28, chroma: 0.053 },
+      { t: 0.45, L: 0.3976, hueDeg: 32, chroma: 0.071 },
+      { t: 0.8, L: 0.5264, hueDeg: 37, chroma: 0.085 },
       { t: 1.0, L: 0.6, hueDeg: 42, chroma: 0.058 },
     ],
   },
@@ -312,9 +337,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'darkblonde',
     name: 'Dark blonde',
     stops: [
-      { t: 0.0, L: 0.36, hueDeg: 56, chroma: 0.031 },
-      { t: 0.45, L: 0.5175, hueDeg: 62, chroma: 0.042 },
-      { t: 0.8, L: 0.64, hueDeg: 66, chroma: 0.05 },
+      { t: 0.0, L: 0.342, hueDeg: 56, chroma: 0.031 },
+      { t: 0.45, L: 0.5076, hueDeg: 62, chroma: 0.042 },
+      { t: 0.8, L: 0.6364, hueDeg: 66, chroma: 0.05 },
       { t: 1.0, L: 0.71, hueDeg: 70, chroma: 0.034 },
     ],
   },
@@ -322,9 +347,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'blonde',
     name: 'Blonde',
     stops: [
-      { t: 0.0, L: 0.51, hueDeg: 60, chroma: 0.041 },
-      { t: 0.45, L: 0.6675, hueDeg: 66, chroma: 0.055 },
-      { t: 0.8, L: 0.79, hueDeg: 70, chroma: 0.066 },
+      { t: 0.0, L: 0.492, hueDeg: 60, chroma: 0.041 },
+      { t: 0.45, L: 0.6576, hueDeg: 66, chroma: 0.055 },
+      { t: 0.8, L: 0.7864, hueDeg: 70, chroma: 0.066 },
       { t: 1.0, L: 0.86, hueDeg: 74, chroma: 0.045 },
     ],
   },
@@ -341,22 +366,22 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'platinum',
     name: 'Platinum',
     stops: [
-      { t: 0.0, L: 0.44, hueDeg: 72, chroma: 0.015 },
-      { t: 0.45, L: 0.5975, hueDeg: 77, chroma: 0.02 },
-      { t: 0.8, L: 0.72, hueDeg: 82, chroma: 0.024 },
+      { t: 0.0, L: 0.422, hueDeg: 72, chroma: 0.015 },
+      { t: 0.45, L: 0.5876, hueDeg: 77, chroma: 0.02 },
+      { t: 0.8, L: 0.7164, hueDeg: 82, chroma: 0.024 },
       { t: 1.0, L: 0.79, hueDeg: 86, chroma: 0.013 },
     ],
   },
-  // SILVER IS THE ONE EXEMPTION FROM THE 0.350 WIDTH ANCHOR. Floor held at
+  // SILVER IS THE ONE EXEMPTION FROM THE 0.368 WIDTH ANCHOR. Floor held at
   // 0.52, so it spans 0.22 and the mapping runs at slope 0.60 on this preset.
   //
   // Its envelope was raised from 0.46-0.68 to 0.52-0.74 on a recorded finding:
   // the lower range read as mousy brown against warm skin. SPEC D9 says of that
   // finding that perceptual lightness moved while measured lightness did not, so
   // no instrument would have caught it and no test could have been written in
-  // advance -- only looking at it. Widening to 0.350 would have put the floor at
-  // 0.39, BELOW a value already judged wrong, and rediscovering it by eye is the
-  // one outcome that is certainly not worth a judgement round.
+  // advance -- only looking at it. Widening to 0.368 would have put the floor at
+  // 0.372, BELOW a value already judged wrong, and rediscovering it by eye is
+  // the one outcome that is certainly not worth a judgement round.
   //
   // The exemption has a physical case rather than being a carve-out for a value
   // someone liked. At peak chroma 0.011 there is almost no pigment to read, so
@@ -365,7 +390,7 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
   // what the anchor buys, and a shade whose identity is its level cannot spend
   // level to buy it.
   //
-  // Jet is NOT exempted, though its floor moved 0.23 -> 0.06 and it too was
+  // Jet is NOT exempted, though its floor moved 0.23 -> 0.042 and it too was
   // raised once for being too black: it has chroma to carry it, and what happens
   // past its floor is the ramp extension's behaviour rather than the envelope's.
   {

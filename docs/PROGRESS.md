@@ -29,7 +29,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | Face landmarks | Done | 10Hz, 8.93ms per call; per-frame was measured and rejected (§4.3) |
 | Colour measurement | Done | Skin-relative in LMS before the cube root (D6), adaptive sampling (D8) |
 | Recolour | Done | Multi-tone ramp, chroma from the target, ramp extended past the window (D9) |
-| Preset envelopes | **Awaiting eye** | Seven widened 0.18–0.26 → 0.350, floors only; silver exempt (D9) |
+| Preset envelopes | **Awaiting eye** | Seven widened 0.18–0.26 → 0.368, floors only; silver exempt (D9) |
 | Colour picker | Done | Opens unselected. No suggestion, no ordering, no verdict (D7, ADR 0005) |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
 | Studio mode | **Not started** | `src/studio/` and `server/` are empty |
@@ -63,26 +63,30 @@ Ordered roughly by how much it blocks.
 
 **Awaiting judgement by eye (blocks the next colour change).**
 
-- **Seven lightness envelopes are widened to 0.350 and need looking at.** Applied, tested, not
+- **Seven lightness envelopes are widened to 0.368 and need looking at.** Applied, tested, not
   yet seen on a head. Width is anchored on the mapping's slope — envelope width over window
   width, where 1 preserves per-pixel contrast — and levels are unchanged except that floors
   drop. Silver is exempt and holds its floor at 0.52. D9 and the `hair-pipeline` skill carry the
   reasoning; SPEC §4.8 carries the measurement.
 
-  **Read this before judging: the presets are at 0.95 slope, not 1.00.** 0.350 is the *raw*
-  p5–p95 mean; the shader divides by the *normalised* width, mean 0.368. So the envelopes are
-  sized for the world after SPEC §8 is fixed and are 5% compressive today. 0.350 was also
-  carried forward from a pre-measurement estimate and coincides with the raw column rather than
-  being derived from it — trap 5, inside the change written to avoid it. Choosing 0.350 or 0.368
-  is still open; the alternative is a uniform +0.018 of width on seven presets.
+  **0.368 is the normalised column, which is the one `uRange` supplies, so the presets are at
+  unit slope as judged.** The raw mean is 0.349. An earlier revision shipped 0.350 and that is
+  kept in the record as a trap-5 entry rather than deleted — an estimate carried forward from
+  before the measurement, coinciding with the raw column, giving 0.95 slope while being described
+  as 1.00.
+
+  **§8 still forces a re-check, in the opposite direction.** No width is correct both before and
+  after that fix: afterwards the denominator becomes the raw 0.349 and 0.368 renders at 1.054,
+  amplifying, where 0.350 would have been 1.003. 0.368 is chosen so the value being judged is
+  correct in the state it is being judged in.
 
   **Two things to look at, in order of predicted risk:**
-  1. **Jet's floor moved 0.23 → 0.06**, and jet was raised from below once already for being
-     too black. The extension continues below 0.06 and clips at 0, so crushed blacks on the
+  1. **Jet's floor moved 0.23 → 0.042**, and jet was raised from below once already for being
+     too black. The extension continues below 0.042 and clips at 0, so crushed blacks on the
      darkest 5% are the thing to look for. Not exempted, because jet has chroma to carry it and
      the extension's behaviour past the floor is a separate question.
-  2. **Blonde's floor moved 0.60 → 0.51.** Whether black hair asking to see itself blonde still
-     reads blonde is the headline case, and 0.51 is a midtone.
+  2. **Blonde's floor moved 0.60 → 0.492.** Whether black hair asking to see itself blonde still
+     reads blonde is the headline case, and 0.492 is a midtone.
 
   Silver was the top risk and is no longer in the list: its floor stays at 0.52, the value set
   after 0.46–0.68 read as mousy brown. The exemption is physical — at peak chroma 0.011
@@ -93,8 +97,8 @@ Ordered roughly by how much it blocks.
   the ramp instead of collapsing to 0.03 at the lowlight where they collided. `darkbrown`'s
   highlight also moved 0.47 → 0.49, the midpoint between jet's 0.41 and chestnut's 0.57, so it
   is 0.08 from each. **That 0.49 is a spacing convention, not an anchor** — nothing measures it,
-  the other floors do not obey the same spacing (0.08 / 0.08 / 0.03 / 0.11 / 0.08 / 0.07 /
-  0.01), and it is a tie-break applied to one preset because that preset had a reported fault.
+  the other floors do not obey the same spacing (0.080 / 0.080 / 0.030 / 0.110 / 0.080 / 0.070 /
+  0.028), and it is a tie-break applied to one preset because that preset had a reported fault.
   Chroma deliberately not touched — at 0.045 it is already at what `long-brown` measures. Judge
   alongside the width change, not separately.
 
@@ -141,6 +145,12 @@ Ordered roughly by how much it blocks.
   the skin-tone residual, now bounded. What is still unmeasured is what it does to *rendered*
   output.
 
+  Two things filed against it there, neither a conclusion: the standing offset may be part of
+  `curly-blonde`'s window *tracking* rather than only its clamp asymmetry, which would narrow
+  ADR 0004; and the offsets are a fifth instrument for the stale-face question, with the
+  contradiction intact — `curly-blonde` worst again at 21.5%, `long-brown` at 2.6% despite the
+  second-worst face rate.
+
 - **`curly-blonde`'s skin reference is now bad on a fourth instrument.** Its raw p5–p95 width
   (0.364) is normal for the set; its normalised width (0.561) is not. Same fixture as the worst
   normalised lightness sd, the worst clamp tracking, and the worst face detection rate. That is
@@ -156,9 +166,9 @@ Ordered roughly by how much it blocks.
 - **The ramp extension cannot be confirmed by eye, and was not.** Judged on a real head: no
   visible difference. That is the predicted result — restored lightness sd at the dark end of
   the darkest fixtures is 0.003–0.008 — so it is an observation, not a defect. Those figures
-  predate the width anchor; end slopes went 0.180–0.260 → 0.350, so the extension now reaches
-  about 40% further at the same tail depth, which may put the bright end within reach of the
-  eye. But looking
+  predate the width anchor; end slopes went 0.180–0.260 → 0.368 on seven presets, so at the same
+  tail depth the extension now reaches 1.4–2.0× as far, which may put the bright end within
+  reach of the eye. But looking
   cannot separate "working as designed, subtle" from "not reaching the shader": `ramp.test.ts`
   asserts `rampSample`, the TypeScript specification, while `recolour.frag` is what runs, and
   the two are kept in step by hand. A CPU/shader divergence of exactly that kind is the item
@@ -227,12 +237,15 @@ measurement then moved, including "16–20 min is pipeline startup" which measur
 minutes. An estimate is for deciding *what to measure*. It is never the input to what gets
 built.
 
-**This fired again, inside the task written to avoid it.** The preset width anchor shipped at
-0.350, a "~0.35" carried forward from before the measurement existed — the floors were computed
-as `high − 0.35` and the table was then read as agreeing rather than as the source. It happens to
-coincide with the raw p5–p95 mean (0.349) and *not* with the normalised mean (0.368) that the
-shader actually divides by, so the realised slope is 0.95 rather than the 1.00 the anchor claims.
-**The tell: the number existed before the instrument did.** When a value survives a measurement
+**This fired again, inside the task written to avoid it.** The preset width anchor first shipped
+at 0.350, a "~0.35" carried forward from before the measurement existed — the floors were
+computed as `high − 0.35` and the table was then read as agreeing rather than as the source. It
+coincides with the raw p5–p95 mean (0.349) and *not* with the normalised mean (0.368) the shader
+actually divides by, so the realised slope was 0.95 while the write-up called it 1.00. Corrected
+to 0.368 before it was ever judged by eye, which is the only reason it cost nothing:
+**approving an estimate by eye ratifies it**, and eight approved values anchored to nothing is a
+worse state than eight unapproved ones. **The tell: the number existed before the instrument
+did.** When a value survives a measurement
 unchanged, check whether it was derived from it or merely compatible with it — and say which in
 the write-up, because a coincidence presented as an anchor is worse than an admitted estimate.
 

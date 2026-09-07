@@ -195,17 +195,22 @@ describe('ramp construction', () => {
     // spans 0.211-0.398, wider than the gap between shades. Only WIDTH is
     // anchorable here.
     //
-    // 0.350 is the raw p5-p95 mean of the four sound pigmented fixtures. The
-    // shader divides by the NORMALISED width, whose mean is 0.368, so the slope
-    // realised today is 0.95 rather than 1.00 and reaches 1.00 only once SPEC
-    // section 8 is fixed. The value was also carried forward from an estimate
-    // that predated the measurement and coincides with the raw column rather
-    // than being derived from it — see the note in ramp.ts. Asserted so it
-    // cannot drift silently, not because it is settled.
+    // 0.368 is the NORMALISED p5-p95 mean of the four sound pigmented fixtures
+    // (SPEC 4.8), which is the column that matters: uRange comes from
+    // `hair.lightnessLow/High`, percentiles of the normalised samples, so the
+    // slope with respect to the actual frame pixels is envelope width over
+    // NORMALISED window width. At 0.368 that is exactly 1.000 today.
+    //
+    // This first shipped at 0.350 — the raw mean, and reached by carrying an
+    // estimate forward rather than by reading the table, which put the realised
+    // slope at 0.95 while calling it 1.00. See ramp.ts; the episode is kept as a
+    // trap-5 entry. SPEC section 8 still forces a re-check, in the other
+    // direction: after the fix the denominator becomes the raw 0.349 and this
+    // renders at 1.054.
     for (const target of HAIR_TARGETS) {
       if (target.id === 'silver') continue;
       const width = rampHigh(target) - rampLow(target);
-      expect(width, `${target.id} envelope width`).toBeCloseTo(0.35, 3);
+      expect(width, `${target.id} envelope width`).toBeCloseTo(0.368, 3);
     }
   });
 
@@ -216,7 +221,7 @@ describe('ramp construction', () => {
     // as MOUSY BROWN against warm skin. SPEC D9 records that perceptual
     // lightness moved while measured lightness did not, so no instrument would
     // have caught it and no test could have been written in advance — only
-    // looking at it. Widening to 0.350 puts the floor at 0.39, below a value
+    // looking at it. Widening to 0.368 puts the floor at 0.372, below a value
     // already judged wrong, and this test exists so that cannot happen again by
     // arithmetic.
     //
@@ -226,7 +231,7 @@ describe('ramp construction', () => {
     // whose identity IS its level cannot spend level to buy it.
     const silver = targetNamed('silver');
     expect(rampLow(silver), 'silver floor, mousy-brown finding').toBeGreaterThanOrEqual(0.52);
-    expect(rampHigh(silver) - rampLow(silver), 'silver width').toBeLessThan(0.35);
+    expect(rampHigh(silver) - rampLow(silver), 'silver width').toBeLessThan(0.368);
   });
 
   it('separates dark brown from jet at every ramp position', () => {
@@ -254,7 +259,7 @@ describe('ramp construction', () => {
     // had been masking the lightness, not supplying it.
     //
     // RESTATED, because the original form asserted `silver floor > jet ceiling +
-    // 0.08` and every envelope is now 0.35 wide. Disjoint envelopes are no
+    // 0.08` and seven envelopes are now 0.368 wide. Disjoint envelopes are no
     // longer available to any adjacent pair: equal widths mean equal spans, so
     // two presets differ by an offset and shades this close necessarily overlap.
     //
@@ -481,8 +486,9 @@ describe('D9 — the extremes of the lightness remap', () => {
     // The mechanism reads its slope from the ramp's first and last segments. A
     // preset with a flat end segment would extend by nothing and the flat block
     // would come back for that preset alone, silently. Interior stops are linear
-    // between the endpoints, so the end slope IS the envelope width: 0.350 on
-    // every preset since the widening, where it was 0.180 to 0.260.
+    // between the endpoints, so the end slope IS the envelope width: 0.368 on
+    // seven presets since the widening and 0.220 on silver, where the range was
+    // 0.180 to 0.260 before it.
     const step = 1 / RAMP_SIZE;
     for (const target of HAIR_TARGETS) {
       const low = (rampEntry(target, step).L - rampEntry(target, 0).L) / step;
