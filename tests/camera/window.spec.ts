@@ -46,6 +46,11 @@ const DIST_ROWS = [
   'raw window width',
   'norm window width',
   'window width ratio',
+  // Each edge on its own: `normalised edge - raw edge`, which is how far the
+  // window the shader divides by sits off the raw pixels it divides. SPEC
+  // section 8 predicted the direction; this sizes it.
+  'window offset low',
+  'window offset high',
 ] as const;
 
 async function readDistribution(page: Page): Promise<string[]> {

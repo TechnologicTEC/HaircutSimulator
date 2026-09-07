@@ -701,6 +701,8 @@ export function MirrorView() {
                     ['raw window width', state.stability.rawWindowWidth],
                     ['norm window width', state.stability.normWindowWidth],
                     ['window width ratio', state.stability.windowWidthRatio],
+                    ['window offset low', state.stability.windowOffsetLow],
+                    ['window offset high', state.stability.windowOffsetHigh],
                   ] as const
                 ).map(([label, dist]) => (
                   <tr key={label}>

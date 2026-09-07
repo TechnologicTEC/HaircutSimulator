@@ -185,8 +185,17 @@ and the whole range moves to where the target lives.
 
 ### Preset lightness envelopes: width is anchored, level is not
 
-**Rule: every preset's lightness envelope is as wide as the window it maps from — 0.350 — and
-its level stays whatever was approved by eye.** Widen downward, hold the highlight.
+**Rule: a preset's lightness envelope is as wide as the window it maps from, and its level stays
+whatever was approved by eye.** Widen downward, hold the highlight. Seven presets sit at 0.350;
+silver is exempt, below.
+
+**Know which width you are matching.** The shader divides by `uRange`, which is percentiles of
+the **normalised** samples — mean **0.368** across the four sound fixtures. The raw mean is
+**0.349**. The shipped envelopes are at 0.350, so the realised slope is **0.95**, not 1.00, and
+reaches 1.00 only if SPEC §8 is fixed. That value was also carried forward from an estimate that
+predated the measurement and coincides with the raw column rather than being derived from it —
+trap 5, inside the change written to avoid it. Neither 0.350 nor 0.368 is settled; check D9
+before treating either as an anchor.
 
 **Why width is anchorable.** Envelope width over window width *is* the mapping's slope, and unit
 slope is what preserves per-pixel contrast instead of compressing or amplifying it. Presets
@@ -214,11 +223,26 @@ fixed, `t` is computed differently, the slope changes by the §4.8 ratio, and **
 be re-derived in that same change** — up to 11% on five fixtures, 35% on `curly-blonde`. §8 says
 so at its own end too, so the fix cannot silently invalidate this.
 
+**Silver is exempt, and the exemption is enforced by a test.** Its floor is held at 0.52 because
+0.46–0.68 read as **mousy brown** against warm skin — a finding SPEC records as one no instrument
+would have caught and no test could have anticipated. Widening it would put the floor at 0.39,
+below a value already judged wrong. The reason generalises: at peak chroma 0.011 lightness
+carries the whole perception of the shade, so a near-achromatic preset cannot spend level to buy
+contrast. Jet is *not* exempt despite the same shape of history — it has chroma to carry it.
+
+**Level changes that are conventions must be labelled as conventions.** `darkbrown`'s highlight
+sits at the midpoint of jet's and chestnut's because it is by name the shade between them. That
+is a tie-break, not an anchor: no measurement supports it, the other floors do not obey the same
+spacing, and it is defensible only until someone looks at it.
+
 **Equal widths remove disjoint envelopes.** Two presets now differ by an offset, and adjacent
 shades necessarily overlap. Assert ordering per ramp position — `silver(t) > jet(t)` — not floor
 against ceiling: both presets read the same window on the same frame, so a strand takes the same
 `t` under each, and cross-position comparison is a lowlight under one against a highlight under
-the other.
+the other. **Check what else the old assertion was carrying before replacing it.** The silver/jet
+bound held both shade ordering and the mousy-brown finding; only ordering survives the move to
+per-position, and the perceptual half had to be re-asserted separately as a silver-specific
+test.
 
 ### Preset chroma comes from measured hair, not from the eye
 

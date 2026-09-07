@@ -145,9 +145,29 @@ export interface HairTarget {
  *
  * LIGHTNESS ENVELOPE WIDTH IS ANCHORED. LEVEL IS NOT, AND CANNOT BE.
  *
- * Every preset used to span 0.18-0.26 of lightness. All eight now span 0.35,
+ * Every preset used to span 0.18-0.26 of lightness. Seven now span 0.350,
  * widened downward with the highlight held, because WIDTH is the one thing about
- * an envelope that a measurement can fix.
+ * an envelope that a measurement can fix. Silver is exempt at 0.22; its reason
+ * is beside the preset.
+ *
+ * WHERE 0.350 CAME FROM, STATED HONESTLY: NOT FROM THE TABLE BELOW.
+ *
+ * It was carried forward from a "~0.35" that predated the measurement, and every
+ * floor was computed as `high - 0.35` before the table existed. It then landed
+ * on the RAW column by coincidence -- across the four sound pigmented fixtures
+ * the raw mean is 0.349 and the normalised mean is 0.368.
+ *
+ * That matters, because the shader divides by `uRange`, which is percentiles of
+ * the NORMALISED samples. So the denominator today is 0.368 and the realised
+ * slope is 0.350 / 0.368 = 0.95 -- slightly compressive, reaching 1.00 only if
+ * the section 8 mismatch is fixed and the denominator becomes the raw width.
+ *
+ * This is SPEC's trap 5, an estimate standing in for a measurement, inside the
+ * change written to avoid it. It is labelled rather than quietly corrected
+ * because a number that coincides with a measurement is not the same as one
+ * derived from it, and the envelopes are being judged at 0.95 slope. Choosing
+ * between 0.350 (raw, correct once section 8 is fixed) and 0.368 (normalised,
+ * correct today) is a live decision, not a settled anchor.
  *
  * Why width is anchorable: the shader divides a pixel's offset into the window
  * by the window's width and reads the ramp at that position, so
@@ -231,13 +251,21 @@ export interface HairTarget {
  * at the highlight. Equal widths make that offset constant along the whole ramp,
  * which is most of the fix.
  *
- * The rest is a level change, and level is the one thing here no instrument can
- * settle, so it is the minimum that can be stated as a reason rather than an
- * adjustment: dark brown is by name the shade between black and chestnut, and it
- * sat at 0.47 against jet's 0.41 and chestnut's 0.57 — 0.06 from one and 0.10
- * from the other. Moved to the midpoint, 0.49, so it is 0.08 from each. Chroma
- * does not move: at peak 0.045 it is already at what `long-brown` measures
- * (0.049), and tuning chroma up by eye is the drift the anchor exists to stop.
+ * The rest is a level change: 0.47 -> 0.49, the midpoint of jet's 0.41 and
+ * chestnut's 0.57, so dark brown sits 0.08 from each instead of 0.06 from one
+ * and 0.10 from the other.
+ *
+ * THAT 0.49 IS A SPACING CONVENTION, NOT AN ANCHOR. Nothing measures it and
+ * nothing could -- level is the quantity these fixtures cannot settle. It is an
+ * even-spacing rule applied to one preset because that preset had a reported
+ * fault, and the other seven floors do not obey it: sorted, they gap 0.08 /
+ * 0.08 / 0.03 / 0.11 / 0.08 / 0.07 / 0.01. Read it as a tie-break between
+ * plausible values; if it reads wrong by eye there is no measurement to defend
+ * it.
+ *
+ * Chroma does not move: at peak 0.045 it is already at what `long-brown`
+ * measures (0.049), and tuning chroma up by eye is the drift the anchor exists
+ * to stop.
  */
 export const HAIR_TARGETS: readonly HairTarget[] = [
   {
@@ -319,13 +347,34 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
       { t: 1.0, L: 0.79, hueDeg: 86, chroma: 0.013 },
     ],
   },
+  // SILVER IS THE ONE EXEMPTION FROM THE 0.350 WIDTH ANCHOR. Floor held at
+  // 0.52, so it spans 0.22 and the mapping runs at slope 0.60 on this preset.
+  //
+  // Its envelope was raised from 0.46-0.68 to 0.52-0.74 on a recorded finding:
+  // the lower range read as mousy brown against warm skin. SPEC D9 says of that
+  // finding that perceptual lightness moved while measured lightness did not, so
+  // no instrument would have caught it and no test could have been written in
+  // advance -- only looking at it. Widening to 0.350 would have put the floor at
+  // 0.39, BELOW a value already judged wrong, and rediscovering it by eye is the
+  // one outcome that is certainly not worth a judgement round.
+  //
+  // The exemption has a physical case rather than being a carve-out for a value
+  // someone liked. At peak chroma 0.011 there is almost no pigment to read, so
+  // lightness carries the entire perception of the shade and the level-to-
+  // perception coupling is far tighter than on a pigmented preset. Contrast is
+  // what the anchor buys, and a shade whose identity is its level cannot spend
+  // level to buy it.
+  //
+  // Jet is NOT exempted, though its floor moved 0.23 -> 0.06 and it too was
+  // raised once for being too black: it has chroma to carry it, and what happens
+  // past its floor is the ramp extension's behaviour rather than the envelope's.
   {
     id: 'silver',
     name: 'Silver',
     stops: [
-      { t: 0.0, L: 0.39, hueDeg: 59, chroma: 0.007 },
-      { t: 0.45, L: 0.5475, hueDeg: 63, chroma: 0.009 },
-      { t: 0.8, L: 0.67, hueDeg: 68, chroma: 0.011 },
+      { t: 0.0, L: 0.52, hueDeg: 59, chroma: 0.007 },
+      { t: 0.45, L: 0.619, hueDeg: 63, chroma: 0.009 },
+      { t: 0.8, L: 0.696, hueDeg: 68, chroma: 0.011 },
       { t: 1.0, L: 0.74, hueDeg: 73, chroma: 0.007 },
     ],
   },

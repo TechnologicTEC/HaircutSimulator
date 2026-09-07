@@ -29,7 +29,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | Face landmarks | Done | 10Hz, 8.93ms per call; per-frame was measured and rejected (§4.3) |
 | Colour measurement | Done | Skin-relative in LMS before the cube root (D6), adaptive sampling (D8) |
 | Recolour | Done | Multi-tone ramp, chroma from the target, ramp extended past the window (D9) |
-| Preset envelopes | **Awaiting eye** | All eight widened 0.18–0.26 → 0.350, floors only (D9) |
+| Preset envelopes | **Awaiting eye** | Seven widened 0.18–0.26 → 0.350, floors only; silver exempt (D9) |
 | Colour picker | Done | Opens unselected. No suggestion, no ordering, no verdict (D7, ADR 0005) |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
 | Studio mode | **Not started** | `src/studio/` and `server/` are empty |
@@ -42,7 +42,7 @@ capture cannot exceed a file's own size.
 
 **Test suites.**
 
-- `npm test` — 45 unit tests, ~2s. Colour maths, ramp construction, mask handling, fps meter.
+- `npm test` — 48 unit tests, ~2s. Colour maths, ramp construction, mask handling, fps meter.
 - `npm run test:cam:fast` — the gate. 6 fixtures, assertions only, ~8min, 67 passed / 5 skipped.
 - `npm run test:cam` — full run, ~27min. Also regenerates the SPEC §4 diagnostic tables.
 
@@ -63,32 +63,47 @@ Ordered roughly by how much it blocks.
 
 **Awaiting judgement by eye (blocks the next colour change).**
 
-- **All eight lightness envelopes are widened to 0.350 and need looking at.** Applied, tested,
-  not yet seen on a head. Width is now anchored on the mapping's slope — envelope width over
-  window width, where 1 preserves per-pixel contrast — and levels are unchanged except that
-  floors drop. D9 and the `hair-pipeline` skill carry the reasoning; SPEC §4.8 carries the
-  measurement. **Three specific things to look at, in order of predicted risk:**
-  1. **Silver's floor moved 0.52 → 0.39.** It was raised to 0.52 *on purpose* after it read as
-     mousy brown once its blue came off, so this walks back into a known, diagnosed failure. If
-     it reads mousy, the fix is to give silver a narrower envelope than 0.350 and record the
-     exception with its reason.
-  2. **Jet's floor moved 0.23 → 0.06**, and jet was raised from below once already for being
+- **Seven lightness envelopes are widened to 0.350 and need looking at.** Applied, tested, not
+  yet seen on a head. Width is anchored on the mapping's slope — envelope width over window
+  width, where 1 preserves per-pixel contrast — and levels are unchanged except that floors
+  drop. Silver is exempt and holds its floor at 0.52. D9 and the `hair-pipeline` skill carry the
+  reasoning; SPEC §4.8 carries the measurement.
+
+  **Read this before judging: the presets are at 0.95 slope, not 1.00.** 0.350 is the *raw*
+  p5–p95 mean; the shader divides by the *normalised* width, mean 0.368. So the envelopes are
+  sized for the world after SPEC §8 is fixed and are 5% compressive today. 0.350 was also
+  carried forward from a pre-measurement estimate and coincides with the raw column rather than
+  being derived from it — trap 5, inside the change written to avoid it. Choosing 0.350 or 0.368
+  is still open; the alternative is a uniform +0.018 of width on seven presets.
+
+  **Two things to look at, in order of predicted risk:**
+  1. **Jet's floor moved 0.23 → 0.06**, and jet was raised from below once already for being
      too black. The extension continues below 0.06 and clips at 0, so crushed blacks on the
-     darkest 5% are the thing to look for.
-  3. **Blonde's floor moved 0.60 → 0.51.** Whether black hair asking to see itself blonde still
+     darkest 5% are the thing to look for. Not exempted, because jet has chroma to carry it and
+     the extension's behaviour past the floor is a separate question.
+  2. **Blonde's floor moved 0.60 → 0.51.** Whether black hair asking to see itself blonde still
      reads blonde is the headline case, and 0.51 is a midtone.
+
+  Silver was the top risk and is no longer in the list: its floor stays at 0.52, the value set
+  after 0.46–0.68 read as mousy brown. The exemption is physical — at peak chroma 0.011
+  lightness carries the whole perception of the shade, so it cannot spend level to buy contrast
+  — and `tests/ramp.test.ts` enforces it rather than leaving it recorded.
 
 - **`darkbrown` vs `jet`, done in the same pass.** Equal widths make their offset constant along
   the ramp instead of collapsing to 0.03 at the lowlight where they collided. `darkbrown`'s
   highlight also moved 0.47 → 0.49, the midpoint between jet's 0.41 and chestnut's 0.57, so it
-  is 0.08 from each. Chroma deliberately not touched — at 0.045 it is already at what
-  `long-brown` measures. Judge alongside the width change, not separately.
+  is 0.08 from each. **That 0.49 is a spacing convention, not an anchor** — nothing measures it,
+  the other floors do not obey the same spacing (0.08 / 0.08 / 0.03 / 0.11 / 0.08 / 0.07 /
+  0.01), and it is a tie-break applied to one preset because that preset had a reported fault.
+  Chroma deliberately not touched — at 0.045 it is already at what `long-brown` measures. Judge
+  alongside the width change, not separately.
 
 - **Two ramp tests changed shape and are worth a look.** `silver floor > jet ceiling + 0.08` and
   `every blonde output pixel above every black input pixel` were both free while envelopes were
   narrower than the window, and neither is available at slope 1. Both are now asserted per ramp
-  position. Reasoning is in the tests and under D9; if the per-position form is the wrong call
-  the widening is what has to change, not the assertion.
+  position. The silver/jet bound carried two purposes — shade ordering and the mousy-brown
+  perceptual finding — and only ordering migrated, so the absolute bound is restored as a
+  silver-specific test, which the exemption makes available again.
 
 **Known gaps, not blocking.**
 
@@ -114,8 +129,17 @@ Ordered roughly by how much it blocks.
   **Fixing it forces the preset envelopes to be re-derived**, because the width anchor's
   denominator is the normalised window and the fix makes it the raw one. The gap is already
   measured so this is a re-check rather than a rediscovery — SPEC §4.8 puts the ratio at
-  0.886–0.992 on five fixtures and 0.653 on `curly-blonde`, so up to 11% on five and 35% on
+  0.889–0.991 on five fixtures and 0.663 on `curly-blonde`, so up to 11% on five and 34% on
   one. Budget a judgement round alongside the fix; it lands on values approved by eye.
+
+  **§4.8 also supports and bounds the §8 hypothesis itself**, from an instrument built for the
+  anchor rather than for this. The normalised window sits above the raw pixels at both edges on
+  every fixture, by 0.5–14.8% of window width on five and 21.5% on `curly-blonde` — the
+  direction that puts pixels low in the window and clamps the dark end harder, which is the
+  predicted signature and matches the measured 0.057–0.167 below against 0.047–0.061 above. The
+  offset is strongly subject-dependent (`dark-blonde` 0.002 against `blonde` 0.052), so it is
+  the skin-tone residual, now bounded. What is still unmeasured is what it does to *rendered*
+  output.
 
 - **`curly-blonde`'s skin reference is now bad on a fourth instrument.** Its raw p5–p95 width
   (0.364) is normal for the set; its normalised width (0.561) is not. Same fixture as the worst
@@ -202,6 +226,15 @@ variable in every row and check it varied before reading the dependent one.
 measurement then moved, including "16–20 min is pipeline startup" which measured 6.3 of 26.6
 minutes. An estimate is for deciding *what to measure*. It is never the input to what gets
 built.
+
+**This fired again, inside the task written to avoid it.** The preset width anchor shipped at
+0.350, a "~0.35" carried forward from before the measurement existed — the floors were computed
+as `high − 0.35` and the table was then read as agreeing rather than as the source. It happens to
+coincide with the raw p5–p95 mean (0.349) and *not* with the normalised mean (0.368) that the
+shader actually divides by, so the realised slope is 0.95 rather than the 1.00 the anchor claims.
+**The tell: the number existed before the instrument did.** When a value survives a measurement
+unchanged, check whether it was derived from it or merely compatible with it — and say which in
+the write-up, because a coincidence presented as an anchor is worse than an admitted estimate.
 
 **6. The benchmark did not run under the conditions of the thing it predicts.** A shader change
 was A/B'd with a fresh browser per measurement, read 30fps on both versions, and was reported as

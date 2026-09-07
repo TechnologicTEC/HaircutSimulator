@@ -190,15 +190,43 @@ describe('ramp construction', () => {
     // At 0.18-0.26 against windows of 0.33-0.39 every preset was compressing by
     // about a third.
     //
-    // 0.35 is the p5-p95 width of the four pigmented fixtures (SPEC 4.6), which
-    // agree to within 0.05. NOT "real hair spans 0.35" — that is a claim about
-    // level, in a space these numbers are not in, and it is false: raw p5 across
-    // three blonde fixtures spans 0.211-0.398, wider than the gap between
-    // shades. Only WIDTH is anchorable here.
+    // NOT "real hair spans 0.35" — that is a claim about level, in a space these
+    // numbers are not in, and it is false: raw p5 across three blonde fixtures
+    // spans 0.211-0.398, wider than the gap between shades. Only WIDTH is
+    // anchorable here.
+    //
+    // 0.350 is the raw p5-p95 mean of the four sound pigmented fixtures. The
+    // shader divides by the NORMALISED width, whose mean is 0.368, so the slope
+    // realised today is 0.95 rather than 1.00 and reaches 1.00 only once SPEC
+    // section 8 is fixed. The value was also carried forward from an estimate
+    // that predated the measurement and coincides with the raw column rather
+    // than being derived from it — see the note in ramp.ts. Asserted so it
+    // cannot drift silently, not because it is settled.
     for (const target of HAIR_TARGETS) {
+      if (target.id === 'silver') continue;
       const width = rampHigh(target) - rampLow(target);
       expect(width, `${target.id} envelope width`).toBeCloseTo(0.35, 3);
     }
+  });
+
+  it('exempts silver from the width anchor, at the floor already judged right', () => {
+    // The one carve-out, and it is enforced rather than merely recorded.
+    //
+    // Silver was raised from 0.46-0.68 to 0.52-0.74 because the lower range read
+    // as MOUSY BROWN against warm skin. SPEC D9 records that perceptual
+    // lightness moved while measured lightness did not, so no instrument would
+    // have caught it and no test could have been written in advance — only
+    // looking at it. Widening to 0.350 puts the floor at 0.39, below a value
+    // already judged wrong, and this test exists so that cannot happen again by
+    // arithmetic.
+    //
+    // The exemption is physical, not a carve-out for a liked value: at peak
+    // chroma 0.011 there is no pigment to read, so lightness carries the whole
+    // perception of the shade. Contrast is what the anchor buys, and a shade
+    // whose identity IS its level cannot spend level to buy it.
+    const silver = targetNamed('silver');
+    expect(rampLow(silver), 'silver floor, mousy-brown finding').toBeGreaterThanOrEqual(0.52);
+    expect(rampHigh(silver) - rampLow(silver), 'silver width').toBeLessThan(0.35);
   });
 
   it('separates dark brown from jet at every ramp position', () => {
@@ -246,6 +274,14 @@ describe('ramp construction', () => {
         rampEntry(JET, t).L + 0.08,
       );
     }
+
+    // AND the original absolute bound, restored. The old assertion carried two
+    // purposes — shade ordering, and the mousy-brown perceptual finding that set
+    // silver's floor — and only ordering survived the move to per-position. This
+    // is the second purpose, kept as its own claim: silver's floor clears jet's
+    // ceiling outright, which is available only because silver is exempt from
+    // the width anchor. Delete this and the exemption becomes decorative.
+    expect(rampLow(silver), 'silver floor vs jet ceiling').toBeGreaterThan(rampHigh(JET) + 0.08);
   });
 
   it('keeps every preset out of the blue half of the wheel', () => {

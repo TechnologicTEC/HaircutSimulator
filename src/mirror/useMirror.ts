@@ -227,6 +227,26 @@ export interface ColourStability {
   readonly normWindowWidth: Distribution;
   /** raw width / normalised width, per reading. */
   readonly windowWidthRatio: Distribution;
+  /**
+   * Where the normalised window sits relative to the raw pixels, per edge.
+   *
+   * `normalised edge - raw edge`. This is the SPEC section 8 mismatch as a
+   * number: the shader compares a raw pixel lightness against a window whose
+   * percentiles are normalised, so any gap between the two is the window sitting
+   * off the pixels. Positive means the window sits ABOVE them, which puts pixels
+   * low in the window and clamps the dark end harder than the bright one.
+   *
+   * Measured rather than derived from the width ratio. The ratio plus an assumed
+   * window position would give this to within a few thousandths, and an estimate
+   * standing in for a measurement is the one error this project has made most
+   * often — the edges are already computed, so there is no reason to infer them.
+   *
+   * A bound on the offset, not a claim about rendered output. What the offset
+   * does to a rendered pixel still needs an instrument comparing output against
+   * the source frame, which nothing has.
+   */
+  readonly windowOffsetLow: Distribution;
+  readonly windowOffsetHigh: Distribution;
   readonly travelCount: number;
   readonly travelSkipped: number;
 }
@@ -628,6 +648,8 @@ export function useMirror(): {
     const rawWidthDist = new Distribution();
     const normWidthDist = new Distribution();
     const widthRatioDist = new Distribution();
+    const offsetLowDist = new Distribution();
+    const offsetHighDist = new Distribution();
     let travelCount = 0;
     let travelSkipped = 0;
     const withinChroma = new Stat();
@@ -946,6 +968,13 @@ export function useMirror(): {
                 // A degenerate window is a reading with nothing in it, not a
                 // ratio of zero; averaging one in would drag the mean.
                 if (normWidth > 1e-4) widthRatioDist.push(rawWidth / normWidth);
+
+                // Each edge on its own, which is the section 8 mismatch stated
+                // as a distance: the shader compares a raw pixel against these
+                // normalised edges, so this is how far the window sits off the
+                // pixels it is being applied to.
+                offsetLowDist.push(colour.hair.lightnessLow - colour.rawWindow.low);
+                offsetHighDist.push(colour.hair.lightnessHigh - colour.rawWindow.high);
               }
               // Root-to-tip travel, from the two end clusters.
               const clusters = colour.hair?.clusters ?? [];
@@ -1091,6 +1120,8 @@ export function useMirror(): {
                   rawWindowWidth: rawWidthDist,
                   normWindowWidth: normWidthDist,
                   windowWidthRatio: widthRatioDist,
+                  windowOffsetLow: offsetLowDist,
+                  windowOffsetHigh: offsetHighDist,
                   travelCount,
                   travelSkipped,
                 },
