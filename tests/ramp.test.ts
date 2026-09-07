@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chroma, hueDegrees } from '../src/colour/lms';
+import { chroma, hueDegrees, okLabToLinearRgb } from '../src/colour/lms';
 import {
   HAIR_TARGETS,
   MIN_LIGHTNESS_RANGE,
@@ -20,6 +20,110 @@ function targetNamed(id: string) {
 
 const BLONDE = targetNamed('blonde');
 const JET = targetNamed('jet');
+
+/**
+ * Presets that do not sit at the 0.368 width anchor, and why.
+ *
+ * silver — perceptual: at peak chroma 0.011 lightness carries the whole shade,
+ * and 0.46–0.68 was judged to read as mousy brown. It cannot spend level to buy
+ * contrast.
+ *
+ * jet, darkbrown — display: their floors would fall below what 8-bit sRGB can
+ * resolve, taking the extension with them. Derived in `minimumFloor` below.
+ */
+const WIDTH_ANCHOR = 0.368;
+
+/** Silver is the only preset off the rule below, and its reason is perceptual, not display. */
+const SILVER_WIDTH = 0.22;
+
+/**
+ * Per fixture, all in OKLab lightness unless a name says otherwise.
+ *
+ * `spread`   - dark-tail spread, SPEC 4.6. OKLab L.
+ * `depthP95` - max over readings of that reading's p95 below-window depth. OKLab L.
+ * `windowW`  - that fixture's own normalised p5-p95 window width. OKLab L.
+ *
+ * `depthP95 / windowW` is the depth in WINDOW WIDTHS (t), which is what the
+ * equation needs. UNITS ARE SPELLED OUT BECAUSE THEY WERE CONFUSED ONCE: a
+ * report put 0.025 (a depth in OKLab L) beside 0.025t (a mean depth in window
+ * widths) and the two read as one number with two meanings.
+ *
+ * p95 rather than mean, max or p99. Mean-of-clamped is the statistic SPEC 4.6
+ * criticises for sizing a mechanism against the typical case when the symptom is
+ * a worst case. The single deepest pixel is n=1, and one sample driving a
+ * decision is what closed D7. p99 collapses onto that max when a reading has few
+ * clamped samples, and `belowCount` runs as low as 1-11 on the thinnest
+ * readings, so p99 reintroduces the same objection. p95 and p99 give the same
+ * practical ladder (SPEC 4.9), so the criterion decides nothing here; p95 is
+ * taken because it costs less contrast and has more samples behind it.
+ */
+const DARK_END_FIXTURES = [
+  { id: 'thick-straight-dark', spread: 0.005, depthP95: 0.044, windowW: 0.367 },
+  { id: 'thin-receding-grey', spread: 0.03, depthP95: 0.173, windowW: 0.257 },
+  { id: 'dark-blonde', spread: 0.012, depthP95: 0.063, windowW: 0.363 },
+  { id: 'blonde', spread: 0.025, depthP95: 0.15, windowW: 0.392 },
+  { id: 'curly-blonde', spread: 0.016, depthP95: 0.13, windowW: 0.567 },
+  { id: 'long-brown', spread: 0.022, depthP95: 0.132, windowW: 0.343 },
+] as const;
+
+function srgb8(channel: number): number {
+  const x = Math.min(1, Math.max(0, channel));
+  const encoded = x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
+  return Math.round(encoded * 255);
+}
+
+/** The rendered 8-bit triple for a lightness, at jet's own near-neutral chroma. */
+function screenCode(L: number, chromaValue = 0.011, hueDegValue = 53): string {
+  const radians = (hueDegValue * Math.PI) / 180;
+  const { r, g, b } = okLabToLinearRgb({
+    L,
+    a: chromaValue * Math.cos(radians),
+    b: chromaValue * Math.sin(radians),
+  });
+  return `${srgb8(r)},${srgb8(g)},${srgb8(b)}`;
+}
+
+/**
+ * Lowest OKLab L above which a step of `dL` always moves at least one channel.
+ *
+ * Computed off the transfer curve rather than stored as a constant, so it tracks
+ * the encode instead of a number someone wrote down once.
+ */
+function resolvableFrom(dL: number): number {
+  let worst = 0;
+  for (let L = 0; L <= 0.6; L += 0.0005) {
+    if (screenCode(L) === screenCode(L + dL)) worst = L + dL;
+  }
+  return worst;
+}
+
+/** The floor a preset with this highlight needs, and which fixture demands it. */
+function minimumFloor(high: number): { floor: number; by: string } {
+  let floor = 0;
+  let by = '';
+  for (const fixture of DARK_END_FIXTURES) {
+    const depthT = fixture.depthP95 / fixture.windowW;
+    const needed = (resolvableFrom(fixture.spread) + depthT * high) / (1 + depthT);
+    if (needed > floor) {
+      floor = needed;
+      by = fixture.id;
+    }
+  }
+  return { floor, by };
+}
+
+/**
+ * The width a preset takes: the anchor, unless the display bound allows less.
+ *
+ * ONE RULE, APPLIED UNIFORMLY. An earlier revision kept an exemption list and
+ * re-derived only the presets that had been reported, which left dark brown
+ * under the new bound and chestnut under the old one - and the collision moved
+ * one rung up the ladder instead of going away. The bound binds wherever it
+ * binds.
+ */
+function expectedWidth(high: number): number {
+  return Math.min(WIDTH_ANCHOR, high - minimumFloor(high).floor);
+}
 
 /**
  * What the shader does to one pixel.
@@ -210,7 +314,42 @@ describe('ramp construction', () => {
     for (const target of HAIR_TARGETS) {
       if (target.id === 'silver') continue;
       const width = rampHigh(target) - rampLow(target);
-      expect(width, `${target.id} envelope width`).toBeCloseTo(0.368, 3);
+      expect(width, `${target.id} envelope width`).toBeCloseTo(expectedWidth(rampHigh(target)), 3);
+    }
+  });
+
+  it('exempts silver, on a perceptual reason rather than a display one', () => {
+    // The one preset off the rule above. At peak chroma 0.011 lightness carries
+    // the whole perception of the shade, and 0.46-0.68 was judged to read as
+    // mousy brown - a finding SPEC records as one no instrument would have
+    // caught and no test could have anticipated. It cannot spend level to buy
+    // contrast. A different reason from the display bound, so a separate test.
+    const silver = targetNamed('silver');
+    expect(rampHigh(silver) - rampLow(silver), 'silver width').toBeCloseTo(SILVER_WIDTH, 3);
+    expect(rampLow(silver), 'silver floor').toBeGreaterThanOrEqual(0.52);
+  });
+
+  it('keeps every preset floor above what 8-bit sRGB can resolve', () => {
+    // A CONSTRAINT FROM THE DISPLAY, not an anchor to hair. The width anchor is
+    // stated in OKLab, which is perceptually uniform; the screen is 8-bit sRGB,
+    // which is not. Near black the encode runs out of codes, so an OKLab step
+    // that should be visible lands on no code and the dark end goes flat.
+    //
+    // ONE EQUATION, NOT TWO CONSTRAINTS. Width IS the ramp's end slope, so
+    // narrowing an envelope also shrinks the drop the extension takes below the
+    // floor. The floor it needs therefore depends on the width being fixed:
+    //
+    //     floor - depth * (high - floor) >= L*
+    //     =>  floor >= (L* + depth * high) / (1 + depth)
+    //
+    // Each fixture is paired with ITS OWN spread and ITS OWN depth — one head at
+    // a time — and the bound is the max across them. Not the worst of each,
+    // which would describe no real head and bind harder.
+    for (const target of HAIR_TARGETS) {
+      const bound = minimumFloor(rampHigh(target));
+      expect(rampLow(target), `${target.id} floor vs sRGB bound (${bound.by})`).toBeGreaterThanOrEqual(
+        bound.floor,
+      );
     }
   });
 
@@ -234,7 +373,28 @@ describe('ramp construction', () => {
     expect(rampHigh(silver) - rampLow(silver), 'silver width').toBeLessThan(0.368);
   });
 
-  it('separates dark brown from jet at every ramp position', () => {
+  it('keeps the whole ladder strictly ordered at every ramp position', () => {
+    // WE NO LONGER SET THE SPACING, SO WE NO LONGER ASSERT A VALUE FOR IT.
+    // Floors fall out of the display bound, which is affine in the highlight, so
+    // equally spaced highlights give equally spaced floors. The superseded
+    // version asserted a 0.07 lightness margin between jet and dark brown - a
+    // convention invented to describe an equal-width ladder, unsatisfiable the
+    // moment widths stopped being equal.
+    const ladder = ['jet', 'darkbrown', 'chestnut', 'auburn', 'darkblonde', 'blonde'];
+    for (let i = 1; i < ladder.length; i++) {
+      const darker = targetNamed(ladder[i - 1]);
+      const lighter = targetNamed(ladder[i]);
+      for (let k = 0; k < RAMP_SIZE; k++) {
+        const t = k / (RAMP_SIZE - 1);
+        expect(
+          rampEntry(lighter, t).L,
+          `${ladder[i]} must stay lighter than ${ladder[i - 1]} @ t=${t}`,
+        ).toBeGreaterThan(rampEntry(darker, t).L);
+      }
+    }
+  });
+
+  it('keeps jet and dark brown clear of the gap that read alike', () => {
     // They read alike, and most of why was width: at 0.18 and 0.21 wide their
     // envelopes differed by 0.03 at the lowlight — the end where they collided —
     // against 0.06 at the highlight. Equal widths make the offset constant.
@@ -244,12 +404,29 @@ describe('ramp construction', () => {
     // sits at the midpoint of their highlights rather than 0.06 from one and
     // 0.10 from the other. Chroma is deliberately not the lever — at peak 0.045
     // it is already at what `long-brown` measures.
+    // Grounded in judgement rather than in a convention, at both ends: the
+    // state judged to read ALIKE measured a minimum rendered gap of 7 between
+    // jet and dark brown, and the state judged to read as DIFFERENT measured 13.
+    // Anything at or below 7 is known to fail, so that is the floor asserted.
+    // The bound currently yields 14 at the shadowed end; that is an outcome and
+    // is deliberately not the threshold, since fitting a bound to its own output
+    // asserts nothing.
     const darkbrown = targetNamed('darkbrown');
+    const enc = (channel: number): number => {
+      const x = Math.min(1, Math.max(0, channel));
+      const v = x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
+      return Math.round(v * 255);
+    };
+    const codes = (lab: { L: number; a: number; b: number }): readonly number[] => {
+      const { r, g, b } = okLabToLinearRgb(lab);
+      return [enc(r), enc(g), enc(b)];
+    };
     for (let i = 0; i < RAMP_SIZE; i++) {
       const t = i / (RAMP_SIZE - 1);
-      expect(rampEntry(darkbrown, t).L, `darkbrown vs jet @ t=${t}`).toBeGreaterThan(
-        rampEntry(JET, t).L + 0.07,
-      );
+      const a = codes(rampEntry(darkbrown, t));
+      const b = codes(rampEntry(JET, t));
+      const gap = Math.max(...a.map((v, j) => Math.abs(v - b[j])));
+      expect(gap, `darkbrown vs jet rendered gap @ t=${t}`).toBeGreaterThan(7);
     }
   });
 
@@ -406,6 +583,53 @@ describe('D9 — the extremes of the lightness remap', () => {
       expect(out[0]).toBeLessThan(out[1]);
       expect(out[1]).toBeLessThan(out[2]);
       expect(out[2] - out[0]).toBeGreaterThan(0.05);
+    }
+  });
+
+  it('keeps pixels below the window distinct, on EVERY preset', () => {
+    // THE GAP THIS CLOSES: the test below asserted the extension's whole
+    // guarantee against BLONDE alone. The guarantee is about the DARK end on the
+    // DARK presets -- that is where the flat block D9 was amended to remove
+    // lived -- and no preset that could fail it was ever exercised.
+    //
+    // Depth is measured, not picked. `tailBelowDepth` across the six fixtures
+    // maxes at 0.058 of lightness on `thin-receding-grey` against a 0.258 window
+    // = 0.225 window widths, so that is how far below the window real hair
+    // reaches. The superseded version used -0.15 against a 0.14-wide window,
+    // which is -1.07t: four times deeper than anything measured, and therefore
+    // asserting about pixels no head produces.
+    //
+    // TWO ASSERTIONS, BECAUSE FLOAT DISTINCTNESS IS NOT THE CLAIM. The point of
+    // extending rather than clamping is that those pixels look different from
+    // each other. Lightness that differs in the fourth decimal and lands on the
+    // same 8-bit code is a flat block on screen and a pass in a float test.
+    const DEEPEST_TAIL_T = 0.225;
+    const enc = (channel: number): number => {
+      const x = Math.min(1, Math.max(0, channel));
+      const s = x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
+      return Math.round(s * 255);
+    };
+    const screen = (lab: { L: number; a: number; b: number }): string => {
+      const { r, g, b } = okLabToLinearRgb(lab);
+      return `${enc(r)},${enc(g)},${enc(b)}`;
+    };
+
+    // Window normalised to [0, 1], so an offset reads directly in window widths.
+    for (const target of HAIR_TARGETS) {
+      const steps = [0, -1 / 3, -2 / 3, -1].map((k) => k * DEEPEST_TAIL_T);
+      const samples = steps.map((d) => rampSample(target, d, 0, 1));
+      for (let i = 1; i < samples.length; i++) {
+        expect(
+          samples[i].L,
+          `${target.id} at ${steps[i].toFixed(3)}t is not darker than ${steps[i - 1].toFixed(3)}t`,
+        ).toBeLessThan(samples[i - 1].L);
+        expect(
+          screen(samples[i]),
+          `${target.id} at ${steps[i].toFixed(3)}t renders identically to ${steps[
+            i - 1
+          ].toFixed(3)}t: rgb(${screen(samples[i])})`,
+        ).not.toBe(screen(samples[i - 1]));
+      }
     }
   });
 

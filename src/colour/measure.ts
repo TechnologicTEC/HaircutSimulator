@@ -104,8 +104,50 @@ export interface WindowFit {
    */
   readonly belowDepth: number;
   readonly belowSpread: number;
+  /**
+   * The DEEPEST single sample below the window, not the mean of them.
+   *
+   * `belowDepth` is a mean over the clamped set, so it understates what the
+   * extension has to cover -- the same argument section 4.6 makes about sizing
+   * the knee against a mean. The flat block is a worst-instant, worst-pixel
+   * symptom, and the sRGB floor bound (D9) has to hold for the deepest pixel
+   * rather than the average one.
+   */
+  readonly belowMaxDepth: number;
+  /**
+   * Percentiles of below-window depth, which is what the D9 floor bound is
+   * actually asking for.
+   *
+   * The two ends are both known-wrong. `belowDepth` is a mean over the clamped
+   * set -- the statistic section 4.6 criticises for sizing a mechanism against
+   * the typical case when the symptom is a worst case. `belowMaxDepth` is one
+   * pixel, and one sample driving a decision is what closed D7.
+   *
+   * Read `belowCount` beside p99: on a reading with ~60 clamped samples, p99 is
+   * the second-highest value and is therefore close to n=1 again. p95 has
+   * several samples behind it at that count.
+   */
+  readonly belowDepthP95: number;
+  readonly belowDepthP99: number;
+  /** How many samples the percentiles above are computed from. */
+  readonly belowCount: number;
   readonly aboveDepth: number;
   readonly aboveSpread: number;
+}
+
+/**
+ * One percentile of a lightness sample set, by nearest rank.
+ *
+ * Same estimator as `lightnessWindow` uses for p5/p95, so a depth percentile and
+ * the window edge it is measured from are computed the same way.
+ */
+function lightnessPercentile(values: readonly number[], fraction: number): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const index = Math.min(
+    sorted.length - 1,
+    Math.max(0, Math.round(fraction * (sorted.length - 1))),
+  );
+  return sorted[index];
 }
 
 /** Mean of (l+m+s)/3 over valid samples, cube-rooted onto a lightness-like scale. */
@@ -189,6 +231,13 @@ function windowFit(
     leftClamped: left.length === 0 ? 0 : leftClamped / left.length,
     rightClamped: right.length === 0 ? 0 : rightClamped / right.length,
     belowDepth: below === 0 ? 0 : belowDepthTotal / below,
+    // The single deepest sample, which is what the flat block is made of.
+    belowMaxDepth: belowValues.length === 0 ? 0 : low - Math.min(...belowValues),
+    // Depth ascends as lightness descends, so the deep percentiles of depth are
+    // the low percentiles of lightness.
+    belowDepthP95: belowValues.length === 0 ? 0 : low - lightnessPercentile(belowValues, 0.05),
+    belowDepthP99: belowValues.length === 0 ? 0 : low - lightnessPercentile(belowValues, 0.01),
+    belowCount: belowValues.length,
     belowSpread: sd(belowValues),
     aboveDepth: above === 0 ? 0 : aboveDepthTotal / above,
     aboveSpread: sd(aboveValues),

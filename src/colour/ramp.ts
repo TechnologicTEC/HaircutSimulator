@@ -240,6 +240,128 @@ export interface HairTarget {
  * skin reference, already the worst in the set on every other measure (SPEC
  * sections 4.4, 4.6 and 8), not a property of the subject.
  *
+ * THE DISPLAY BOUNDS WHERE THE ANCHOR CAN BE APPLIED. TWO PRESETS ARE EXEMPT.
+ *
+ * The anchor is stated in OKLab, which is perceptually uniform. The screen is
+ * 8-bit sRGB, which is not: the encode runs out of codes near black, so below
+ * some lightness a step OKLab calls visible lands on no code at all. That is a
+ * constraint from the DISPLAY, not an anchor to hair. It does not replace the
+ * width anchor; it bounds where the anchor can be applied.
+ *
+ * Derived, not chosen, and it is ONE equation rather than two constraints --
+ * width IS the end slope, so narrowing an envelope also shrinks the drop the
+ * extension takes below the floor, which changes the headroom needed:
+ *
+ *     floor - depth * (high - floor)  >=  L*
+ *     =>  floor  >=  (L* + depth * high) / (1 + depth)
+ *
+ * L* is the lowest OKLab L at which a step of dL still moves at least one 8-bit
+ * channel. dL is each fixture's own measured dark-tail spread (SPEC 4.6) and
+ * `depth` its own deepest tail, in window widths (SPEC 4.9). EACH FIXTURE IS
+ * PAIRED WITH ITS OWN TWO TERMS -- one head at a time -- and the bound is the
+ * max across them. It is not assembled from the worst of each, which would
+ * describe no actual head and would be tighter: for jet, 0.247 rather than
+ * 0.283.
+ *
+ *   fixture              spread  L*      depth   jet min floor  jet max width
+ *   thick-straight-dark  0.005   0.1075  0.068t  0.12679        0.2832   <- binds
+ *   thin-receding-grey   0.030   0.0375  0.225t  0.10587        0.3041
+ *   dark-blonde          0.012   0.0740  0.133t  0.11348        0.2965
+ *   blonde               0.025   0.0375  0.114t  0.07560        0.3344
+ *   curly-blonde         0.016   0.0600  0.160t  0.10828        0.3017
+ *   long-brown           0.022   0.0600  0.174t  0.11198        0.2980
+ *
+ * thick-straight-dark binds, and ALONE gives the identical number, so the other
+ * five cost nothing. It is also the fixture the dark presets exist for. Two
+ * independent step sizes agree on L*: the measured spread 0.005 gives 0.1075 and
+ * the ramp texture's own step 0.368/63 = 0.00584 gives 0.1073.
+ *
+ * Code density off the transfer curve, for scale: ~50 codes per unit L at
+ * L 0.02, 100 at 0.06-0.08, 200 at 0.10-0.15, 250-300 at 0.20-0.50.
+ *
+ * DEPTH IS p95, BECAUSE BOTH ENDS OF THE MEAN/MAX PAIR ARE KNOWN-WRONG.
+ *
+ * The mean depth of the clamped set is the statistic SPEC 4.6 criticises: it
+ * sizes a mechanism against the typical case when the symptom is a worst case.
+ * The single deepest pixel is n=1, and one sample driving a decision is what
+ * closed D7 -- grey's deepest pixel sits 1.10 window widths below its floor and
+ * would alone have forced a 52% exemption on jet. p99 is no fix either: on a
+ * reading with few clamped samples it collapses onto that max, and `belowCount`
+ * runs as low as 1-11 on the thinnest readings.
+ *
+ * p95 and p99 were both measured and derived through, and they give the SAME
+ * practical ladder -- so the criterion decides nothing, which is the useful
+ * result. p95 is taken because it costs less contrast and has more samples
+ * behind it. Every fixture is included: a percentile absorbs a single extreme
+ * sample without needing an exclusion, so grey needed no special handling here
+ * even though it is excluded from the WIDTH anchor for being sparse. Exclusions
+ * earn their justification separately each time, and this one did not exist.
+ *
+ * UNITS, BECAUSE THEY WERE CONFUSED ONCE. Spreads, depths and window widths are
+ * all OKLab lightness. Depth divided by that fixture's own window width is in
+ * WINDOW WIDTHS and is written `t`. A previous report put 0.025 (a depth in
+ * OKLab L) beside 0.025t (a mean depth in window widths); same digits, two
+ * meanings, and it made the bound look like it used a mean when it did not.
+ *
+ * APPLIED UNIFORMLY, AND IT BINDS ON FOUR PRESETS, NOT TWO.
+ *
+ * An earlier revision derived only jet and dark brown -- the pair that had been
+ * reported -- and left chestnut on the old bound. The collision simply moved one
+ * rung up: dark brown's new floor landed 0.009 under chestnut's old one. The
+ * width a preset takes is now one rule, `min(anchor, high - floor(high))`, and
+ * `tests/ramp.test.ts` asserts it for every preset rather than keeping a list of
+ * exemptions. Silver is the sole exemption, and its reason is perceptual.
+ *
+ *   preset      high  floor              width   moved
+ *   jet         0.41  0.18737            0.223   yes
+ *   darkbrown   0.49  0.21956            0.270   yes
+ *   chestnut    0.57  0.25174            0.318   yes
+ *   auburn      0.60  0.26381            0.336   yes
+ *   darkblonde  0.71  0.342 (anchor)     0.368   no
+ *   platinum    0.79  0.422 (anchor)     0.368   no
+ *   blonde      0.86  0.492 (anchor)     0.368   no
+ *   silver      0.74  0.52  (perceptual) 0.220   no
+ *
+ * THE LADDER SPACING IS NOW AN OUTPUT, NOT A SETTING. The bound is affine in the
+ * highlight, so equally spaced highlights give equally spaced floors: jet, dark
+ * brown and chestnut sit 0.08 apart at the top and 0.0322 apart at the floor,
+ * and the jet/dark-brown rendered gap goes from 7 to 14 with no spacing value
+ * chosen anywhere. 7 is what read alike; 13 is what read as different.
+ *
+ * Raising the highlights instead was rejected: jet would need 0.495 to keep
+ * width 0.368, and 0.41 is an approved value already raised once for being too
+ * black. That is a different preset, not a wider one.
+ *
+ * HUE AND CHROMA CANNOT SUBSTITUTE FOR THIS. MEASURED, AND THE RESULT IS
+ * NEGATIVE.
+ *
+ * Recorded because it is the fix that will otherwise be proposed again. Jet and
+ * dark brown are NOT near-identical in hue and chroma: they differ by chroma
+ * 0.017-0.026 and hue 5-7deg, against chestnut/auburn's 0.015-0.022 and
+ * 12-13deg. Decomposed at the shadowed end, where the fault was:
+ *
+ *   pair               total gap   from dL alone   from chroma+hue alone
+ *   jet/darkbrown          7             1                  5
+ *   chestnut/auburn       13             7                  5
+ *
+ * BOTH PAIRS GET EXACTLY 5 CODES FROM CHROMA+HUE. What makes chestnut/auburn
+ * work is its dL of 0.030, not its 12deg of hue. Holding L equal, the chroma+hue
+ * axis delivers 5-8 codes at EVERY lightness from 0.127 to 0.50 -- a weak axis
+ * everywhere, not only near black. And exhausting the anchored limits changes
+ * nothing measurable: dark brown's chroma raised to long-brown's measured 0.049,
+ * its hue moved to chestnut's 40deg, jet's hue raised to 65deg -- the gap stays
+ * at 7 in every combination. Zero codes gained. Lightness is the axis, and the
+ * answer was to make lightness available again rather than to find another one.
+ *
+ * HOW THIS WENT UNNOTICED. The extension's guarantee -- that pixels below the
+ * window stay distinct instead of collapsing onto one entry -- was asserted
+ * against BLONDE alone. The flat block D9 was amended to remove came back at the
+ * dark end on the dark presets, and nothing failed. The test now runs on every
+ * preset, and asserts on the 8-BIT CODE rather than on float lightness: float
+ * distinctness was never the claim. Lightness differing in the fourth decimal
+ * that lands on the same code is a flat block on screen and a pass in a float
+ * test.
+ *
  * THE ANCHOR IS CONDITIONAL ON THE SECTION 8 SPACE MISMATCH.
  *
  * The shader compares a RAW pixel lightness against a NORMALISED window, so the
@@ -294,22 +416,30 @@ export interface HairTarget {
  */
 export const HAIR_TARGETS: readonly HairTarget[] = [
   {
+    // Width 0.223, from the sRGB floor bound above rather than from the anchor.
+    // Not an exemption in its own right -- the bound is one rule and it binds on
+    // the four darkest presets. Binding fixture: thin-receding-grey.
     id: 'jet',
     name: 'Jet black',
     stops: [
-      { t: 0.0, L: 0.042, hueDeg: 53, chroma: 0.011 },
-      { t: 0.45, L: 0.2076, hueDeg: 57, chroma: 0.015 },
-      { t: 0.8, L: 0.3364, hueDeg: 62, chroma: 0.018 },
+      { t: 0.0, L: 0.18737, hueDeg: 53, chroma: 0.011 },
+      { t: 0.45, L: 0.28755, hueDeg: 57, chroma: 0.015 },
+      { t: 0.8, L: 0.36547, hueDeg: 62, chroma: 0.018 },
       { t: 1.0, L: 0.41, hueDeg: 67, chroma: 0.011 },
     ],
   },
   {
+    // Width 0.270, from the sRGB floor bound. Its separation from jet is now an
+    // output of the bound rather than a spacing convention: 0.0322 of lightness
+    // at the floor, 0.08 at the highlight, rendered gap 14 against the 7 that
+    // read alike. The 0.49 highlight remains a spacing convention (the midpoint
+    // of jet's 0.41 and chestnut's 0.57) and nothing measures it.
     id: 'darkbrown',
     name: 'Dark brown',
     stops: [
-      { t: 0.0, L: 0.122, hueDeg: 46, chroma: 0.028 },
-      { t: 0.45, L: 0.2876, hueDeg: 52, chroma: 0.038 },
-      { t: 0.8, L: 0.4164, hueDeg: 56, chroma: 0.045 },
+      { t: 0.0, L: 0.21956, hueDeg: 46, chroma: 0.028 },
+      { t: 0.45, L: 0.34126, hueDeg: 52, chroma: 0.038 },
+      { t: 0.8, L: 0.43591, hueDeg: 56, chroma: 0.045 },
       { t: 1.0, L: 0.49, hueDeg: 60, chroma: 0.031 },
     ],
   },
@@ -317,9 +447,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'chestnut',
     name: 'Chestnut',
     stops: [
-      { t: 0.0, L: 0.202, hueDeg: 40, chroma: 0.038 },
-      { t: 0.45, L: 0.3676, hueDeg: 45, chroma: 0.052 },
-      { t: 0.8, L: 0.4964, hueDeg: 49, chroma: 0.062 },
+      { t: 0.0, L: 0.25174, hueDeg: 40, chroma: 0.038 },
+      { t: 0.45, L: 0.39496, hueDeg: 45, chroma: 0.052 },
+      { t: 0.8, L: 0.50635, hueDeg: 49, chroma: 0.062 },
       { t: 1.0, L: 0.57, hueDeg: 54, chroma: 0.042 },
     ],
   },
@@ -327,9 +457,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'auburn',
     name: 'Auburn',
     stops: [
-      { t: 0.0, L: 0.232, hueDeg: 28, chroma: 0.053 },
-      { t: 0.45, L: 0.3976, hueDeg: 32, chroma: 0.071 },
-      { t: 0.8, L: 0.5264, hueDeg: 37, chroma: 0.085 },
+      { t: 0.0, L: 0.26381, hueDeg: 28, chroma: 0.053 },
+      { t: 0.45, L: 0.4151, hueDeg: 32, chroma: 0.071 },
+      { t: 0.8, L: 0.53276, hueDeg: 37, chroma: 0.085 },
       { t: 1.0, L: 0.6, hueDeg: 42, chroma: 0.058 },
     ],
   },

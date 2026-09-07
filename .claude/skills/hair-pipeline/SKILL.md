@@ -233,6 +233,31 @@ fixed, `t` is computed differently, the denominator becomes the raw 0.349, and *
 must be re-derived in that same change** — up to 11% on five fixtures, 34% on `curly-blonde`. §8 says
 so at its own end too, so the fix cannot silently invalidate this.
 
+**The display bounds where the anchor can be applied, and that bound is a rule, not a list.**
+8-bit sRGB runs out of codes near black, so an OKLab step that should be visible lands on no code
+and the dark end goes flat. One equation, because width *is* the end slope:
+`floor >= (L* + depth·high) / (1 + depth)`. A preset's width is
+`min(anchor, high − floor(high))`, asserted for every preset. It currently binds on the four
+darkest (jet, darkbrown, chestnut, auburn) and leaves the rest at the anchor. Full derivation in
+SPEC §4.9.
+
+- **Depth is p95.** Mean-of-clamped is the statistic §4.6 criticises; a single deepest pixel is
+  n=1, which is what closed D7; p99 collapses onto the max when a reading has few clamped
+  samples. p95 and p99 give the same practical ladder, so the criterion decides nothing.
+- **Apply it to every preset or the collision just moves one rung up.** Deriving only the pair
+  that was reported left dark brown under the new bound and chestnut under the old one, and dark
+  brown's floor landed 0.009 under chestnut's.
+- **State units.** Spreads, depths and window widths are OKLab L; depth over that fixture's own
+  window width is in window widths, written `t`. 0.025 and 0.025t were once printed side by side
+  meaning different things.
+
+**Hue and chroma cannot substitute for lightness — measured, negative, and it will be proposed
+again.** Decomposed at the shadowed end, jet/darkbrown scores 7 (1 from ΔL, 5 from chroma+hue)
+and chestnut/auburn scores 13 (7 from ΔL, 5 from chroma+hue). **Both pairs get exactly 5 codes
+from chroma+hue.** Holding L equal, that axis yields 5–8 codes at every lightness from 0.127 to
+0.50 — weak everywhere, not only near black. Pushing dark brown's chroma to `long-brown`'s
+measured 0.049, its hue to chestnut's 40°, and jet's hue to 65° moved the gap by **zero codes**.
+
 **Silver is exempt, and the exemption is enforced by a test.** Its floor is held at 0.52 because
 0.46–0.68 read as **mousy brown** against warm skin — a finding SPEC records as one no instrument
 would have caught and no test could have anticipated. Widening it would put the floor at 0.372,

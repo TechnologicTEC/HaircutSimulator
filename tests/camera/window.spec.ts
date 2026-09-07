@@ -51,6 +51,17 @@ const DIST_ROWS = [
   // section 8 predicted the direction; this sizes it.
   'window offset low',
   'window offset high',
+  // How far past the window edge the clamped samples sit. This sizes how much
+  // room the D9 extension needs BELOW a preset's floor: output drop is depth in
+  // window widths times the ramp's end slope. Note it is the MEAN depth of the
+  // clamped set per reading, so the deepest individual pixels go deeper -- read
+  // it as a lower bound on the requirement, not the requirement.
+  'tail below depth',
+  'tail below max depth',
+  'tail below p95',
+  'tail below p99',
+  'tail below count',
+  'tail above depth',
 ] as const;
 
 async function readDistribution(page: Page): Promise<string[]> {

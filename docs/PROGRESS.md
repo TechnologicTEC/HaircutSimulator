@@ -29,7 +29,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | Face landmarks | Done | 10Hz, 8.93ms per call; per-frame was measured and rejected (§4.3) |
 | Colour measurement | Done | Skin-relative in LMS before the cube root (D6), adaptive sampling (D8) |
 | Recolour | Done | Multi-tone ramp, chroma from the target, ramp extended past the window (D9) |
-| Preset envelopes | **Awaiting eye** | Seven widened 0.18–0.26 → 0.368, floors only; silver exempt (D9) |
+| Preset envelopes | **Awaiting eye** | Width anchor 0.368, bounded below by 8-bit sRGB; binds on the four darkest (D9, §4.9) |
 | Colour picker | Done | Opens unselected. No suggestion, no ordering, no verdict (D7, ADR 0005) |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
 | Studio mode | **Not started** | `src/studio/` and `server/` are empty |
@@ -63,51 +63,38 @@ Ordered roughly by how much it blocks.
 
 **Awaiting judgement by eye (blocks the next colour change).**
 
-- **Seven lightness envelopes are widened to 0.368 and need looking at.** Applied, tested, not
-  yet seen on a head. Width is anchored on the mapping's slope — envelope width over window
-  width, where 1 preserves per-pixel contrast — and levels are unchanged except that floors
-  drop. Silver is exempt and holds its floor at 0.52. D9 and the `hair-pipeline` skill carry the
-  reasoning; SPEC §4.8 carries the measurement.
+- **The dark end of the ladder was re-derived and needs looking at.** Applied, tested, not yet
+  seen on a head. The width anchor is 0.368, bounded below by what 8-bit sRGB can resolve — one
+  equation, applied to every preset, binding on the four darkest. jet 0.223, darkbrown 0.270,
+  chestnut 0.318, auburn 0.336; darkblonde, platinum and blonde stay at the anchor; silver keeps
+  its perceptual exemption at 0.22. Derivation in SPEC §4.9.
 
-  **0.368 is the normalised column, which is the one `uRange` supplies, so the presets are at
-  unit slope as judged.** The raw mean is 0.349. An earlier revision shipped 0.350 and that is
-  kept in the record as a trap-5 entry rather than deleted — an estimate carried forward from
-  before the measurement, coinciding with the raw column, giving 0.95 slope while being described
-  as 1.00.
+  **This began as a reported fault and the fix is not the one it looked like.** Two things were
+  wrong at once. The floors were below what the display can resolve — jet's rendered as
+  `rgb(1,0,0)`, so the shadowed side went to a solid black mass and the ramp extension collapsed
+  onto one value. And the extension's own distinctness guarantee had only ever been asserted
+  against `blonde`, so nothing caught it. Both are fixed and the test now runs on every preset,
+  on the 8-bit code rather than on float lightness.
 
-  **§8 still forces a re-check, in the opposite direction.** No width is correct both before and
-  after that fix: afterwards the denominator becomes the raw 0.349 and 0.368 renders at 1.054,
-  amplifying, where 0.350 would have been 1.003. 0.368 is chosen so the value being judged is
-  correct in the state it is being judged in.
+  **The ladder spacing is now an output rather than a setting.** The bound is affine in the
+  highlight, so equally spaced highlights give equally spaced floors, and jet/darkbrown's
+  rendered separation went 7 → 14 with no spacing value chosen. 7 is what read alike, 13 is what
+  read as different.
 
-  **Two things to look at, in order of predicted risk:**
-  1. **Jet's floor moved 0.23 → 0.042**, and jet was raised from below once already for being
-     too black. The extension continues below 0.042 and clips at 0, so crushed blacks on the
-     darkest 5% are the thing to look for. Not exempted, because jet has chroma to carry it and
-     the extension's behaviour past the floor is a separate question.
-  2. **Blonde's floor moved 0.60 → 0.492.** Whether black hair asking to see itself blonde still
-     reads blonde is the headline case, and 0.492 is a midtone.
+  **What to look at, in order:**
+  1. **`chestnut` → `auburn` is now the tightest pair on the ladder**, at ΔL 0.012 and rendered
+     gap 9, down from 0.030 and 13. Their highlights are only 0.03 apart and the bound compresses
+     floors by 0.402 of the highlight spacing. Predicted, not reported — this is the one most
+     likely to have been made worse.
+  2. **jet and darkbrown on the shadowed side**, which is the fault that started this.
+  3. **Everything got narrower at the dark end** — jet from 0.368 to 0.223 — so there is less
+     strand contrast on the dark presets than the last time you looked.
 
-  Silver was the top risk and is no longer in the list: its floor stays at 0.52, the value set
-  after 0.46–0.68 read as mousy brown. The exemption is physical — at peak chroma 0.011
-  lightness carries the whole perception of the shade, so it cannot spend level to buy contrast
-  — and `tests/ramp.test.ts` enforces it rather than leaving it recorded.
-
-- **`darkbrown` vs `jet`, done in the same pass.** Equal widths make their offset constant along
-  the ramp instead of collapsing to 0.03 at the lowlight where they collided. `darkbrown`'s
-  highlight also moved 0.47 → 0.49, the midpoint between jet's 0.41 and chestnut's 0.57, so it
-  is 0.08 from each. **That 0.49 is a spacing convention, not an anchor** — nothing measures it,
-  the other floors do not obey the same spacing (0.080 / 0.080 / 0.030 / 0.110 / 0.080 / 0.070 /
-  0.028), and it is a tie-break applied to one preset because that preset had a reported fault.
-  Chroma deliberately not touched — at 0.045 it is already at what `long-brown` measures. Judge
-  alongside the width change, not separately.
-
-- **Two ramp tests changed shape and are worth a look.** `silver floor > jet ceiling + 0.08` and
-  `every blonde output pixel above every black input pixel` were both free while envelopes were
-  narrower than the window, and neither is available at slope 1. Both are now asserted per ramp
-  position. The silver/jet bound carried two purposes — shade ordering and the mousy-brown
-  perceptual finding — and only ordering migrated, so the absolute bound is restored as a
-  silver-specific test, which the exemption makes available again.
+- **Hue and chroma were tried as the separator and measured negative.** Recorded so it is not
+  proposed again: both `jet`/`darkbrown` and `chestnut`/`auburn` get exactly 5 rendered codes from
+  chroma+hue, and what makes the working pair work is its ΔL. Holding lightness equal, that axis
+  yields 5–8 codes at every lightness from 0.127 to 0.50. Pushing every anchored limit moved the
+  gap by zero codes. SPEC §4.9.
 
 **Known gaps, not blocking.**
 

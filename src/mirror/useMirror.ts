@@ -179,6 +179,13 @@ export interface ColourStability {
    * against the same, since depth sizes how far a knee has to reach.
    */
   readonly tailBelowDepth: Distribution;
+  /** Deepest single below-window sample, not the mean of them. Sizes the D9 floor bound. */
+  readonly tailBelowMaxDepth: Distribution;
+  /** p95 and p99 of below-window depth. Both ends of the mean/max pair are wrong; these are not. */
+  readonly tailBelowP95: Distribution;
+  readonly tailBelowP99: Distribution;
+  /** Clamped samples per reading, so p99 can be read against how many back it. */
+  readonly tailBelowCount: Distribution;
   readonly tailBelowSpread: Distribution;
   readonly tailAboveDepth: Distribution;
   readonly tailAboveSpread: Distribution;
@@ -638,6 +645,10 @@ export function useMirror(): {
     const clampedLeftDist = new Distribution();
     const clampedRightDist = new Distribution();
     const tailBelowDepthDist = new Distribution();
+    const tailBelowMaxDepthDist = new Distribution();
+    const tailBelowP95Dist = new Distribution();
+    const tailBelowP99Dist = new Distribution();
+    const tailBelowCountDist = new Distribution();
     const tailBelowSpreadDist = new Distribution();
     const tailAboveDepthDist = new Distribution();
     const tailAboveSpreadDist = new Distribution();
@@ -1007,6 +1018,10 @@ export function useMirror(): {
                 // with "a flat tail", which are different findings.
                 if (colour.window.belowFraction > 0) {
                   tailBelowDepthDist.push(colour.window.belowDepth);
+                  tailBelowMaxDepthDist.push(colour.window.belowMaxDepth);
+                  tailBelowP95Dist.push(colour.window.belowDepthP95);
+                  tailBelowP99Dist.push(colour.window.belowDepthP99);
+                  tailBelowCountDist.push(colour.window.belowCount);
                   tailBelowSpreadDist.push(colour.window.belowSpread);
                 }
                 if (colour.window.aboveFraction > 0) {
@@ -1110,6 +1125,10 @@ export function useMirror(): {
                   clampedLeft: clampedLeftDist,
                   clampedRight: clampedRightDist,
                   tailBelowDepth: tailBelowDepthDist,
+                  tailBelowMaxDepth: tailBelowMaxDepthDist,
+                  tailBelowP95: tailBelowP95Dist,
+                  tailBelowP99: tailBelowP99Dist,
+                  tailBelowCount: tailBelowCountDist,
                   tailBelowSpread: tailBelowSpreadDist,
                   tailAboveDepth: tailAboveDepthDist,
                   tailAboveSpread: tailAboveSpreadDist,

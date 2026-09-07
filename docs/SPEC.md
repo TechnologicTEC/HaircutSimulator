@@ -1087,6 +1087,105 @@ becomes the raw width, `t` is computed differently, and **these envelopes have t
 approved by eye, so it needs a judgement round of its own. Do not close §8 without reopening
 this.
 
+### 4.9 The sRGB floor bound, and why hue cannot substitute for it
+
+The width anchor is stated in OKLab, which is perceptually uniform. The screen is 8-bit sRGB,
+which is not: near black the encode runs out of codes, so a step OKLab calls visible lands on no
+code at all and the dark end goes flat. This is a constraint from the **display**. It does not
+replace the width anchor; it bounds where the anchor can be applied.
+
+**One equation, not two constraints.** Width *is* the ramp's end slope, so narrowing an envelope
+also shrinks the drop the extension takes below the floor, which changes the headroom needed:
+
+```
+floor − depth · (high − floor)  ≥  L*        ⟹    floor ≥ (L* + depth · high) / (1 + depth)
+```
+
+`L*` is the lowest OKLab L at which a step of `dL` still moves at least one 8-bit channel. Each
+fixture is paired with **its own** `dL` and **its own** depth — one head at a time — and the bound
+is the max across them. Not the worst of each, which would describe no real head and bind harder.
+
+**Units.** Spreads, depths and window widths are all OKLab lightness. Depth divided by that
+fixture's own window width is in **window widths**, written `t`. An earlier report put 0.025 (a
+depth in OKLab L) beside 0.025t (a mean depth in window widths); same digits, two meanings, and
+it made the bound look as though it used a mean when it did not. State the unit.
+
+**Depth is p95.** Both ends of the mean/max pair are known-wrong for reasons already in this
+document. Mean-of-clamped is the statistic §4.6 criticises — sizing a mechanism against the
+typical case when the symptom is a worst case. The single deepest pixel is n=1, and one sample
+driving a decision is what closed D7: grey's deepest pixel sits **1.10 window widths** below its
+floor and would alone have forced a 52% exemption on jet. p99 is no escape, because on a reading
+with few clamped samples it collapses onto that max — `belowCount` runs as low as 1–11 on the
+thinnest readings.
+
+| Fixture | dark-tail spread | L* | p95 depth | p99 depth |
+|---|---|---|---|---|
+| `thick-straight-dark` | 0.005 | 0.1075 | 0.120t | 0.131t |
+| `thin-receding-grey` | 0.030 | 0.0375 | 0.673t | 0.844t |
+| `dark-blonde` | 0.012 | 0.0740 | 0.174t | 0.223t |
+| `blonde` | 0.025 | 0.0375 | 0.383t | 0.454t |
+| `curly-blonde` | 0.016 | 0.0600 | 0.229t | 0.256t |
+| `long-brown` | 0.022 | 0.0600 | 0.385t | 0.452t |
+
+**p95 and p99 give the same practical ladder**, so the criterion decides nothing — which is the
+useful result. p95 is taken because it costs less contrast and has more samples behind it. Every
+fixture is included: a percentile absorbs a single extreme sample without needing an exclusion,
+so grey needs no special handling here even though it is excluded from the *width* anchor for
+being sparse. That exclusion exists for a different reason and does not carry over.
+
+Two independent step sizes agree on L\*: the measured spread 0.005 gives 0.1075, and the ramp
+texture's own step 0.368/63 = 0.00584 gives 0.1073. Code density off the transfer curve, for
+scale: ~50 codes per unit L at L 0.02, 100 at 0.06–0.08, 200 at 0.10–0.15, 250–300 at 0.20–0.50.
+
+**Applied uniformly, it binds on four presets.** An earlier revision derived only the pair that
+had been reported and left chestnut on the old bound; the collision moved one rung up, dark
+brown's new floor landing 0.009 under chestnut's old one. The width a preset takes is now one
+rule — `min(anchor, high − floor(high))` — asserted for every preset rather than kept as a list
+of exemptions.
+
+| preset | high | floor | width | moved |
+|---|---|---|---|---|
+| jet | 0.41 | 0.18737 | 0.223 | yes |
+| darkbrown | 0.49 | 0.21956 | 0.270 | yes |
+| chestnut | 0.57 | 0.25174 | 0.318 | yes |
+| auburn | 0.60 | 0.26381 | 0.336 | yes |
+| darkblonde | 0.71 | 0.342 *(anchor)* | 0.368 | no |
+| platinum | 0.79 | 0.422 *(anchor)* | 0.368 | no |
+| blonde | 0.86 | 0.492 *(anchor)* | 0.368 | no |
+| silver | 0.74 | 0.52 *(perceptual)* | 0.220 | no |
+
+**The ladder spacing is now an output, not a setting.** The bound is affine in the highlight, so
+equally spaced highlights give equally spaced floors: jet, dark brown and chestnut sit 0.08 apart
+at the top and 0.0322 apart at the floor, and the jet/dark-brown rendered gap goes from **7 to
+14** without any spacing value being chosen. 7 is what read alike; 13 is what read as different.
+
+**Predicted risk, not yet judged: `chestnut → auburn` tightens.** Their highlights are only 0.03
+apart, and the bound compresses floors by 0.402 of the highlight spacing, so their floor gap falls
+from 0.030 to 0.012 and their rendered gap from 13 to 9 — the tightest pair on the ladder now.
+Nobody has reported it, and it is the thing to look at first after the reported pair.
+
+### Hue and chroma cannot substitute for lightness. Measured; the result is negative
+
+Recorded because it is the fix that will otherwise be proposed again. Jet and dark brown are **not**
+near-identical in hue and chroma: they differ by chroma 0.017–0.026 and hue 5–7°, against
+`chestnut`/`auburn`'s 0.015–0.022 and 12–13°. Decomposed at the shadowed end, where the fault was:
+
+| pair | total gap | from ΔL alone | from chroma+hue alone |
+|---|---|---|---|
+| jet / darkbrown | 7 | **1** | 5 |
+| chestnut / auburn | 13 | **7** | 5 |
+
+**Both pairs get exactly 5 codes from chroma+hue.** What makes `chestnut → auburn` work is its ΔL
+of 0.030, not its 12° of hue. Holding L equal, the chroma+hue axis delivers **5–8 codes at every
+lightness from 0.127 to 0.50** — it is a weak axis everywhere, not only near black. And
+exhausting the anchored limits changes nothing measurable: dark brown's chroma raised to
+`long-brown`'s measured 0.049, its hue moved to chestnut's 40°, jet's hue raised to 65° — the gap
+stays at **7 in every combination**. Zero codes gained.
+
+Lightness is the axis. The answer was to make lightness available again, not to find another one.
+
+---
+
 **Silver is the one exemption from the width anchor.** Its floor is held at 0.52, so it spans
 0.22 and runs at slope 0.60. It was raised from 0.46–0.68 to 0.52–0.74 because the lower range
 read as **mousy brown** against warm skin, and this spec records of that finding that perceptual
