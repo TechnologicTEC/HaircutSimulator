@@ -374,6 +374,23 @@ purpose-built benchmark of the part you suspect. A purpose-built benchmark encod
 hypothesis about the mechanism; the control does not, which is exactly why it is worth more when
 the hypothesis is wrong.
 
+**Corollary: calibrating a threshold is itself a measurement, and this trap applies to it.**
+The replacement frame-rate gate had its floor calibrated from a bespoke harness — fresh browser
+per reading, three repeats — which produced a tight 0.965–1.045 band and a 0.90 floor. The floor
+then failed on a fixture at ratio 0.876 with a visibly clean environment, because the gate runs
+at suite position 9 and the calibration ran at position 1. The same error, inside the fix for
+the same error, within the hour.
+
+What made it invisible was treating "calibrating the test" as meta-work rather than as a
+measurement subject to the same rules. It is not meta-work. A threshold is a claim about a
+distribution, and it inherits every condition that distribution depends on.
+
+**Calibrate a gate from data the gate itself emits.** Log the statistic on pass as well as on
+failure, run the suite a few times, and take the floor from those lines. That is in situ by
+construction — same harness, same position, same clock state — and it keeps producing
+calibration data for free every time the suite runs. The working floor here came from 18 such
+readings across three full runs, not from the harness that got it wrong.
+
 ### The screensaver races the suite, and idle is exactly when it starts
 
 On this machine the frame-rate assertion failed on four separate runs across one session, at
@@ -488,6 +505,19 @@ fixture is executing. Even a rename-only edit makes the pass count mean two thin
 tested one file, part another — which is the same defect `fullRunReporter` exists to prevent at
 the fixture level. Finish the run, then edit. If an edit does land mid-run, discard that run's
 count rather than reasoning about which tests it could not have affected.
+
+**This rule was written down and then broken three times in the same session, which says the
+prohibition on its own does not hold.** The reason is structural: a run is 7–9 minutes of
+enforced waiting, it is backgrounded so nothing blocks, and the obvious way to use the time is
+to work — on the very files under test. A rule that forbids the only available activity loses
+to the next good idea.
+
+So name the alternative. While a run is in flight, the safe work is anything the dev server does
+not serve: `docs/`, `.claude/skills/`, commit messages, reading code, planning the next change,
+or drafting an edit **without saving it**. If the next step genuinely requires touching `src/`
+or `tests/`, the honest options are to wait or to kill the run — not to edit and hope. Deciding
+which of those *before* starting the run is what actually prevents this, because the decision is
+much harder to make well eight minutes in with a finished thought in hand.
 
 ### Related: rate limiting against a matching frame rate
 

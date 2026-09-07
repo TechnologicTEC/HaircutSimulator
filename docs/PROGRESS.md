@@ -1,7 +1,8 @@
 # Progress
 
-Entry point for a reviewer, and the handoff into a new conversation. Current as of
-commit `82885f6`.
+Entry point for a reviewer, and the handoff into a new conversation. Updated in the same commit
+as any task that changes what works, what is open, or what is next — so `git log -1 --
+docs/PROGRESS.md` dates it, and a task whose commit did not touch this file has left it stale.
 
 Read this first, then `CLAUDE.md` for the rules, then `docs/SPEC.md` for the measured
 findings and the D1–D11 decisions they support. `docs/decisions/` holds one ADR per
@@ -31,6 +32,11 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | Colour picker | Done | Opens unselected. No suggestion, no ordering, no verdict (D7, ADR 0005) |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
 | Studio mode | **Not started** | `src/studio/` and `server/` are empty |
+
+**Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
+visibly sharper, the flat colour blocks are gone, and colours read well across the presets. No
+fixture test asserts sharpness and none can — the fixtures are 640×480 files and Chrome's fake
+capture cannot exceed a file's own size.
 
 **Test suites.**
 
@@ -81,7 +87,23 @@ Ordered roughly by how much it blocks.
 - **The recolour shader compares a raw pixel lightness against a D6-normalised window.** Those
   are different spaces. Predicted consequence is the window sitting off the pixels, and the
   measured clamp is indeed consistently heavier at the low end. Not yet investigated; it would
-  be an ADR-sized change to D9.
+  be an ADR-sized change to D9. Full detail in SPEC §8.
+
+- **The canvas backing store is sized from the video, not from how large it is drawn.** So the
+  display upscale is a ratio between two unrelated numbers. Raising the default to 1080p changed
+  the arithmetic, not the principle: a large display, a maximised window, or a camera that
+  negotiates lower all put the upscale back above 1 with nothing reporting it. Fix is to size
+  the backing store to displayed size × `devicePixelRatio` and sample the video into it. Not
+  started — SPEC §8.
+
+- **The ramp extension cannot be confirmed by eye, and was not.** Judged on a real head: no
+  visible difference. That is the predicted result — restored lightness sd at the dark end of
+  the darkest fixtures is 0.003–0.008 — so it is an observation, not a defect. But looking
+  cannot separate "working as designed, subtle" from "not reaching the shader": `ramp.test.ts`
+  asserts `rampSample`, the TypeScript specification, while `recolour.frag` is what runs, and
+  the two are kept in step by hand. A CPU/shader divergence of exactly that kind is the item
+  above. Settling it needs rendered output compared against the source frame, which no current
+  instrument does.
 - **Possibly one stale-face cause behind three symptoms** — the face-area hold, colour
   instability, and D9 window tracking. `curly-blonde` is worst on all three. SPEC §8 has the
   four-step plan.
@@ -95,11 +117,25 @@ Ordered roughly by how much it blocks.
 
 1. **Decide the preset width question** above, then apply it. Nothing else in the colour work
    moves until this does.
-2. **Separate `darkbrown` from `jet`.**
-3. **Judge the recent changes by eye** on a real head — the 1080p default and the ramp
-   extension. Flat patches on the upper crown are the thing to look for; that is where the
-   measured tail depth is.
-4. **Start Studio**, once Mirror's colour work settles.
+
+   The measurement is done and reported: every preset spans 0.18–0.26 of lightness where real
+   hair spans ~0.35, and the four pigmented fixtures agree on that width to within 0.026 while
+   their absolute levels span 0.19. The proposal is to widen downward — hold the highlight, drop
+   the lowlight — giving `darkblonde` 0.36 → 0.71 and `blonde` 0.51 → 0.86. Shade ordering
+   survives. **The open question is scope: those two, or all eight.** Note that the fixtures
+   cannot anchor absolute lightness at all, only width — see SPEC §4.4 and the commit message on
+   `090fa5a` for why, since that is the trap this decision sits next to.
+
+2. **Separate `darkbrown` from `jet`.** Not started. Both are among the narrowest presets, so
+   the width decision above changes how to approach it — do them in that order.
+
+3. **Start Studio**, once Mirror's colour work settles. Nothing exists yet; `src/studio/` and
+   `server/` are empty. Read the `gpu-budget` and `privacy-boundary` skills first.
+
+Judged by eye and closed: 1080p is visibly sharper, the flat colour blocks are gone, and colours
+read well across presets. The ramp extension was not distinguishable by eye, which is the
+predicted result rather than a fault — see the open item above for why that is not the same as
+confirming it works.
 
 ---
 
@@ -145,6 +181,12 @@ the actual failing thing, on unmodified `HEAD`, under the same conditions — wa
 whole time and would have settled it first.** Reach for the control before building a benchmark;
 a purpose-built benchmark encodes your hypothesis about the mechanism, and the control does not.
 
+Its corollary was learned the hard way an hour later: **calibrating a threshold is itself a
+measurement and this trap applies to it.** The replacement frame-rate gate had its floor set from
+a fresh-browser harness, and the floor then failed at suite position 9 — the same error, inside
+the fix for the same error. Calibrate a gate from data the gate itself emits: log the statistic
+on pass as well as failure and take the floor from real runs.
+
 ### Two environment effects that look exactly like regressions
 
 Not traps in the same sense, but they cost hours here and they will recur on this machine.
@@ -166,7 +208,12 @@ The full set is in `CLAUDE.md` and the four skills. The ones most often broken i
 
 - **Never edit source while a suite run is in flight.** Vite hot-reloads into whichever fixture
   is executing, and the pass count then means two things. This was violated three times in one
-  session *after* being written down.
+  session *after* being written down, which says the prohibition alone does not hold: a run is
+  7–9 minutes of enforced waiting and the obvious way to use it is to work on the files under
+  test. While a run is in flight the safe work is anything the dev server does not serve —
+  `docs/`, `.claude/skills/`, commit messages, reading, planning. Decide before starting the run
+  whether the next step needs `src/`, because that decision is much harder to make well eight
+  minutes in with a finished thought in hand.
 - **Anything smoothed, lagged or accumulated gets measured as a distribution, never a point
   estimate.** Three wrong conclusions have come from single readings that happened to sit near
   the end of their range.

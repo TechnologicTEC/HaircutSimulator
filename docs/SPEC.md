@@ -668,6 +668,12 @@ cannot exceed its file's own size, and the six fixtures are 640x480. The suite s
 hardware**, which is a gap to close when a fixture set at 1080p exists, not a contradiction to
 resolve now.
 
+**Confirmed by eye on a real head.** 1080p is visibly sharper, and the flat colour blocks the
+short-haired subject reported are gone. Colours read well across the presets. That is the
+judgement the measurements existed to enable and it is the only way this part of the product can
+be assessed — no fixture test asserts sharpness, and none can, since the fixtures are 640x480
+files and Chrome's fake capture cannot exceed a file's own size.
+
 **The ceiling row is only trustworthy under `?res=max`.** Measured on the same hardware,
 `?res=any` reported a ceiling of 640x480 while negotiating 1920x1080 — a ceiling below the
 negotiated size, which cannot be true. Chrome appears to report the device's default format
@@ -1023,6 +1029,39 @@ part of what the project demonstrates.
   at 640x480 and the fixtures still are, so **section 4 no longer describes what the app
   negotiates on real hardware.** Closing that needs a fixture set shot at 1080p, which is a
   large amount of footage of real people for a benefit that is currently unquantified.
+
+- **The canvas backing store is sized from the video, not from how big it is drawn.**
+  `canvas.width = video.videoWidth`, and CSS then stretches the canvas to fit its box, so the
+  display upscale is a ratio between two numbers that have nothing to do with each other.
+  Measured at 640x480: a 958 CSS px wide canvas from a 640 px backing store, 1.50x at DPR 1 and
+  2.25-3.0x at the DPR 1.5-2 of a typical laptop.
+
+  Raising the default to 1080p (section 4.7) changed the arithmetic and not the principle. The
+  upscale is now usually below 1 on a laptop-sized viewport, which is why the result reads as
+  sharp, but it is still uncontrolled: a large display, a maximised window, or a camera that
+  negotiates below 1080p all put it back above 1 without anything reporting that it happened.
+
+  The fix is to size the backing store to the displayed size times `devicePixelRatio` rather
+  than to the video, and to sample the video into it. That decouples what the segmenter is fed
+  from what the viewer sees, which are two different requirements that currently share one
+  number. Not started.
+
+- **The ramp extension is not distinguishable by eye, which is the predicted result and also
+  not a confirmation.** Judged on a real head after the D9 extension landed: no visible
+  difference. Predicted restored lightness sd at the dark end of the darkest fixtures is
+  0.003-0.008 (section 4.6), so invisible is exactly what the measurement said to expect, and
+  the bright end where the effect is 10x larger is harder to isolate by eye against ordinary
+  specular variation.
+
+  **The honest position is that looking cannot separate "working as designed, subtle" from "not
+  reaching the shader at all."** `tests/ramp.test.ts` asserts `rampSample`, which is the written
+  TypeScript specification, not `recolour.frag`, which is the code that runs. The two are kept in
+  step by hand. A CPU/shader divergence of exactly this kind is already recorded in the item
+  below, so a second one is not far-fetched.
+
+  What would settle it is comparing rendered output against the source frame for the same
+  pixels, which no current instrument does — the colour sampler reads `graph.frame` by design,
+  and there is a test asserting it does. Deliberately not chased.
 
 - **The recolour shader compares a raw pixel lightness against a D6-normalised window.** These
   are different spaces. `uRange` comes from `hair.lightnessLow/High`, which are percentiles of
