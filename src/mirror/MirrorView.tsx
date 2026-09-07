@@ -570,6 +570,24 @@ export function MirrorView() {
               }
               raw={state.colour?.hair?.lightnessLow ?? ''}
             />
+            {/*
+              The same percentiles without the D6 division. Normalised lightness
+              is relative to the subject's own skin, so it cannot say how light
+              hair of a given shade actually is — the backlit black-haired
+              fixture normalises to a p5 of 0.386 against dark blonde's 0.213,
+              an impossible ordering. This row is what a preset's lightness
+              envelope is anchored against.
+            */}
+            <Diag
+              label="Hair lightness raw (p5–p95)"
+              name="hairLightnessRaw"
+              value={
+                state.colour == null
+                  ? '—'
+                  : `${lab(state.colour.rawWindow.low)} – ${lab(state.colour.rawWindow.high)}`
+              }
+              raw={state.colour == null ? '' : state.colour.rawWindow.low}
+            />
             <Diag
               label="Colour cost (per call)"
               name="colourCost"

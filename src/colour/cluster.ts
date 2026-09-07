@@ -1,5 +1,5 @@
 import type { SampleSet } from '../pipeline/colourSampler';
-import { chroma, normaliseAgainstSkin } from './lms';
+import { chroma, lmsToOkLab, normaliseAgainstSkin } from './lms';
 import type { Lms, OkLab } from './lms';
 
 /**
@@ -44,6 +44,43 @@ const MAX_ITERATIONS = 20;
 const CONVERGENCE = 1e-4;
 
 /** Normalise every valid sample against the skin reference (D6). */
+/**
+ * The same samples WITHOUT the D6 division: OKLab straight off the frame.
+ *
+ * D6-normalised lightness is relative to the subject's own skin, which is what
+ * makes it comparable across rooms and what makes it useless as an absolute
+ * level. Measured: the backlit black-haired fixture reports a p5 of 0.386 while
+ * dark blonde reports 0.213 — an impossible ordering, and 10 sd apart, because
+ * bright hair against a shadowed face normalises high.
+ *
+ * So anything that needs to know how light hair actually *is* — as opposed to
+ * how light it is relative to its owner's face — has to read it here. This is
+ * illuminant-contaminated by construction, exactly as D6 says, and that is
+ * acceptable for the one question it answers: what lightness does real hair of
+ * this shade occupy in an ordinary photograph, which is the same contamination
+ * every reference photograph carries.
+ *
+ * Never feed these to the clustering or to any threshold. D6 exists because
+ * absolute colour comparisons across subjects do not work.
+ */
+export function rawSamples(set: SampleSet): OkLab[] {
+  const out: OkLab[] = [];
+  for (let slot = 0; slot < set.grid * set.grid; slot++) {
+    const base = slot * 4;
+    if (set.data[base + 3] <= 0.5) continue;
+    out.push(
+      lmsToOkLab({ l: set.data[base], m: set.data[base + 1], s: set.data[base + 2] }),
+    );
+  }
+  return out;
+}
+
+/** p5 and p95 of a sample set's lightness, the window D9's ramp spans. */
+export function lightnessWindow(samples: readonly OkLab[]): { low: number; high: number } {
+  const sorted = samples.map((s) => s.L).sort((a, b) => a - b);
+  return { low: percentile(sorted, 0.05), high: percentile(sorted, 0.95) };
+}
+
 export function normalisedSamples(set: SampleSet, skin: Lms): OkLab[] {
   const out: OkLab[] = [];
   for (let slot = 0; slot < set.grid * set.grid; slot++) {

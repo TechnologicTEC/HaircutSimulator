@@ -2,7 +2,7 @@ import { MIN_USABLE_SAMPLES } from '../pipeline/colourSampler';
 import type { SampleSet } from '../pipeline/colourSampler';
 import { slotUv } from '../pipeline/colourSampler';
 import type { Lms } from './lms';
-import { clusterHair, normalisedSamples } from './cluster';
+import { clusterHair, lightnessWindow, normalisedSamples, rawSamples } from './cluster';
 import type { HairColour } from './cluster';
 import { skinReferenceFrom } from './reference';
 import type { SkinReference } from './reference';
@@ -59,6 +59,20 @@ export interface ColourReading {
    * implies by construction — it is whatever the lag makes it.
    */
   readonly window: WindowFit | null;
+  /**
+   * p5 and p95 of hair lightness WITHOUT the D6 division. Diagnostic only.
+   *
+   * `hair.lightnessLow/High` are relative to the subject's own skin, which is
+   * what D6 is for and what makes them incomparable between subjects as levels:
+   * the backlit black-haired fixture normalises to a p5 of 0.386 against dark
+   * blonde's 0.213. This is the same percentiles off the raw frame, which is
+   * the only form in which "how light is hair of this shade" has an answer.
+   *
+   * Nothing renders from this and nothing thresholds on it. It is here to
+   * anchor preset lightness envelopes, the way §4.4 chroma anchored their
+   * chroma.
+   */
+  readonly rawWindow: { low: number; high: number };
 }
 
 export interface WindowFit {
@@ -213,12 +227,20 @@ export function readColour(
       rawHairLevel: rawLevel(hairSet),
       rawSkinLevel: rawLevel(skinSet),
       window: null,
+      // Too few samples to cluster is also too few to take percentiles from.
+      rawWindow: { low: 0, high: 0 },
       insufficient: true,
     };
   }
 
   const normalised = normalisedSamples(hairSet, reference ?? skin.lms);
   const hair = clusterHair(normalised);
+
+  // The same window without the D6 division. Diagnostic only: nothing thresholds
+  // on it and nothing renders from it. It exists because "how light is real hair
+  // of this shade" is a question about absolute level, and the normalised window
+  // cannot answer it — see rawSamples.
+  const rawWindow = lightnessWindow(rawSamples(hairSet));
 
   // Sample positions, recovered in the same order normalisedSamples produced.
   let fit: WindowFit | null = null;
@@ -236,6 +258,7 @@ export function readColour(
   return {
     skin,
     hair,
+    rawWindow,
     hairSamples: hairSet.valid,
     grid: hairSet.grid,
     rawHairLevel: rawLevel(hairSet),
