@@ -991,12 +991,13 @@ part of what the project demonstrates.
 - **Coily hair result is n=1** (§4). Widen before claiming anything general. Nothing in the
   current fixture set moves it; `curly-blonde` is not a substitute.
 
-- **Four measurement traps are now documented**, all of which produced numbers that were wrong
+- **Six measurement traps are now documented**, all of which produced numbers that were wrong
   rather than merely noisy, and the first two of which have been hit twice each: warmup inside
   the measured window, averaging two quantities over different denominators, a rolling window
-  shorter than the thing being measured, and a swept variable the code under test silently
-  overrode (section 4.7). Check all four when adding any new timing. Written up in the
-  `camera-testing` skill.
+  shorter than the thing being measured, a swept variable the code under test silently overrode
+  (section 4.7), an estimate standing in for a measurement, and a benchmark run under different
+  conditions from the thing it was predicting. Check all six when adding any new timing.
+  Indexed in `docs/PROGRESS.md`, written up in full in the `camera-testing` skill.
 
 - **What would make D7 reconsiderable.** D7 now claims nothing (ADR 0005), and the blocker is
   not the threshold — it is that the error rate for unpigmented hair is *unmeasured at n=1*.
@@ -1017,18 +1018,25 @@ part of what the project demonstrates.
   Do not reopen this on a threshold that separates the current six. Two versions of D7 have now
   done exactly that and both were wrong about a group not in the set.
 
-- **The camera ceiling on the target machine is unmeasured.** Section 4.7 establishes that
-  resolution is nearly free — 2.1ms of GPU for 6.75x the pixels — and that the 640x480 default
-  is an app constraint rather than a hardware limit. What it cannot establish is what the
-  hardware offers, because a fake-capture device reports its own file size as its ceiling. That
-  needs a real camera: `?res=max` and read the **Camera ceiling** diagnostics row. Until that
-  number exists the default stays at 640x480, since raising it to a value the camera cannot
-  serve would trade sharpness for a renegotiation nobody measured.
+- **The camera ceiling was measured: 1920x1080 @ 30fps, and the default now asks for it.**
+  Section 4.7 has the cost table. What remains open is that section 4's numbers were all taken
+  at 640x480 and the fixtures still are, so **section 4 no longer describes what the app
+  negotiates on real hardware.** Closing that needs a fixture set shot at 1080p, which is a
+  large amount of footage of real people for a benefit that is currently unquantified.
 
-  The display-upscale half is separable and already measured: the canvas backing store is the
-  negotiated video size and CSS stretches it, 1.50x at DPR 1 in a 1600px viewport. Raising the
-  camera resolution addresses that too, but they are two factors and only one of them is about
-  the camera.
+- **The recolour shader compares a raw pixel lightness against a D6-normalised window.** These
+  are different spaces. `uRange` comes from `hair.lightnessLow/High`, which are percentiles of
+  the *normalised* samples, while the shader's `lab.x` is OKLab straight off the frame. The
+  predicted consequence is that the window sits off the pixels by the subject's own skin
+  residual, and the measured clamp is consistently heavier at the low end (0.057-0.167 below
+  against 0.047-0.061 above on five of six fixtures), which is the direction that offset would
+  produce.
+
+  Not investigated, and deliberately not fixed inside another task. Note that the clamp
+  fractions above are computed on the CPU in `windowFit`, comparing normalised samples against
+  the same normalised window — they are internally consistent and therefore say nothing about
+  what the shader does. Measuring this properly means comparing rendered output against the
+  source frame, which no current instrument does. It would be an ADR-sized change to D9.
 
 - **Is one stale-face cause behind the face-area hold, the colour instability and the D9
   window tracking?** `curly-blonde` is worst on all three: 46–55% face detection (§4.3), the

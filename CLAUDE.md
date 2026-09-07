@@ -2,6 +2,11 @@
 
 Virtual hairstyle try-on. Browser app, camera-based. Male styles, v1.
 
+**Start with `docs/PROGRESS.md`.** It is the entry point: what works, what is open, what is
+next, and an index of the six measurement traps. It is the handoff into a new conversation, so
+**keep it current** — when a task lands, update it in the same commit rather than letting it
+drift into a document nobody trusts.
+
 Read `docs/SPEC.md` before starting work on anything architectural. It contains the measured
 findings and the decisions that follow from them, each labelled D1–D11. Reference decisions
 by label in commits and PRs.
@@ -79,3 +84,12 @@ Push to origin/main after committing.
 
 Don't commit mid-task or bundle unrelated changes. If a task produced
 no working state, say so instead of committing something broken.
+
+Update `docs/PROGRESS.md` in the same commit when a task changes what
+works, what is open, or what is next. Updating it is part of the task,
+not a separate one — a stale handoff file is worse than none.
+
+Then stop and report back: what happened, what worked, what didn't,
+what's next, and anything needed. Don't roll straight into the next
+item on a priority list. Much of this project can only be judged by
+eye on a real head, so there has to be room to look and redirect.
