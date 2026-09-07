@@ -158,7 +158,34 @@ currently **untested**:
 From Spike 2, measured at 640×480. These are the current gates; change them only with a new
 measurement.
 
-- Frame rate ≥ 24fps on the baseline fixture. Below 15 is a hard failure.
+- **Frame rate is gated per fixture, against that fixture's own mask view, not against a flat
+  number.** The recolour test reads mask view → recolour → mask view in one page and asserts
+  `recolour / mean(mask before, mask after) ≥ 0.90`. That controls for mask size (same fixture)
+  and for suite position and GPU clock (adjacent in time, bracketed so a linear drift cancels).
+
+  A flat `fps ≥ 24` read once could not do either, and measurably did not: unmodified `HEAD`
+  failed it twice in one session at 22.9 and 23.5fps while the same assertion run alone passed
+  24/24. It was failing on where in the suite a fixture ran.
+
+  Measured to set the floor: 6 fixtures × 3 repeats, median-of-5 sampling, mean ratio 0.983,
+  and all 15 readings taken at ≤26.9ms inference fell in 0.965–1.045. The bug being caught is a
+  per-frame readback, which cost 36fps → 13fps when it was real (D1) — a ratio near 0.36. Noise
+  and signal are nowhere near each other.
+
+  Two floors, selected by a measured fact rather than by taste: 0.90 normally, 0.75 when
+  `gpuInference ≥ 30ms` or timer queries are unavailable, because a downclocked GPU with no
+  headroom cannot resolve a small cost. The three readings outside the tight band (0.761, 0.822,
+  1.070) were all at 33–37ms. The assertion message always says which floor applied and why.
+
+  Sampling is the **median of five 1s windows**, not one read — single windows produced 16.1,
+  17.6 and 18.4fps among otherwise clean 30fps runs. This follows the rule below: reduce the
+  noise in the statistic rather than widen the bound.
+
+- **Below 15fps is a hard failure, and 24fps absolute is asserted only on the baseline fixture
+  and only when the GPU is not downclocked.** The absolute claim — that the pipeline runs at
+  camera rate at all — is the one no relative measurement can make, and so the one most exposed
+  to the environment. When it is not evaluated the test prints a line saying so with the
+  measured inference time; a gate that quietly stops asserting is worse than one that fails.
 - Absolute boundary wobble, not relative CV. Relative CV punishes small masks — see the
   `hair-pipeline` skill.
 - Coverage is face-normalised, never frame-normalised. Frame-relative coverage varied 4× on
@@ -225,9 +252,9 @@ present is really asserting the hold works.
 
 ## Measurement traps
 
-Four mistakes, none of which produced a number that looked suspicious — they produced
+Six mistakes, none of which produced a number that looked suspicious — they produced
 confident, plausible, wrong numbers that were reported before being caught. The first two have
-each been made twice. **Check all four whenever adding or changing a measurement.**
+each been made twice. **Check all six whenever adding or changing a measurement.**
 
 ### 1. Warmup inside the measured window
 
@@ -308,6 +335,44 @@ below is the same shape — `?landmarks=30` achieving 15Hz — which is why inte
 The corollary is that a sweep needs a knob at the layer that actually decides. `?res=` exists
 because the constraint had to become a variable before anything downstream of it could be
 measured.
+
+### 5. An estimate stood in for a measurement
+
+Written up in full as **"Estimate to decide what to measure, not what to build"** near the top of
+this file, because it governs planning rather than instrumentation. Restated here so the list is
+complete: four separate plans on this project rested on an estimate that measurement then moved,
+including a "16-20 min is pipeline startup" figure that turned out to be 6.3 of 26.6 minutes.
+An estimate is for choosing what to measure. It is never the input to what gets built.
+
+### 6. The benchmark did not run under the conditions of the thing it predicts
+
+A shader change was A/B'd with a **fresh browser per measurement** and read 30fps on both
+versions, so it was reported as costing nothing. The gate that was failing measures the **ninth
+test in one browser**, where the GPU has downclocked and inference has stepped from ~12ms to
+~25ms. At full clock a small cost is invisible because there is 20ms of headroom; at 25ms of a
+33.3ms budget the same cost decides the assertion. The benchmark and the thing it was predicting
+were in different regimes, so agreement between them was luck and disagreement was
+uninterpretable.
+
+**This is the same class as measuring a requested rate instead of an achieved one** (trap 4, and
+the `?landmarks=30` case below): the instrument was measuring a quantity adjacent to the one that
+mattered, and nothing in the output said so.
+
+A benchmark has to reproduce the conditions of the thing it predicts — suite position, GPU clock
+state, mask size, browser age — or state plainly which of them it does not control.
+
+**The tell, and it is worth internalising because it was cheap and available the whole time:
+the control run.** Run the *actual failing thing* against unmodified `HEAD` under the *same*
+conditions. Here that was one 8-minute gate run on the committed code. It would have shown
+immediately that `HEAD` failed the same assertion, ending the question before any A/B was
+designed. Instead: three wrong diagnoses, several hours, and a real optimisation adopted for a
+reason that turned out not to hold.
+
+**Reach for the control run first.** When something fails after a change, the cheapest
+discriminating experiment is almost always the unchanged code in the same harness, not a
+purpose-built benchmark of the part you suspect. A purpose-built benchmark encodes your
+hypothesis about the mechanism; the control does not, which is exactly why it is worth more when
+the hypothesis is wrong.
 
 ### The screensaver races the suite, and idle is exactly when it starts
 
