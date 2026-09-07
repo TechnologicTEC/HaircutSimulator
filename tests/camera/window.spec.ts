@@ -32,7 +32,21 @@ const POINT_KEYS = [
   'hairSamples',
 ] as const;
 
-const DIST_ROWS = ['clamped low', 'clamped high', 'clamped left', 'clamped right'] as const;
+const DIST_ROWS = [
+  'clamped low',
+  'clamped high',
+  'clamped left',
+  'clamped right',
+  // The p5-p95 window measured either side of the D6 division, and the ratio.
+  // D9's preset lightness envelopes are anchored on window width, the widths
+  // that anchor them (SPEC section 4.6) were measured normalised, and an
+  // envelope is absolute output lightness. This sizes that gap. Reported as a
+  // distribution because the width moves with the hair and the skin reference
+  // both, and a point estimate of it would be the section 4.6 error again.
+  'raw window width',
+  'norm window width',
+  'window width ratio',
+] as const;
 
 async function readDistribution(page: Page): Promise<string[]> {
   return page.evaluate((wanted) => {

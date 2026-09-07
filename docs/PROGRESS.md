@@ -29,12 +29,14 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | Face landmarks | Done | 10Hz, 8.93ms per call; per-frame was measured and rejected (§4.3) |
 | Colour measurement | Done | Skin-relative in LMS before the cube root (D6), adaptive sampling (D8) |
 | Recolour | Done | Multi-tone ramp, chroma from the target, ramp extended past the window (D9) |
+| Preset envelopes | **Awaiting eye** | All eight widened 0.18–0.26 → 0.350, floors only (D9) |
 | Colour picker | Done | Opens unselected. No suggestion, no ordering, no verdict (D7, ADR 0005) |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
 | Studio mode | **Not started** | `src/studio/` and `server/` are empty |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
-visibly sharper, the flat colour blocks are gone, and colours read well across the presets. No
+visibly sharper, the flat colour blocks are gone, and colours read well across the presets —
+though that last was judged before the envelope widening and is pending a re-look. No
 fixture test asserts sharpness and none can — the fixtures are 640×480 files and Chrome's fake
 capture cannot exceed a file's own size.
 
@@ -59,14 +61,34 @@ passed 24/24.
 
 Ordered roughly by how much it blocks.
 
-**Awaiting a decision (blocks the next commit).**
+**Awaiting judgement by eye (blocks the next colour change).**
 
-- **Preset lightness envelopes are too light and too narrow.** Measured: every preset spans
-  0.18–0.26 of lightness where real hair spans ~0.35. The proposal is to widen downward,
-  holding highlights and dropping lowlights. Open question is whether to change the two
-  presets originally flagged (`blonde`, `darkblonde`) or all eight.
-- **`darkbrown` reads as `jet`.** Not started. The width decision above changes how to approach
-  it, since both are among the narrowest presets.
+- **All eight lightness envelopes are widened to 0.350 and need looking at.** Applied, tested,
+  not yet seen on a head. Width is now anchored on the mapping's slope — envelope width over
+  window width, where 1 preserves per-pixel contrast — and levels are unchanged except that
+  floors drop. D9 and the `hair-pipeline` skill carry the reasoning; SPEC §4.8 carries the
+  measurement. **Three specific things to look at, in order of predicted risk:**
+  1. **Silver's floor moved 0.52 → 0.39.** It was raised to 0.52 *on purpose* after it read as
+     mousy brown once its blue came off, so this walks back into a known, diagnosed failure. If
+     it reads mousy, the fix is to give silver a narrower envelope than 0.350 and record the
+     exception with its reason.
+  2. **Jet's floor moved 0.23 → 0.06**, and jet was raised from below once already for being
+     too black. The extension continues below 0.06 and clips at 0, so crushed blacks on the
+     darkest 5% are the thing to look for.
+  3. **Blonde's floor moved 0.60 → 0.51.** Whether black hair asking to see itself blonde still
+     reads blonde is the headline case, and 0.51 is a midtone.
+
+- **`darkbrown` vs `jet`, done in the same pass.** Equal widths make their offset constant along
+  the ramp instead of collapsing to 0.03 at the lowlight where they collided. `darkbrown`'s
+  highlight also moved 0.47 → 0.49, the midpoint between jet's 0.41 and chestnut's 0.57, so it
+  is 0.08 from each. Chroma deliberately not touched — at 0.045 it is already at what
+  `long-brown` measures. Judge alongside the width change, not separately.
+
+- **Two ramp tests changed shape and are worth a look.** `silver floor > jet ceiling + 0.08` and
+  `every blonde output pixel above every black input pixel` were both free while envelopes were
+  narrower than the window, and neither is available at slope 1. Both are now asserted per ramp
+  position. Reasoning is in the tests and under D9; if the per-position form is the wrong call
+  the widening is what has to change, not the assertion.
 
 **Known gaps, not blocking.**
 
@@ -89,6 +111,17 @@ Ordered roughly by how much it blocks.
   measured clamp is indeed consistently heavier at the low end. Not yet investigated; it would
   be an ADR-sized change to D9. Full detail in SPEC §8.
 
+  **Fixing it forces the preset envelopes to be re-derived**, because the width anchor's
+  denominator is the normalised window and the fix makes it the raw one. The gap is already
+  measured so this is a re-check rather than a rediscovery — SPEC §4.8 puts the ratio at
+  0.886–0.992 on five fixtures and 0.653 on `curly-blonde`, so up to 11% on five and 35% on
+  one. Budget a judgement round alongside the fix; it lands on values approved by eye.
+
+- **`curly-blonde`'s skin reference is now bad on a fourth instrument.** Its raw p5–p95 width
+  (0.364) is normal for the set; its normalised width (0.561) is not. Same fixture as the worst
+  normalised lightness sd, the worst clamp tracking, and the worst face detection rate. That is
+  four symptoms for the one cause SPEC §8 already has a four-step plan to test.
+
 - **The canvas backing store is sized from the video, not from how large it is drawn.** So the
   display upscale is a ratio between two unrelated numbers. Raising the default to 1080p changed
   the arithmetic, not the principle: a large display, a maximised window, or a camera that
@@ -98,15 +131,18 @@ Ordered roughly by how much it blocks.
 
 - **The ramp extension cannot be confirmed by eye, and was not.** Judged on a real head: no
   visible difference. That is the predicted result — restored lightness sd at the dark end of
-  the darkest fixtures is 0.003–0.008 — so it is an observation, not a defect. But looking
+  the darkest fixtures is 0.003–0.008 — so it is an observation, not a defect. Those figures
+  predate the width anchor; end slopes went 0.180–0.260 → 0.350, so the extension now reaches
+  about 40% further at the same tail depth, which may put the bright end within reach of the
+  eye. But looking
   cannot separate "working as designed, subtle" from "not reaching the shader": `ramp.test.ts`
   asserts `rampSample`, the TypeScript specification, while `recolour.frag` is what runs, and
   the two are kept in step by hand. A CPU/shader divergence of exactly that kind is the item
   above. Settling it needs rendered output compared against the source frame, which no current
   instrument does.
-- **Possibly one stale-face cause behind three symptoms** — the face-area hold, colour
-  instability, and D9 window tracking. `curly-blonde` is worst on all three. SPEC §8 has the
-  four-step plan.
+- **Possibly one stale-face cause behind four symptoms** — the face-area hold, colour
+  instability, D9 window tracking, and now the inflated normalised window width above.
+  `curly-blonde` is worst on all four. SPEC §8 has the four-step plan.
 - **The camera suite's shared-page optimisation** was scoped and deferred: worth ~3.7min with
   real state-leak risk across accumulating distributions, a persisted target, and the smoothed
   window.
@@ -115,19 +151,13 @@ Ordered roughly by how much it blocks.
 
 ## What is next
 
-1. **Decide the preset width question** above, then apply it. Nothing else in the colour work
-   moves until this does.
+1. **Look at the widened envelopes on a real head**, against the three risks listed above.
+   Nothing else in the colour work moves until this does. The change is applied, not proposed —
+   what is open is whether it reads right, and silver is the most likely thing to have to walk
+   back.
 
-   The measurement is done and reported: every preset spans 0.18–0.26 of lightness where real
-   hair spans ~0.35, and the four pigmented fixtures agree on that width to within 0.026 while
-   their absolute levels span 0.19. The proposal is to widen downward — hold the highlight, drop
-   the lowlight — giving `darkblonde` 0.36 → 0.71 and `blonde` 0.51 → 0.86. Shade ordering
-   survives. **The open question is scope: those two, or all eight.** Note that the fixtures
-   cannot anchor absolute lightness at all, only width — see SPEC §4.4 and the commit message on
-   `090fa5a` for why, since that is the trap this decision sits next to.
-
-2. **Separate `darkbrown` from `jet`.** Not started. Both are among the narrowest presets, so
-   the width decision above changes how to approach it — do them in that order.
+2. **The canvas backing-store fix.** Sized from the video rather than from displayed size ×
+   `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
 
 3. **Start Studio**, once Mirror's colour work settles. Nothing exists yet; `src/studio/` and
    `server/` are empty. Read the `gpu-budget` and `privacy-boundary` skills first.
@@ -135,7 +165,8 @@ Ordered roughly by how much it blocks.
 Judged by eye and closed: 1080p is visibly sharper, the flat colour blocks are gone, and colours
 read well across presets. The ramp extension was not distinguishable by eye, which is the
 predicted result rather than a fault — see the open item above for why that is not the same as
-confirming it works.
+confirming it works. **That judgement was made on the narrow envelopes**, so "colours read well
+across the presets" is now a statement about superseded values.
 
 ---
 
@@ -217,6 +248,12 @@ The full set is in `CLAUDE.md` and the four skills. The ones most often broken i
 - **Anything smoothed, lagged or accumulated gets measured as a distribution, never a point
   estimate.** Three wrong conclusions have come from single readings that happened to sit near
   the end of their range.
+- **Check what space a number is in before anchoring anything to it.** The preset envelopes are
+  absolute output lightness; the widths that anchor them are D6-normalised. They are close
+  enough to look interchangeable and are not (SPEC §4.8). The related trap is anchoring the
+  wrong *quantity*: level cannot be anchored from these fixtures at all — within-shade raw p5
+  spans 0.211–0.398 and the backlit black-haired fixture measures lighter than dark blonde —
+  and only width can.
 - **A tolerance goes against the sd of the statistic, not of its inputs — and the fix is never
   to widen the bound.** Reduce the noise instead; averaging n readings cuts its sd by `√n`.
 - **Colour arithmetic in OKLab, never sRGB.** The D6 division is the exception that proves it:

@@ -183,6 +183,43 @@ and the whole range moves to where the target lives.
   polar (L, C, h), not Cartesian in a/b: interpolating a/b passes near the neutral axis and
   washes out through the middle of a transition. Interpolate hue the short way round.
 
+### Preset lightness envelopes: width is anchored, level is not
+
+**Rule: every preset's lightness envelope is as wide as the window it maps from — 0.350 — and
+its level stays whatever was approved by eye.** Widen downward, hold the highlight.
+
+**Why width is anchorable.** Envelope width over window width *is* the mapping's slope, and unit
+slope is what preserves per-pixel contrast instead of compressing or amplifying it. Presets
+spanned 0.18–0.26 against windows of 0.33–0.39, so every recolour compressed strand-to-strand
+contrast by about a third.
+
+**The reason is NOT "real hair spans 0.35".** That is an appeal to a measurement in the wrong
+space. The 0.35 is the §4.6 p5–p95 *window* width, and it enters as the slope's denominator.
+
+**Why level cannot anchor, and what happens if you try.** Within-shade spread beats the
+between-shade signal: raw p5 across three blonde fixtures runs **0.211–0.398**, and p5 is shadow
+depth in a clip rather than pigment — the backlit black-haired fixture measures *lighter than
+dark blonde* un-normalised. Anchor level from these numbers and you get dark blonde darker than
+jet. Only width.
+
+**The space caveat.** Window widths are D6-normalised; envelopes are absolute output lightness.
+The residual scales widths rather than offsetting them (it is multiplicative), and the ratio is
+measured per fixture in SPEC §4.8: **0.886–0.992 on five of six, 0.653 on `curly-blonde`** —
+whose raw width is normal and whose normalised width is inflated by the skin reference that is
+already the worst thing about that fixture. Near 1, so the anchor carries between the spaces.
+
+**The anchor is conditional on the current shader space mismatch (SPEC §8).** The shader compares
+a raw pixel lightness against a normalised window, so 0.350 is a normalised width. If §8 is
+fixed, `t` is computed differently, the slope changes by the §4.8 ratio, and **the envelopes must
+be re-derived in that same change** — up to 11% on five fixtures, 35% on `curly-blonde`. §8 says
+so at its own end too, so the fix cannot silently invalidate this.
+
+**Equal widths remove disjoint envelopes.** Two presets now differ by an offset, and adjacent
+shades necessarily overlap. Assert ordering per ramp position — `silver(t) > jet(t)` — not floor
+against ceiling: both presets read the same window on the same frame, so a strand takes the same
+`t` under each, and cross-position comparison is a lowlight under one against a highlight under
+the other.
+
 ### Preset chroma comes from measured hair, not from the eye
 
 **Rule: a preset's peak chroma is set near what real hair of that shade measures, and platinum
@@ -237,7 +274,9 @@ read 0.017 (SPEC §4.4), so silver peaks at 0.013.
 When re-tuning presets, **change one axis at a time.** These are judged by eye, and a revision
 that moves lightness and hue together cannot be judged on either. A multi-tone draft widened
 all eight lightness envelopes while adding hue variation; the tests caught it because jet's
-highlight stopped being darker than blonde's lowlight.
+highlight stopped being darker than blonde's lowlight. The later width widening moved all eight
+envelopes too, and was fine for the opposite reason: hue and chroma did not move at all, the
+amount was derived rather than picked, and no highlight moved.
 
 ## Known-unresolved
 

@@ -662,7 +662,11 @@ export function MirrorView() {
                 say what the clamp destroys rather than how much of it it does: depth is how
                 far past the window edge the clamped samples sit, spread is how much they
                 differ from each other. Read both against the window width. A knee can only
-                give back the variation in spread.
+                give back the variation in spread. The last three rows are the same p5–p95
+                window measured either side of the D6 division: the preset lightness
+                envelopes are anchored on window width, the width that anchors them was
+                measured normalised, and an envelope is absolute — so the ratio is how far
+                apart those two spaces are.
               </caption>
               <thead>
                 <tr>
@@ -694,6 +698,9 @@ export function MirrorView() {
                     ['chroma lowlight', state.stability.chromaLowlight],
                     ['chroma highlight', state.stability.chromaHighlight],
                     ['chroma ratio', state.stability.chromaRatio],
+                    ['raw window width', state.stability.rawWindowWidth],
+                    ['norm window width', state.stability.normWindowWidth],
+                    ['window width ratio', state.stability.windowWidthRatio],
                   ] as const
                 ).map(([label, dist]) => (
                   <tr key={label}>

@@ -203,6 +203,30 @@ export interface ColourStability {
   readonly chromaHighlight: Distribution;
   /** Lowlight chroma as a fraction of highlight chroma. Gated on the same floor. */
   readonly chromaRatio: Distribution;
+  /**
+   * The same p5-p95 window measured in both spaces, and the ratio between them.
+   *
+   * D9's preset lightness envelopes are anchored on window WIDTH — envelope
+   * width over window width is the mapping's slope, and unit slope is what
+   * leaves per-pixel contrast unchanged. The window widths that anchor it come
+   * from the D6-NORMALISED samples (SPEC section 4.6), while an envelope is
+   * absolute output lightness in OKLab. The two differ by the subject's own
+   * skin residual, which section 8 records as unquantified and larger in L.
+   *
+   * The residual is multiplicative — `subject skin / canonical skin` divides
+   * into every sample alike — so it scales a width rather than offsetting it,
+   * and the ratio of the two widths is the whole of the gap. Both come from the
+   * same sample set through the same `percentile`, so the only difference
+   * between them is the division.
+   *
+   * Near 1 and the anchor transfers between the spaces and the section 8 shader
+   * fix is a re-check. Materially off and the anchor is provisional, because the
+   * fix changes which width is the denominator.
+   */
+  readonly rawWindowWidth: Distribution;
+  readonly normWindowWidth: Distribution;
+  /** raw width / normalised width, per reading. */
+  readonly windowWidthRatio: Distribution;
   readonly travelCount: number;
   readonly travelSkipped: number;
 }
@@ -601,6 +625,9 @@ export function useMirror(): {
     const chromaLowDist = new Distribution();
     const chromaHighDist = new Distribution();
     const chromaRatioDist = new Distribution();
+    const rawWidthDist = new Distribution();
+    const normWidthDist = new Distribution();
+    const widthRatioDist = new Distribution();
     let travelCount = 0;
     let travelSkipped = 0;
     const withinChroma = new Stat();
@@ -907,6 +934,18 @@ export function useMirror(): {
                 lightnessDist.push(colour.hair.representative.L);
                 withinChroma.push(colour.hair.chromaSd);
                 withinLightness.push(colour.hair.lightnessSd);
+
+                // The same percentiles either side of the D6 division, so the
+                // ratio isolates the division and nothing else. Both widths are
+                // p5-p95 of one gather's samples, unsmoothed — this sizes the
+                // gap between the two spaces, not the window's tracking.
+                const rawWidth = colour.rawWindow.high - colour.rawWindow.low;
+                const normWidth = colour.hair.lightnessHigh - colour.hair.lightnessLow;
+                rawWidthDist.push(rawWidth);
+                normWidthDist.push(normWidth);
+                // A degenerate window is a reading with nothing in it, not a
+                // ratio of zero; averaging one in would drag the mean.
+                if (normWidth > 1e-4) widthRatioDist.push(rawWidth / normWidth);
               }
               // Root-to-tip travel, from the two end clusters.
               const clusters = colour.hair?.clusters ?? [];
@@ -1049,6 +1088,9 @@ export function useMirror(): {
                   chromaLowlight: chromaLowDist,
                   chromaHighlight: chromaHighDist,
                   chromaRatio: chromaRatioDist,
+                  rawWindowWidth: rawWidthDist,
+                  normWindowWidth: normWidthDist,
+                  windowWidthRatio: widthRatioDist,
                   travelCount,
                   travelSkipped,
                 },

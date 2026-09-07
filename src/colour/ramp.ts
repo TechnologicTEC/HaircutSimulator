@@ -143,6 +143,67 @@ export interface HairTarget {
  * Lightness envelopes stayed fixed through this revision as well, so the travel
  * change can be judged on its own.
  *
+ * LIGHTNESS ENVELOPE WIDTH IS ANCHORED. LEVEL IS NOT, AND CANNOT BE.
+ *
+ * Every preset used to span 0.18-0.26 of lightness. All eight now span 0.35,
+ * widened downward with the highlight held, because WIDTH is the one thing about
+ * an envelope that a measurement can fix.
+ *
+ * Why width is anchorable: the shader divides a pixel's offset into the window
+ * by the window's width and reads the ramp at that position, so
+ *
+ *     envelope width / window width  =  the mapping's slope
+ *
+ * and slope 1 is the value that passes per-pixel contrast through unchanged.
+ * Below 1 the recolour compresses strand-to-strand difference, above 1 it
+ * amplifies it. At 0.18-0.26 against windows of 0.33-0.39 the presets were
+ * compressing everything by roughly a third. That is the justification — NOT
+ * "real hair spans 0.35", which is an appeal to a measurement in the wrong
+ * space and would be wrong for the reason immediately below.
+ *
+ * Why level is not anchorable, measured: raw p5 across three blonde fixtures
+ * spans 0.211-0.398, wider than the gap between shades, so within-shade spread
+ * exceeds the between-shade signal. p5 is how deep the shadows in a clip go, not
+ * how much pigment the hair has -- the backlit black-haired fixture measures
+ * LIGHTER than dark blonde. Envelope levels therefore stay at the values
+ * approved by eye, and only their floors move.
+ *
+ * THE WINDOW WIDTH IS MEASURED IN A DIFFERENT SPACE FROM THE ENVELOPE.
+ *
+ * The 0.35 comes from the SPEC section 4.6 window widths, which are p5-p95 of
+ * D6-NORMALISED lightness. An envelope is absolute output lightness in OKLab.
+ * The two differ by the subject's own skin residual — `subject skin / canonical
+ * skin`, which SPEC section 8 records as unquantified and larger in L. It is
+ * multiplicative, so it SCALES a width rather than offsetting it, and the ratio
+ * of the two widths is the whole of the gap. Measured, per fixture, as a session
+ * distribution (raw width / normalised width):
+ *
+ *   thick-straight-dark  0.352 / 0.369   0.954 +/- 0.012
+ *   thin-receding-grey   0.233 / 0.254   0.918 +/- 0.025
+ *   dark-blonde          0.361 / 0.364   0.992 +/- 0.020
+ *   blonde               0.347 / 0.393   0.886 +/- 0.049
+ *   curly-blonde         0.364 / 0.561   0.653 +/- 0.060
+ *   long-brown           0.334 / 0.345   0.967 +/- 0.039
+ *
+ * Near 1 on five of six, so the anchor carries between the spaces. The ratio's
+ * own sd is far smaller than either width's, which is the multiplicative model
+ * confirming itself: the two widths move together.
+ *
+ * curly-blonde is the exception at 0.653, and its RAW width (0.364) is in line
+ * with the other five — the inflation is in the normalised width. That is its
+ * skin reference, already the worst in the set on every other measure (SPEC
+ * sections 4.4, 4.6 and 8), not a property of the subject.
+ *
+ * THE ANCHOR IS CONDITIONAL ON THE SECTION 8 SPACE MISMATCH.
+ *
+ * The shader currently compares a RAW pixel lightness against a NORMALISED
+ * window, so the slope it actually realises is `envelope / normalised window`
+ * and 0.35 is the normalised width. If section 8 is fixed, the denominator
+ * becomes the raw width, the slope changes by the ratio above, and these
+ * envelopes have to be re-derived — by up to 11% on five fixtures and 35% on
+ * curly-blonde. Fixing that item means redoing this one, and the widths are not
+ * to be treated as settled until it is.
+ *
  * HUE CEILING TIGHTENS AS CHROMA RISES.
  *
  * The 20–100° bound that fixed silver's blue is too loose for a saturated
@@ -153,20 +214,39 @@ export interface HairTarget {
  * the near-achromatic shades keep the wider band. `tests/ramp.test.ts` asserts
  * both.
  *
- * **Lightness envelopes are otherwise unchanged from the approved values, with
- * interior stops linear between them, so hue and chroma can be judged without
- * lightness having moved underneath them.** A first draft widened all eight
- * envelopes by 0.02–0.06 for no reason and the tests caught it, because jet's
- * highlight rose far enough to stop being darker than blonde's lowlight.
+ * Interior stops sit linearly between the endpoints, so an envelope is fully
+ * described by its floor and ceiling and the end slope the extension reads is
+ * the envelope width itself — 0.350 on every preset now, where it was 0.180 to
+ * 0.260.
+ *
+ * An earlier draft widened all eight envelopes by 0.02–0.06 for no reason and
+ * the tests caught it, because jet's highlight rose far enough to stop being
+ * darker than blonde's lowlight. This widening is the opposite case: the amount
+ * is derived rather than picked, and the highlights do not move at all.
+ *
+ * DARK BROWN IS SEPARATED FROM JET ON THE LIGHTNESS AXIS.
+ *
+ * They read alike, and most of why was width: at 0.18 and 0.21 their envelopes
+ * differed by 0.03 at the lowlight — the end where they collided — against 0.06
+ * at the highlight. Equal widths make that offset constant along the whole ramp,
+ * which is most of the fix.
+ *
+ * The rest is a level change, and level is the one thing here no instrument can
+ * settle, so it is the minimum that can be stated as a reason rather than an
+ * adjustment: dark brown is by name the shade between black and chestnut, and it
+ * sat at 0.47 against jet's 0.41 and chestnut's 0.57 — 0.06 from one and 0.10
+ * from the other. Moved to the midpoint, 0.49, so it is 0.08 from each. Chroma
+ * does not move: at peak 0.045 it is already at what `long-brown` measures
+ * (0.049), and tuning chroma up by eye is the drift the anchor exists to stop.
  */
 export const HAIR_TARGETS: readonly HairTarget[] = [
   {
     id: 'jet',
     name: 'Jet black',
     stops: [
-      { t: 0.0, L: 0.23, hueDeg: 53, chroma: 0.011 },
-      { t: 0.45, L: 0.311, hueDeg: 57, chroma: 0.015 },
-      { t: 0.8, L: 0.374, hueDeg: 62, chroma: 0.018 },
+      { t: 0.0, L: 0.06, hueDeg: 53, chroma: 0.011 },
+      { t: 0.45, L: 0.2175, hueDeg: 57, chroma: 0.015 },
+      { t: 0.8, L: 0.34, hueDeg: 62, chroma: 0.018 },
       { t: 1.0, L: 0.41, hueDeg: 67, chroma: 0.011 },
     ],
   },
@@ -174,19 +254,19 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'darkbrown',
     name: 'Dark brown',
     stops: [
-      { t: 0.0, L: 0.26, hueDeg: 46, chroma: 0.028 },
-      { t: 0.45, L: 0.355, hueDeg: 52, chroma: 0.038 },
-      { t: 0.8, L: 0.428, hueDeg: 56, chroma: 0.045 },
-      { t: 1.0, L: 0.47, hueDeg: 60, chroma: 0.031 },
+      { t: 0.0, L: 0.14, hueDeg: 46, chroma: 0.028 },
+      { t: 0.45, L: 0.2975, hueDeg: 52, chroma: 0.038 },
+      { t: 0.8, L: 0.42, hueDeg: 56, chroma: 0.045 },
+      { t: 1.0, L: 0.49, hueDeg: 60, chroma: 0.031 },
     ],
   },
   {
     id: 'chestnut',
     name: 'Chestnut',
     stops: [
-      { t: 0.0, L: 0.34, hueDeg: 40, chroma: 0.038 },
-      { t: 0.45, L: 0.444, hueDeg: 45, chroma: 0.052 },
-      { t: 0.8, L: 0.524, hueDeg: 49, chroma: 0.062 },
+      { t: 0.0, L: 0.22, hueDeg: 40, chroma: 0.038 },
+      { t: 0.45, L: 0.3775, hueDeg: 45, chroma: 0.052 },
+      { t: 0.8, L: 0.5, hueDeg: 49, chroma: 0.062 },
       { t: 1.0, L: 0.57, hueDeg: 54, chroma: 0.042 },
     ],
   },
@@ -194,9 +274,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'auburn',
     name: 'Auburn',
     stops: [
-      { t: 0.0, L: 0.34, hueDeg: 28, chroma: 0.053 },
-      { t: 0.45, L: 0.457, hueDeg: 32, chroma: 0.071 },
-      { t: 0.8, L: 0.548, hueDeg: 37, chroma: 0.085 },
+      { t: 0.0, L: 0.25, hueDeg: 28, chroma: 0.053 },
+      { t: 0.45, L: 0.4075, hueDeg: 32, chroma: 0.071 },
+      { t: 0.8, L: 0.53, hueDeg: 37, chroma: 0.085 },
       { t: 1.0, L: 0.6, hueDeg: 42, chroma: 0.058 },
     ],
   },
@@ -204,9 +284,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'darkblonde',
     name: 'Dark blonde',
     stops: [
-      { t: 0.0, L: 0.46, hueDeg: 56, chroma: 0.031 },
-      { t: 0.45, L: 0.573, hueDeg: 62, chroma: 0.042 },
-      { t: 0.8, L: 0.66, hueDeg: 66, chroma: 0.05 },
+      { t: 0.0, L: 0.36, hueDeg: 56, chroma: 0.031 },
+      { t: 0.45, L: 0.5175, hueDeg: 62, chroma: 0.042 },
+      { t: 0.8, L: 0.64, hueDeg: 66, chroma: 0.05 },
       { t: 1.0, L: 0.71, hueDeg: 70, chroma: 0.034 },
     ],
   },
@@ -214,9 +294,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'blonde',
     name: 'Blonde',
     stops: [
-      { t: 0.0, L: 0.6, hueDeg: 60, chroma: 0.041 },
-      { t: 0.45, L: 0.717, hueDeg: 66, chroma: 0.055 },
-      { t: 0.8, L: 0.808, hueDeg: 70, chroma: 0.066 },
+      { t: 0.0, L: 0.51, hueDeg: 60, chroma: 0.041 },
+      { t: 0.45, L: 0.6675, hueDeg: 66, chroma: 0.055 },
+      { t: 0.8, L: 0.79, hueDeg: 70, chroma: 0.066 },
       { t: 1.0, L: 0.86, hueDeg: 74, chroma: 0.045 },
     ],
   },
@@ -233,9 +313,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'platinum',
     name: 'Platinum',
     stops: [
-      { t: 0.0, L: 0.6, hueDeg: 72, chroma: 0.015 },
-      { t: 0.45, L: 0.686, hueDeg: 77, chroma: 0.02 },
-      { t: 0.8, L: 0.752, hueDeg: 82, chroma: 0.024 },
+      { t: 0.0, L: 0.44, hueDeg: 72, chroma: 0.015 },
+      { t: 0.45, L: 0.5975, hueDeg: 77, chroma: 0.02 },
+      { t: 0.8, L: 0.72, hueDeg: 82, chroma: 0.024 },
       { t: 1.0, L: 0.79, hueDeg: 86, chroma: 0.013 },
     ],
   },
@@ -243,9 +323,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'silver',
     name: 'Silver',
     stops: [
-      { t: 0.0, L: 0.52, hueDeg: 59, chroma: 0.007 },
-      { t: 0.45, L: 0.619, hueDeg: 63, chroma: 0.009 },
-      { t: 0.8, L: 0.696, hueDeg: 68, chroma: 0.011 },
+      { t: 0.0, L: 0.39, hueDeg: 59, chroma: 0.007 },
+      { t: 0.45, L: 0.5475, hueDeg: 63, chroma: 0.009 },
+      { t: 0.8, L: 0.67, hueDeg: 68, chroma: 0.011 },
       { t: 1.0, L: 0.74, hueDeg: 73, chroma: 0.007 },
     ],
   },

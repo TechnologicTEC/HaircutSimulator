@@ -505,9 +505,12 @@ specification `recolour.frag` implements and `tests/ramp.test.ts` asserts agains
 - **It costs the in-window pixels nothing.** There is no compression, so the 85-95% of pixels
   inside the window render exactly as before.
 - **The two ends size themselves independently, without a constant.** The effect at each end is
-  that end's tail depth times that end's ramp slope. Nothing is tuned. Ramp end slopes measure
-  0.180-0.260 across the eight presets, and `tests/ramp.test.ts` fails any preset whose end
-  segment goes flat, because that would silently disable the mechanism for that preset alone.
+  that end's tail depth times that end's ramp slope. Nothing is tuned. Interior stops are linear
+  between the endpoints, so the end slope *is* the envelope width: 0.180–0.260 when this shipped,
+  0.350 on every preset since the width anchor (D9). `tests/ramp.test.ts` fails any preset whose
+  end segment goes flat, because that would silently disable the mechanism for that preset alone.
+  The tail figures in the table below were measured against the narrower ramps, so the extension
+  now reaches ~40% further at the same tail depth.
 - **Continuity is the point.** The same slope either side of the window edge leaves no kink, and
   no coefficient to pick by eye.
 - **The four end slopes travel as a uniform, not as extra texture reads.** The first version
@@ -552,12 +555,17 @@ A pixel at each fixture's mean bright-tail depth, `darkblonde`:
 
 | Fixture | Overflow | Lightness | Chroma | |
 |---|---|---|---|---|
-| thick-straight-dark | +0.245t | 0.710 -> 0.771 | 0.0340 -> 0.0144 | 58% desaturated |
-| dark-blonde | +0.187t | 0.710 -> 0.757 | 0.0340 -> 0.0190 | 44% desaturated |
-| blonde | +0.163t | 0.710 -> 0.751 | 0.0340 -> 0.0210 | 38% desaturated |
-| curly-blonde | +0.144t | 0.710 -> 0.746 | 0.0340 -> 0.0225 | 34% desaturated |
-| long-brown | +0.132t | 0.710 -> 0.743 | 0.0340 -> 0.0235 | 31% desaturated |
-| thin-receding-grey | +0.118t | 0.710 -> 0.740 | 0.0340 -> 0.0245 | 28% desaturated |
+| thick-straight-dark | +0.245t | 0.710 -> 0.796 | 0.0340 -> 0.0144 | 58% desaturated |
+| dark-blonde | +0.187t | 0.710 -> 0.775 | 0.0340 -> 0.0190 | 44% desaturated |
+| blonde | +0.163t | 0.710 -> 0.767 | 0.0340 -> 0.0210 | 38% desaturated |
+| curly-blonde | +0.144t | 0.710 -> 0.760 | 0.0340 -> 0.0225 | 34% desaturated |
+| long-brown | +0.132t | 0.710 -> 0.756 | 0.0340 -> 0.0235 | 31% desaturated |
+| thin-receding-grey | +0.118t | 0.710 -> 0.751 | 0.0340 -> 0.0245 | 28% desaturated |
+
+The lightness column is recomputed from the widened envelope (`darkblonde` end slope 0.250 →
+0.350), not re-measured — it is arithmetic on the preset data, `high + overflow × slope`. The
+overflow and chroma columns are unchanged: overflow is in `t`, which the window sets rather than
+the envelope, and no chroma stop moved.
 
 Brighter and less saturated together, which is the trajectory of light rather than of pigment.
 A genuine blowout reaches fully neutral at +0.42t past the window on most presets, +0.24t on
@@ -686,6 +694,49 @@ shape in section 4.7's own lesson: what an API reports depends on what was asked
 across all three resolutions**. A reduction over WxH that does not scale with WxH is
 submission-bound or hiding a synchronisation. Not investigated — it is not a resolution
 finding, and it was found while measuring something else.
+
+---
+
+## 4.8 How far apart the two lightness spaces are
+
+The preset lightness envelopes are anchored on window *width* (D9). The widths that anchor them
+— §4.6 — are p5–p95 of **D6-normalised** lightness. An envelope is **absolute output lightness
+in OKLab**. Sizing that gap before choosing the number was cheap, because both quantities were
+already retained: `readColour` computes `rawWindow` from the same sample set through the same
+`percentile`, so the only difference between the two widths is the division itself.
+
+Session distributions, `npx playwright test window.spec.ts`, ~60 readings per fixture:
+
+| Fixture | raw p5–p95 width | normalised width | **ratio raw / norm** |
+|---|---|---|---|
+| `thick-straight-dark` | 0.352 ± 0.058 | 0.369 ± 0.058 | **0.954 ± 0.012** [0.934, 0.981] |
+| `thin-receding-grey` | 0.233 ± 0.025 | 0.254 ± 0.029 | **0.918 ± 0.025** [0.828, 0.950] |
+| `dark-blonde` | 0.361 ± 0.022 | 0.364 ± 0.024 | **0.992 ± 0.020** [0.919, 1.020] |
+| `blonde` | 0.347 ± 0.039 | 0.393 ± 0.050 | **0.886 ± 0.049** [0.786, 0.948] |
+| `curly-blonde` | 0.364 ± 0.037 | 0.561 ± 0.064 | **0.653 ± 0.060** [0.529, 0.741] |
+| `long-brown` | 0.334 ± 0.052 | 0.345 ± 0.051 | **0.967 ± 0.039** [0.879, 1.035] |
+
+**The residual is multiplicative, so it scales widths rather than offsetting them.** D6 divides
+every hair sample by one skin value per reading and re-imposes a canonical skin, so a width is
+scaled by roughly `(subject skin / canonical skin)^⅓` and the ratio of the two widths is the
+whole of the gap. The measurement bears that out on its own: the ratio's sd is far smaller than
+either width's — 0.012 against 0.058 on `thick-straight-dark` — which is what two quantities
+moving together look like. Had the residual been an offset, the ratio would have wandered as the
+widths did.
+
+**Near 1 on five of six, 0.886 to 0.992.** So the anchor carries between the spaces and the §8
+shader fix is a re-check rather than a re-derivation: it would move envelope widths by at most
+11% on those five.
+
+**`curly-blonde` is the exception at 0.653, and it is a defect rather than a subject property.**
+Its *raw* width, 0.364, sits inside the range every other fixture occupies (0.233–0.364). The
+inflation is entirely in the normalised width, 0.561 — the same skin reference that gives it the
+worst normalised lightness sd in the set (§4.4), the worst clamp tracking (§4.6), and the worst
+face detection rate (§4.3). One cause, now visible on a fourth instrument.
+
+Deliberately **not** scoped here: what the §8 mismatch does to rendered output. That needs an
+instrument comparing rendered pixels against the source frame, which nothing has, and it is
+ADR-sized. This measures the size of the gap, not its consequence.
 
 ---
 
@@ -913,9 +964,70 @@ silver's floor clears jet's ceiling by 0.08. The general shape of the finding is
 **perceptual lightness moved while measured lightness did not**, so no instrument would have
 caught it and no test could have been written in advance — only looking at it.
 
-Lightness envelopes are otherwise unchanged from the values already judged by eye, and interior
-stops sit linearly between them, so hue and chroma can be judged without lightness having moved
-underneath them. A first draft widened all eight envelopes and the tests caught it.
+Interior stops sit linearly between the envelope endpoints, so hue and chroma can be judged
+without lightness having moved underneath them, and an envelope is fully described by its floor
+and its ceiling. An early draft widened all eight envelopes for no reason and the tests caught
+it.
+
+**Envelope WIDTH is anchored. Envelope LEVEL is not, and cannot be.** This is the third quantity
+on this preset set to move from chosen to measured, after peak chroma and root-to-tip travel, and
+it is the one where the anchor had to be argued rather than read off a table.
+
+*Why width is anchorable.* The shader divides a pixel's offset into the window by the window's
+width and reads the ramp at that position, so
+
+```
+envelope width / window width  =  the mapping's slope
+```
+
+and **slope 1 is what passes per-pixel contrast through unchanged** — below it the recolour
+compresses strand-to-strand difference, above it amplifies. Every preset spanned 0.18–0.26
+against windows of 0.33–0.39, so the recolour was compressing contrast by about a third on every
+head. All eight now span **0.350**, widened downward with the highlight held.
+
+*The justification is the slope, not "real hair spans 0.35".* That phrasing appears in earlier
+notes and it is an appeal to a measurement in the wrong space. The 0.35 is the p5–p95 window
+width of the four pigmented fixtures in §4.6, which agree to within 0.05; it enters the argument
+as the **denominator of the slope**, not as a fact about hair.
+
+*Why level cannot be anchored.* Raw p5 across three blonde fixtures spans **0.211–0.398**, so
+within-shade spread exceeds the between-shade signal outright — and p5 is how deep the shadows in
+a clip go, not how much pigment the hair carries. The backlit black-haired fixture measures
+**lighter than dark blonde**, un-normalised, which settles it. Envelope levels therefore stay at
+the values approved by eye and only their floors move. **Anyone anchoring level from these
+numbers gets dark blonde darker than jet.**
+
+*The space caveat.* The window widths that anchor this are D6-normalised; an envelope is absolute
+output lightness. The residual between them is multiplicative, so it scales widths, and §4.8
+measures the ratio per fixture: **0.886–0.992 on five of six, 0.653 on `curly-blonde`**, whose raw
+width is normal and whose normalised width is inflated by its already-known-bad skin reference.
+Near 1, so the anchor carries.
+
+*The anchor is conditional on the §8 space mismatch, and the fix triggers a re-check.* The shader
+compares a **raw** pixel lightness against a **normalised** window, so the slope it actually
+realises is `envelope / normalised window` and 0.350 is a normalised width. Fix §8 and the
+denominator becomes the raw width, `t` is computed differently, the slope changes by the §4.8
+ratio, and **these envelopes have to be re-derived** — by up to 11% on five fixtures and 35% on
+`curly-blonde`. That is a re-derivation of a value already approved by eye, so it needs a
+judgement round of its own. Do not close §8 without reopening this.
+
+**Dark brown is separated from jet on the lightness axis.** They read alike, and most of why was
+width: at 0.18 and 0.21 their envelopes differed by 0.03 at the lowlight — the end where they
+collided — against 0.06 at the highlight. Equal widths make that offset constant along the whole
+ramp, which is most of the fix. The rest is a level change, and since level is the one thing no
+instrument here can settle it is the minimum that can be stated as a reason rather than an
+adjustment: dark brown is by name the shade between black and chestnut, and it sat 0.06 from
+jet's highlight and 0.10 from chestnut's. Moved to the midpoint, 0.49, so it is 0.08 from each.
+Chroma is deliberately not the lever — at peak 0.045 it is already at what `long-brown` measures.
+
+**Two assertions changed shape, because equal widths remove disjoint envelopes.** `silver floor >
+jet ceiling + 0.08` and `every blonde output pixel above every black input pixel` were both free
+while envelopes were narrower than the window, and neither is available at slope 1. Both are now
+asserted per ramp position instead: silver exceeds jet at every `t`, and every strand comes out
+of a blonde recolour lighter than it went in. Per-position is the comparison the rendering
+actually makes — both presets read the same window on the same frame, so a strand takes the same
+`t` under each. Comparing across positions is a lowlight under one preset against a highlight
+under the other, which nothing on a head does.
 
 **D10 — Sparse masks route to Studio mode.**
 When face-normalised coverage falls below the gate, Mirror does not degrade silently into a
@@ -1076,6 +1188,17 @@ part of what the project demonstrates.
   the same normalised window — they are internally consistent and therefore say nothing about
   what the shader does. Measuring this properly means comparing rendered output against the
   source frame, which no current instrument does. It would be an ADR-sized change to D9.
+
+  **Fixing this invalidates the preset lightness envelopes, and they must be re-derived in the
+  same change.** D9 anchors envelope width so that `envelope width / window width` is 1, which
+  is what passes per-pixel contrast through unchanged. The denominator today is the *normalised*
+  window width, because that is what the shader divides by; fix the mismatch and the denominator
+  becomes the *raw* width, `t` is computed differently, and the slope moves by the §4.8 ratio —
+  0.886–0.992 on five fixtures, 0.653 on `curly-blonde`. So this is not a free correctness fix:
+  it lands on eight values that were approved by eye, and it needs a judgement round of its own
+  budgeted alongside it. **The size of the gap is already measured (§4.8) so that this is a
+  re-check rather than a rediscovery.** What is not measured is the consequence for rendered
+  output, which is the ADR-sized part.
 
 - **Is one stale-face cause behind the face-area hold, the colour instability and the D9
   window tracking?** `curly-blonde` is worst on all three: 46–55% face detection (§4.3), the

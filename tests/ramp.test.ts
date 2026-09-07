@@ -183,11 +183,69 @@ describe('ramp construction', () => {
     }
   });
 
+  it('spans as much lightness as the window it maps from, so slope is 1', () => {
+    // The width anchor. Envelope width over window width is the mapping's slope,
+    // and slope 1 is what passes per-pixel contrast through unchanged — below it
+    // the recolour compresses strand-to-strand difference, above it amplifies.
+    // At 0.18-0.26 against windows of 0.33-0.39 every preset was compressing by
+    // about a third.
+    //
+    // 0.35 is the p5-p95 width of the four pigmented fixtures (SPEC 4.6), which
+    // agree to within 0.05. NOT "real hair spans 0.35" — that is a claim about
+    // level, in a space these numbers are not in, and it is false: raw p5 across
+    // three blonde fixtures spans 0.211-0.398, wider than the gap between
+    // shades. Only WIDTH is anchorable here.
+    for (const target of HAIR_TARGETS) {
+      const width = rampHigh(target) - rampLow(target);
+      expect(width, `${target.id} envelope width`).toBeCloseTo(0.35, 3);
+    }
+  });
+
+  it('separates dark brown from jet at every ramp position', () => {
+    // They read alike, and most of why was width: at 0.18 and 0.21 wide their
+    // envelopes differed by 0.03 at the lowlight — the end where they collided —
+    // against 0.06 at the highlight. Equal widths make the offset constant.
+    //
+    // The remaining separation is a level change, which no instrument can
+    // settle: dark brown is by name the shade between black and chestnut, so it
+    // sits at the midpoint of their highlights rather than 0.06 from one and
+    // 0.10 from the other. Chroma is deliberately not the lever — at peak 0.045
+    // it is already at what `long-brown` measures.
+    const darkbrown = targetNamed('darkbrown');
+    for (let i = 0; i < RAMP_SIZE; i++) {
+      const t = i / (RAMP_SIZE - 1);
+      expect(rampEntry(darkbrown, t).L, `darkbrown vs jet @ t=${t}`).toBeGreaterThan(
+        rampEntry(JET, t).L + 0.07,
+      );
+    }
+  });
+
   it('keeps silver clear of jet, so the two cannot read as inverted', () => {
     // Silver rendered as mousy brown once its blue was removed, and close enough
     // to jet's highlight that window drift could make it look darker. The blue
     // had been masking the lightness, not supplying it.
-    expect(rampLow(targetNamed('silver'))).toBeGreaterThan(rampHigh(JET) + 0.08);
+    //
+    // RESTATED, because the original form asserted `silver floor > jet ceiling +
+    // 0.08` and every envelope is now 0.35 wide. Disjoint envelopes are no
+    // longer available to any adjacent pair: equal widths mean equal spans, so
+    // two presets differ by an offset and shades this close necessarily overlap.
+    //
+    // The comparison that matters is per-position, and it is the one the
+    // rendering actually makes. Both presets read the SAME window on the SAME
+    // frame, so a given strand takes the same `t` under each, and what decides
+    // whether silver can read darker than jet is silver(t) against jet(t). Equal
+    // widths make that difference constant along the whole ramp, which is a
+    // stronger guarantee than the floor-vs-ceiling one at the position it is
+    // checked and a weaker one across positions — and across positions is
+    // comparing a lowlight under one preset against a highlight under the other,
+    // which nothing on a head does.
+    const silver = targetNamed('silver');
+    for (let i = 0; i < RAMP_SIZE; i++) {
+      const t = i / (RAMP_SIZE - 1);
+      expect(rampEntry(silver, t).L, `silver vs jet @ t=${t}`).toBeGreaterThan(
+        rampEntry(JET, t).L + 0.08,
+      );
+    }
   });
 
   it('keeps every preset out of the blue half of the wheel', () => {
@@ -253,8 +311,20 @@ describe('D9 — the extremes of the lightness remap', () => {
     expect(darkest.L).toBeCloseTo(rampLow(BLONDE), 5);
     expect(brightest.L).toBeCloseTo(rampHigh(BLONDE), 5);
 
-    // Every output pixel is lighter than every input pixel.
-    expect(darkest.L).toBeGreaterThan(BLACK_HAIR.high);
+    // Every strand comes out lighter than it went in.
+    //
+    // This used to read `darkest.L > BLACK_HAIR.high` — every output pixel above
+    // every input pixel — which an envelope narrower than the window gets for
+    // free. Envelopes are now as wide as the window by construction (slope 1, so
+    // that per-pixel contrast passes through unchanged), so an output range can
+    // only dominate an input range outright when the two shades are far apart,
+    // and requiring it would have quietly forced the envelopes back to being
+    // narrow. The claim being made is that black hair asking to see itself
+    // blonde comes out blonde, and per-strand is the honest form of it.
+    for (let i = 0; i < RAMP_SIZE; i++) {
+      const L = BLACK_HAIR.low + (BLACK_HAIR.high - BLACK_HAIR.low) * (i / (RAMP_SIZE - 1));
+      expect(recolourPixel(L, BLACK_HAIR, BLONDE).L, `strand at L=${L}`).toBeGreaterThan(L + 0.1);
+    }
 
     // And it has visible pigment, which near-black hair does not.
     //
@@ -374,8 +444,9 @@ describe('D9 — the extremes of the lightness remap', () => {
   it('gives every preset a non-flat ramp end to extend along', () => {
     // The mechanism reads its slope from the ramp's first and last segments. A
     // preset with a flat end segment would extend by nothing and the flat block
-    // would come back for that preset alone, silently. Measured range across
-    // the eight presets is 0.180 to 0.260.
+    // would come back for that preset alone, silently. Interior stops are linear
+    // between the endpoints, so the end slope IS the envelope width: 0.350 on
+    // every preset since the widening, where it was 0.180 to 0.260.
     const step = 1 / RAMP_SIZE;
     for (const target of HAIR_TARGETS) {
       const low = (rampEntry(target, step).L - rampEntry(target, 0).L) / step;
