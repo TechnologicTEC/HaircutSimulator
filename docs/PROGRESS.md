@@ -29,7 +29,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | Face landmarks | Done | 10Hz, 8.93ms per call; per-frame was measured and rejected (§4.3) |
 | Colour measurement | Done | Skin-relative in LMS before the cube root (D6), adaptive sampling (D8) |
 | Recolour | Done | Multi-tone ramp, chroma from the target, ramp extended past the window (D9) |
-| Preset envelopes | **Awaiting eye** | Width anchor 0.368, bounded below by 8-bit sRGB; binds on the four darkest (D9, §4.9) |
+| Preset envelopes | **Awaiting eye** | Anchor 0.368; jet and darkbrown bounded below by 8-bit sRGB, six others as judged (D9, §4.9) |
 | Colour picker | Done | Opens unselected. No suggestion, no ordering, no verdict (D7, ADR 0005) |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
 | Studio mode | **Not started** | `src/studio/` and `server/` are empty |
@@ -63,38 +63,66 @@ Ordered roughly by how much it blocks.
 
 **Awaiting judgement by eye (blocks the next colour change).**
 
-- **The dark end of the ladder was re-derived and needs looking at.** Applied, tested, not yet
-  seen on a head. The width anchor is 0.368, bounded below by what 8-bit sRGB can resolve — one
-  equation, applied to every preset, binding on the four darkest. jet 0.223, darkbrown 0.270,
-  chestnut 0.318, auburn 0.336; darkblonde, platinum and blonde stay at the anchor; silver keeps
-  its perceptual exemption at 0.22. Derivation in SPEC §4.9.
+- **jet and darkbrown were re-derived against the display floor; the other six are exactly as
+  you judged them.** Applied, tested, not yet seen on a head. jet 0.15727–0.41 (width 0.253),
+  darkbrown 0.17950–0.49 (0.311). chestnut, auburn, darkblonde, platinum, blonde and silver are
+  byte-identical to the approved round. Derivation in SPEC §4.9.
 
-  **This began as a reported fault and the fix is not the one it looked like.** Two things were
-  wrong at once. The floors were below what the display can resolve — jet's rendered as
-  `rgb(1,0,0)`, so the shadowed side went to a solid black mass and the ramp extension collapsed
-  onto one value. And the extension's own distinctness guarantee had only ever been asserted
-  against `blonde`, so nothing caught it. Both are fixed and the test now runs on every preset,
-  on the 8-bit code rather than on float lightness.
+  **The bound was briefly applied ladder-wide and that was reverted.** One rule reading
+  `min(anchor, high − floor(high))` is cleaner than a list of exemptions, but it moved chestnut,
+  auburn and platinum — already judged and fine — to fix two that had been reported, and made
+  `chestnut`/`auburn` worse than it had ever been. **ADR 0004's error in a new place: a
+  correction applied beyond the variation it was derived from.** Preset values are the one part
+  of this project that is not derivable, so a rule that overrides an approved eye judgement is
+  out of scope rather than better.
 
-  **The ladder spacing is now an output rather than a setting.** The bound is affine in the
-  highlight, so equally spaced highlights give equally spaced floors, and jet/darkbrown's
-  rendered separation went 7 → 14 with no spacing value chosen. 7 is what read alike, 13 is what
-  read as different.
+  **What scoping costs, both recorded:** `thin-receding-grey` leaves the depth term, because
+  including it demands a darkbrown floor above chestnut's approved 0.202 and inverts the ladder
+  — forced, though it also stands on the same reasoning that excludes grey from the width anchor.
+  And the tightest pair is now `darkbrown → chestnut` at rendered gap 9, where uniform
+  application had put `chestnut → auburn` at 9 instead. Both arrangements have a gap-9 pair;
+  this one keeps the approved values.
 
-  **What to look at, in order:**
-  1. **`chestnut` → `auburn` is now the tightest pair on the ladder**, at ΔL 0.012 and rendered
-     gap 9, down from 0.030 and 13. Their highlights are only 0.03 apart and the bound compresses
-     floors by 0.402 of the highlight spacing. Predicted, not reported — this is the one most
-     likely to have been made worse.
-  2. **jet and darkbrown on the shadowed side**, which is the fault that started this.
-  3. **Everything got narrower at the dark end** — jet from 0.368 to 0.223 — so there is less
-     strand contrast on the dark presets than the last time you looked.
+  **What to look at:**
+  1. **jet and darkbrown on the shadowed side** — the reported fault. Rendered gap 7 → 11
+     (7 read alike, 13 read as different).
+  2. **`darkbrown → chestnut`**, the new tightest pair at 9.
+  3. **jet and darkbrown are narrower than the anchor** — 0.253 and 0.311 against 0.368 — so
+     there is less strand contrast on those two than on the rest of the ladder.
 
 - **Hue and chroma were tried as the separator and measured negative.** Recorded so it is not
   proposed again: both `jet`/`darkbrown` and `chestnut`/`auburn` get exactly 5 rendered codes from
   chroma+hue, and what makes the working pair work is its ΔL. Holding lightness equal, that axis
   yields 5–8 codes at every lightness from 0.127 to 0.50. Pushing every anchored limit moved the
   gap by zero codes. SPEC §4.9.
+
+- **Two symptoms reported after the ladder work have no mechanism in the diff, measured twice.**
+  Recorded because a null result reported once tends to be re-asked.
+
+  *The mask.* Re-run of `masktarget.spec.ts` against the pre-session commit and against HEAD,
+  same fixture, same session block: `hairPixels` grand means 18749.5 (old) against 18748.9
+  (new), on a within-phase sd of ~4150; `coverage` 0.98–1.03 against 0.93–1.02. The mask is
+  unchanged. It is also unchangeable from here: `stats.measure` runs on `graph.featheredMask`,
+  the output of render passes 1–2, while the recolour is pass 3 reading that same texture, so
+  the preset is strictly downstream of what counts as hair.
+
+  *The instrument cannot reach the picture.* The added depth percentiles sort `belowValues`
+  twice per reading, which is real CPU inside the colour fit, and the smoothed window that work
+  sits beside is what the shader divides by for **every** preset — a genuine candidate mechanism.
+  Measured: `colourCost` 1.91–2.64ms old against 1.73–2.33ms new (new is *lower*, so the added
+  cost is under the run-to-run noise floor), and `recolourWidth` 0.3754 old against 0.3743 new,
+  a 0.3% difference on a within-phase sd of 0.013–0.016. Unchanged.
+
+  **What this does not cover**: the fixture is `thick-straight-dark`, not a live head, and
+  "static subject" remains one of the five failure modes with no fixture. What did change is the
+  contrast at which mask errors render — every dark preset's floor is darker than pre-session, so
+  a misclassified region that used to read as dark grey now reads closer to black. That is a
+  prediction consistent with the measurement, not a second measurement.
+
+- **A reporting error worth not repeating: the "moved" column in the 575544d write-up was
+  relative to the previous commit, not to the last state judged by eye.** Platinum showed as
+  "unchanged" there while its floor had gone 0.60 → 0.44 → 0.422 across the session. Report
+  preset movement against the last approved state, since that is what the reader is comparing to.
 
 **Known gaps, not blocking.**
 

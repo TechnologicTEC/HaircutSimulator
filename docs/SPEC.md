@@ -1137,32 +1137,43 @@ Two independent step sizes agree on L\*: the measured spread 0.005 gives 0.1075,
 texture's own step 0.368/63 = 0.00584 gives 0.1073. Code density off the transfer curve, for
 scale: ~50 codes per unit L at L 0.02, 100 at 0.06–0.08, 200 at 0.10–0.15, 250–300 at 0.20–0.50.
 
-**Applied uniformly, it binds on four presets.** An earlier revision derived only the pair that
-had been reported and left chestnut on the old bound; the collision moved one rung up, dark
-brown's new floor landing 0.009 under chestnut's old one. The width a preset takes is now one
-rule — `min(anchor, high − floor(high))` — asserted for every preset rather than kept as a list
-of exemptions.
+**Scope: derived from jet and dark brown, applied there, and nowhere else.** It was briefly
+applied ladder-wide, because one rule reading `min(anchor, high − floor(high))` is cleaner than a
+list of exemptions. That moved chestnut, auburn and platinum — three presets already judged by
+eye and fine — to fix two that had been reported, and it made `chestnut`/`auburn` worse than it
+had ever been. Reverted.
 
-| preset | high | floor | width | moved |
-|---|---|---|---|---|
-| jet | 0.41 | 0.18737 | 0.223 | yes |
-| darkbrown | 0.49 | 0.21956 | 0.270 | yes |
-| chestnut | 0.57 | 0.25174 | 0.318 | yes |
-| auburn | 0.60 | 0.26381 | 0.336 | yes |
-| darkblonde | 0.71 | 0.342 *(anchor)* | 0.368 | no |
-| platinum | 0.79 | 0.422 *(anchor)* | 0.368 | no |
-| blonde | 0.86 | 0.492 *(anchor)* | 0.368 | no |
-| silver | 0.74 | 0.52 *(perceptual)* | 0.220 | no |
+**The rule was not wrong; it was out of scope.** This is ADR 0004's error in a new place: a
+correction applied beyond the variation it was derived from. Preset values are the one part of
+this project that is not derivable — the instruments can confirm a value was set, never that it
+reads as hair — so a rule that overrides an approved eye judgement is not a better rule.
 
-**The ladder spacing is now an output, not a setting.** The bound is affine in the highlight, so
-equally spaced highlights give equally spaced floors: jet, dark brown and chestnut sit 0.08 apart
-at the top and 0.0322 apart at the floor, and the jet/dark-brown rendered gap goes from **7 to
-14** without any spacing value being chosen. 7 is what read alike; 13 is what read as different.
+| preset | floor | width | source |
+|---|---|---|---|
+| jet | 0.15727 | 0.253 | display bound |
+| darkbrown | 0.17950 | 0.311 | display bound |
+| chestnut | 0.202 | 0.368 | anchor, judged by eye |
+| auburn | 0.232 | 0.368 | anchor, judged by eye |
+| darkblonde | 0.342 | 0.368 | anchor, judged by eye |
+| platinum | 0.422 | 0.368 | anchor, judged by eye |
+| blonde | 0.492 | 0.368 | anchor, judged by eye |
+| silver | 0.52 | 0.220 | perceptual exemption |
 
-**Predicted risk, not yet judged: `chestnut → auburn` tightens.** Their highlights are only 0.03
-apart, and the bound compresses floors by 0.402 of the highlight spacing, so their floor gap falls
-from 0.030 to 0.012 and their rendered gap from 13 to 9 — the tightest pair on the ladder now.
-Nobody has reported it, and it is the thing to look at first after the reported pair.
+**What scoping costs, recorded rather than hidden.** Two things.
+
+`thin-receding-grey` has to leave the depth term. Including it demands a dark brown floor of
+0.2196, above chestnut's judged 0.202, which **inverts the ladder** — and ordering is correctness
+rather than taste, since a non-monotonic ladder swaps two shades over. The exclusion is forced,
+but it also stands on its own terms: depth in window widths divides by that fixture's own window,
+grey's is the narrowest in the set (0.257 against ~0.37) precisely because the hair is sparse and
+the window unrepresentative, and at a typical window its 0.673t would read 0.468t. That is the
+same reason it leaves the width anchor, not a new one — an earlier note in this section claimed
+the two reasons were different and that was wrong.
+
+And the tightest pair is now `darkbrown → chestnut` at a rendered gap of **9**, where uniform
+application had put `chestnut → auburn` at 9 instead. Both arrangements have a gap-9 pair
+somewhere; this one keeps the six approved presets. `jet → darkbrown`, the pair actually
+reported, goes from 7 to 11 (7 read alike, 13 read as different).
 
 ### Hue and chroma cannot substitute for lightness. Measured; the result is negative
 

@@ -303,30 +303,46 @@ export interface HairTarget {
  * OKLab L) beside 0.025t (a mean depth in window widths); same digits, two
  * meanings, and it made the bound look like it used a mean when it did not.
  *
- * APPLIED UNIFORMLY, AND IT BINDS ON FOUR PRESETS, NOT TWO.
+ * SCOPE: DERIVED FROM JET AND DARK BROWN, APPLIED THERE, AND NOWHERE ELSE.
  *
- * An earlier revision derived only jet and dark brown -- the pair that had been
- * reported -- and left chestnut on the old bound. The collision simply moved one
- * rung up: dark brown's new floor landed 0.009 under chestnut's old one. The
- * width a preset takes is now one rule, `min(anchor, high - floor(high))`, and
- * `tests/ramp.test.ts` asserts it for every preset rather than keeping a list of
- * exemptions. Silver is the sole exemption, and its reason is perceptual.
+ * It was briefly applied ladder-wide, because one rule reading
+ * `min(anchor, high - floor(high))` is cleaner than a list of exemptions. That
+ * moved chestnut, auburn and platinum -- three presets that had been judged by
+ * eye and were fine -- to fix two that had been reported, and it made
+ * chestnut/auburn worse than it had ever been. Reverted.
  *
- *   preset      high  floor              width   moved
- *   jet         0.41  0.18737            0.223   yes
- *   darkbrown   0.49  0.21956            0.270   yes
- *   chestnut    0.57  0.25174            0.318   yes
- *   auburn      0.60  0.26381            0.336   yes
- *   darkblonde  0.71  0.342 (anchor)     0.368   no
- *   platinum    0.79  0.422 (anchor)     0.368   no
- *   blonde      0.86  0.492 (anchor)     0.368   no
- *   silver      0.74  0.52  (perceptual) 0.220   no
+ * The rule was not wrong; it was out of scope. This is ADR 0004's error in a new
+ * place: a correction applied beyond the variation it was derived from. Preset
+ * values are the one part of this project that is not derivable -- the
+ * instruments can confirm a value was set, never that it reads as hair -- so a
+ * rule that overrides an approved eye judgement is not a better rule.
  *
- * THE LADDER SPACING IS NOW AN OUTPUT, NOT A SETTING. The bound is affine in the
- * highlight, so equally spaced highlights give equally spaced floors: jet, dark
- * brown and chestnut sit 0.08 apart at the top and 0.0322 apart at the floor,
- * and the jet/dark-brown rendered gap goes from 7 to 14 with no spacing value
- * chosen anywhere. 7 is what read alike; 13 is what read as different.
+ *   preset      floor     width   source
+ *   jet         0.15727   0.253   display bound
+ *   darkbrown   0.17950   0.311   display bound
+ *   chestnut    0.202     0.368   anchor, judged by eye
+ *   auburn      0.232     0.368   anchor, judged by eye
+ *   darkblonde  0.342     0.368   anchor, judged by eye
+ *   platinum    0.422     0.368   anchor, judged by eye
+ *   blonde      0.492     0.368   anchor, judged by eye
+ *   silver      0.52      0.220   perceptual exemption
+ *
+ * WHAT SCOPING COSTS, RECORDED RATHER THAN HIDDEN. Two things.
+ *
+ * First, `thin-receding-grey` has to leave the depth term. Including it demands
+ * a dark brown floor of 0.2196, above chestnut's judged 0.202, which inverts the
+ * ladder -- and ordering is correctness, not taste, since a non-monotonic ladder
+ * swaps two shades over. The exclusion is forced, but it also stands on its own:
+ * depth in window widths divides by that fixture's own window, grey's is the
+ * narrowest in the set (0.257 against ~0.37) exactly because the hair is sparse
+ * and the window unrepresentative, and at a typical window its 0.673t would read
+ * 0.468t. That is the same reason it leaves the width anchor, not a new one.
+ *
+ * Second, the tightest pair on the ladder is now dark brown -> chestnut at a
+ * rendered gap of 9, where uniform application had put chestnut -> auburn at 9
+ * instead. Both arrangements have a gap-9 pair somewhere; this one keeps the six
+ * approved presets. Jet -> dark brown, the pair that was actually reported, goes
+ * from 7 to 11. For scale: 7 is what read alike and 13 is what read as different.
  *
  * Raising the highlights instead was rejected: jet would need 0.495 to keep
  * width 0.368, and 0.41 is an approved value already raised once for being too
@@ -422,9 +438,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'jet',
     name: 'Jet black',
     stops: [
-      { t: 0.0, L: 0.18737, hueDeg: 53, chroma: 0.011 },
-      { t: 0.45, L: 0.28755, hueDeg: 57, chroma: 0.015 },
-      { t: 0.8, L: 0.36547, hueDeg: 62, chroma: 0.018 },
+      { t: 0.0, L: 0.15727, hueDeg: 53, chroma: 0.011 },
+      { t: 0.45, L: 0.271, hueDeg: 57, chroma: 0.015 },
+      { t: 0.8, L: 0.35945, hueDeg: 62, chroma: 0.018 },
       { t: 1.0, L: 0.41, hueDeg: 67, chroma: 0.011 },
     ],
   },
@@ -437,9 +453,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'darkbrown',
     name: 'Dark brown',
     stops: [
-      { t: 0.0, L: 0.21956, hueDeg: 46, chroma: 0.028 },
-      { t: 0.45, L: 0.34126, hueDeg: 52, chroma: 0.038 },
-      { t: 0.8, L: 0.43591, hueDeg: 56, chroma: 0.045 },
+      { t: 0.0, L: 0.1795, hueDeg: 46, chroma: 0.028 },
+      { t: 0.45, L: 0.31922, hueDeg: 52, chroma: 0.038 },
+      { t: 0.8, L: 0.4279, hueDeg: 56, chroma: 0.045 },
       { t: 1.0, L: 0.49, hueDeg: 60, chroma: 0.031 },
     ],
   },
@@ -447,9 +463,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'chestnut',
     name: 'Chestnut',
     stops: [
-      { t: 0.0, L: 0.25174, hueDeg: 40, chroma: 0.038 },
-      { t: 0.45, L: 0.39496, hueDeg: 45, chroma: 0.052 },
-      { t: 0.8, L: 0.50635, hueDeg: 49, chroma: 0.062 },
+      { t: 0.0, L: 0.202, hueDeg: 40, chroma: 0.038 },
+      { t: 0.45, L: 0.3676, hueDeg: 45, chroma: 0.052 },
+      { t: 0.8, L: 0.4964, hueDeg: 49, chroma: 0.062 },
       { t: 1.0, L: 0.57, hueDeg: 54, chroma: 0.042 },
     ],
   },
@@ -457,9 +473,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'auburn',
     name: 'Auburn',
     stops: [
-      { t: 0.0, L: 0.26381, hueDeg: 28, chroma: 0.053 },
-      { t: 0.45, L: 0.4151, hueDeg: 32, chroma: 0.071 },
-      { t: 0.8, L: 0.53276, hueDeg: 37, chroma: 0.085 },
+      { t: 0.0, L: 0.232, hueDeg: 28, chroma: 0.053 },
+      { t: 0.45, L: 0.3976, hueDeg: 32, chroma: 0.071 },
+      { t: 0.8, L: 0.5264, hueDeg: 37, chroma: 0.085 },
       { t: 1.0, L: 0.6, hueDeg: 42, chroma: 0.058 },
     ],
   },

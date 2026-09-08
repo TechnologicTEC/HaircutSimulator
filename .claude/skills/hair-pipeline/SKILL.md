@@ -233,20 +233,27 @@ fixed, `t` is computed differently, the denominator becomes the raw 0.349, and *
 must be re-derived in that same change** — up to 11% on five fixtures, 34% on `curly-blonde`. §8 says
 so at its own end too, so the fix cannot silently invalidate this.
 
-**The display bounds where the anchor can be applied, and that bound is a rule, not a list.**
-8-bit sRGB runs out of codes near black, so an OKLab step that should be visible lands on no code
+**8-bit sRGB bounds how dark a floor can go, and that bound applies only where it was derived.**
+The encode runs out of codes near black, so an OKLab step that should be visible lands on no code
 and the dark end goes flat. One equation, because width *is* the end slope:
-`floor >= (L* + depth·high) / (1 + depth)`. A preset's width is
-`min(anchor, high − floor(high))`, asserted for every preset. It currently binds on the four
-darkest (jet, darkbrown, chestnut, auburn) and leaves the rest at the anchor. Full derivation in
-SPEC §4.9.
+`floor >= (L* + depth·high) / (1 + depth)`. Derivation in SPEC §4.9.
 
+- **Scope it to the presets it was derived from.** It came from jet and dark brown clipping, and
+  it is applied to jet and dark brown. Generalising it to `min(anchor, high − floor(high))` for
+  every preset is cleaner and was tried — it moved chestnut, auburn and platinum, which had been
+  judged by eye and were fine, and made a pair worse that nobody had reported. **That is ADR
+  0004's error in a new place: a correction applied beyond the variation it was derived from.**
+  Preset values are the one part of this project that is not derivable, so a rule that overrides
+  an approved eye judgement is out of scope, not better.
 - **Depth is p95.** Mean-of-clamped is the statistic §4.6 criticises; a single deepest pixel is
   n=1, which is what closed D7; p99 collapses onto the max when a reading has few clamped
   samples. p95 and p99 give the same practical ladder, so the criterion decides nothing.
-- **Apply it to every preset or the collision just moves one rung up.** Deriving only the pair
-  that was reported left dark brown under the new bound and chestnut under the old one, and dark
-  brown's floor landed 0.009 under chestnut's.
+- **`thin-receding-grey` leaves the depth term**, for the same reason it leaves the width anchor:
+  depth in window widths divides by that fixture's own window, and grey's is the narrowest
+  because the hair is sparse and the window unrepresentative.
+- **Scoping moves the tight pair rather than removing it.** `darkbrown → chestnut` now sits at
+  rendered gap 9, where uniform application put `chestnut → auburn` at 9. Both have a gap-9 pair;
+  scoping keeps the approved values.
 - **State units.** Spreads, depths and window widths are OKLab L; depth over that fixture's own
   window width is in window widths, written `t`. 0.025 and 0.025t were once printed side by side
   meaning different things.
