@@ -82,10 +82,22 @@ async function readLatest(page: Page): Promise<Reading> {
   return out;
 }
 
+/**
+ * Samples at which a face was present, across every block. Printed because the
+ * D6 skin sample runs only when there is one (`?skinregion=oval`, the default),
+ * so a frozen frame with no face never exercises that path -- and a skin-path
+ * bug cannot move a reading that path never produced. That is how a planted
+ * skin bug went unseen on `curly-blonde`; see SPEC D12.
+ */
+let faceSeen = 0;
+let faceAsked = 0;
+
 async function sample(page: Page): Promise<Reading[]> {
   const out: Reading[] = [];
   for (let i = 0; i < SAMPLES; i++) {
     out.push(await readLatest(page));
+    faceAsked += 1;
+    if ((await diag(page, 'faceAreaPx')) !== '') faceSeen += 1;
     await page.waitForTimeout(SAMPLE_GAP_MS);
   }
   return out;
@@ -134,6 +146,7 @@ test('the toggle changes nothing that is measured', async ({ page }, testInfo) =
   const rows: string[] = [
     `--- ${testInfo.project.name} ---`,
     `  readings during the check: ${countAfter - countBefore}`,
+    `  face present at ${faceSeen} of ${faceAsked} samples (the D6 skin sample runs only then)`,
   ];
   // Reference is mirrored BOTH before and after the unmirrored block, so a
   // slow drift brackets rather than masquerading as an effect.

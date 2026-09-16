@@ -1314,11 +1314,44 @@ reverting them. Recolour left unmirrored: the marker lands at 0.055 in mirrored 
 against 0.944 in mask view, and the handedness test fails. A gather that reads the flag,
 sampling the mirror-image region while labelling sides from the unflipped one — the real form of
 a measurement leaking display state — moves `thick-straight-dark`'s offset by 1.66e-3 (9 SE,
-28× the control) and its left clamp by 0.055 (9 SE), and the identity test fails. **One plant
-proved nothing and is recorded so it is not mistaken for evidence:** a skin-mask flip landed in
-the startup warmup call rather than the render loop, so nothing in the measurement path had
-changed. **Detection limit:** an effect below roughly 4 SE — about 1e-4 of offset on the jittery
-fixtures, anything at all on the bit-identical ones — would pass.
+28× the control) and its left clamp by 0.055 (9 SE), and the identity test fails.
+
+*The skin-reference plant, redone where it runs.* The bug it targets: **the D6 skin sample reading
+the display flag** — the face-skin class mask mirrored against the frame whenever the view is
+unmirrored. That would move the skin reference with the toggle, and through it every normalised
+hair value, which is what `windowOffset` measures. **The first two attempts never executed and
+proved nothing.** One went into the `bbox` skin branch and one into the startup warmup call, but
+the default `?skinregion` is `oval`, the third branch. So the dark-blonde "detection" from the
+first attempt was not a detection: it was a false alarm from the range comparison that was
+replaced above. Planted in the `oval` branch, the identity test (`displayIdentity.spec.ts`) fails
+on five of six fixtures, with offset low moving by:
+
+| Fixture | offset low, mirrored → as others | shift | SE | result |
+|---|---|---|---|---|
+| `thick-straight-dark` | 0.0172 → 0.0002 | 1.70e-2 | 1.81e-3 | caught |
+| `thin-receding-grey` | 0.0370 → 0.0334 | 3.65e-3 | 3.88e-4 | caught |
+| `dark-blonde` | 0.0017 → −0.0013 | 2.99e-3 | 3.16e-4 | caught |
+| `blonde` | 0.0529 → 0.0318 | 2.11e-2 | 2.23e-3 | caught |
+| `curly-blonde` | 0.0607 → 0.0607 | 0 | 0 | **missed** |
+| `long-brown` | 0.0141 → 0.0601 | 4.60e-2 | 4.90e-3 | caught |
+
+**The `curly-blonde` miss is the plant not running, not the test failing to see it — verified.**
+The spec now prints how many samples had a face present, because the `oval` branch only runs when
+there is one. Rerun with the plant: `curly-blonde` had a face at **0 of 48** samples and passed, and
+so did `long-brown` this time (0 of 48), although it was caught in the earlier run.
+`thick-straight-dark` and `dark-blonde` had a face at **48 of 48** and both failed (offset shifts
+1.28e-2 and 2.02e-3). Over every planted run, **all 7 fixture-runs with a face failed, and the 3
+without one could not have**. Whether a frozen frame has a face depends on the moment it froze.
+Without the plant, the spec passes on all six.
+
+**What that leaves uncovered:** a skin-path bug is caught only on runs where the frozen frame has
+a face. Freezing only after a face is found would close most of that, but not all: the landmarker
+can still lose a face on a frame it has already found one in. Not done here; the face count is
+printed so a pass says whether that path was exercised.
+
+**Detection limit:** an effect below roughly 4 SE — about 1e-4 of offset on the jittery
+fixtures, anything at all on the bit-identical ones — would pass, and so would any effect on a
+code path that the frozen frame does not exercise.
 
 *Frame rate.* The relative gate passed on all six in the full run, ratios **0.969–1.030** against
 the 0.90 floor, with `gpuInference` at 14.3–23.4ms and machine GPU load at 0.6% before the run.
