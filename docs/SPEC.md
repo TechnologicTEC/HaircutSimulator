@@ -1301,6 +1301,84 @@ part of what the project demonstrates.
 - Privacy: Studio sends face images off-device. Consent flow and retention policy required
   before any public deployment. See the `privacy-boundary` skill.
 
+- **THE RECOLOUR SHADER COMPARES A RAW PIXEL LIGHTNESS AGAINST A D6-NORMALISED WINDOW.**
+  *Moved to the head of this list. It is the leading candidate for a live, reported fault:*
+  *black blocks with no strand detail on the four darkest presets, on both a shadowed side*
+  *and a LIT top-front region, with lighter presets unaffected. See `docs/PROGRESS.md`.*
+
+  *Two observations rule out the alternatives. `chestnut` (floor 0.202) and `auburn`*
+  *(0.232) sit well clear of the §4.9 display bound and were never modified, so the bound*
+  *does not explain them; and a lit region going black is not explained by anything being*
+  *too dark to render. A whole-window displacement is the only mechanism on the table that*
+  *reaches a lit region: displace the window far enough and even bright hair falls below*
+  *it, runs down the low extension, hits L = 0 and stays there — which is a flat black*
+  *block by construction, reached soonest by the darkest presets.*
+
+  *Candidate, not finding. The §4.8 offsets are other subjects under other light, and the*
+  *residual is skin-tone correlated (below), so nothing yet says how large it is here.*
+  *Cheapest discriminating measurement: `npm run test:cam:local`, read `clampedFraction`.*
+
+  are different spaces. `uRange` comes from `hair.lightnessLow/High`, which are percentiles of
+  the *normalised* samples, while the shader's `lab.x` is OKLab straight off the frame. The
+  predicted consequence is that the window sits off the pixels by the subject's own skin
+  residual, and the measured clamp is consistently heavier at the low end (0.057-0.167 below
+  against 0.047-0.061 above on five of six fixtures), which is the direction that offset would
+  produce.
+
+  **Now supported and bounded, from an instrument built for something else (§4.8).** D6 is
+  multiplicative in L, so the width ratio is a whole-window scale: the normalised window sits
+  above the raw pixels at both edges, by 0.002–0.052 at the low edge and 0.006–0.096 at the high
+  one across five fixtures, and 0.121 / 0.313 on `curly-blonde`. As a fraction of window width
+  that is 0.5–14.8% on the five and 21.5% on `curly-blonde` — which is also the fixture with the
+  worst clamp tracking. Every offset is positive and the high edge is displaced further on every
+  fixture, which is a scale about zero rather than a bias, and it is the direction that puts
+  pixels low in the window. That is the predicted signature, and it is the first evidence for it
+  rather than a restatement of the prediction. **The offset is strongly subject-dependent** —
+  `dark-blonde` at 0.002 against `blonde` at 0.052 on a comparable window — so it is the skin-tone
+  residual this section already records as unquantified, now bounded.
+
+  **Candidate, not a finding: the offset may be part of `curly-blonde`'s window tracking rather
+  than only of the clamp asymmetry.** §4.6 attributes its clamp behaviour to a window that
+  "intermittently loses the hair" and files it under ADR 0004 as a tracking problem. But a 21.5%
+  offset means the window sits a fifth of its own width above the pixels *as a standing
+  condition*, which is a large fraction of what the tracking story is being asked to explain. If
+  a substantial part of that is a space bug rather than instability, it is fixable here and ADR
+  0004's conclusion is narrower than it reads. **Not established** — a standing offset and an
+  intermittent one produce different signatures, and nothing has separated them. Recorded so the
+  §8 fix is checked against `curly-blonde`'s tracking afterwards rather than only against clamp
+  asymmetry.
+
+  **The skin-tone ordering is a pattern and explicitly not a claim.** The offsets sort
+  `dark-blonde` 0.5% and `long-brown` 2.6% at one end against `blonde` 13.3% and
+  `thin-receding-grey` 14.8% at the other, which is the direction the residual
+  `subject skin / canonical skin` would produce. No fixture in this set was shot to span skin
+  tone — this section records that below — so n=6 supports a direction and nothing more. Do not
+  quote it as a skin-tone effect.
+
+  Still not investigated, and deliberately not fixed inside another task. Note that the clamp
+  fractions above are computed on the CPU in `windowFit`, comparing normalised samples against
+  the same normalised window — they are internally consistent and therefore say nothing about
+  what the shader does. Measuring this properly means comparing rendered output against the
+  source frame, which no current instrument does. It would be an ADR-sized change to D9.
+
+  **Fixing this invalidates the preset lightness envelopes, and they must be re-derived in the
+  same change.** D9 anchors envelope width so that `envelope width / window width` is 1, which
+  is what passes per-pixel contrast through unchanged. The denominator today is the *normalised*
+  window width, because that is what the shader divides by; fix the mismatch and the denominator
+  becomes the *raw* width, `t` is computed differently, and the slope moves by the §4.8 ratio —
+  0.889–0.991 on five fixtures, 0.663 on `curly-blonde`. The envelopes are set to **0.368**, the
+  normalised mean, which is unit slope *today*; this fix moves the realised slope to **1.054**,
+  mildly amplifying. There is no width correct in both states — they differ by the ratio — so the
+  choice was to be correct in the state the presets are actually being judged in, and the
+  re-derivation is owed when the fix lands. See D9, including the one reading (contrast preserved
+  in normalised rather than frame space) under which 0.368 would need no re-check at all; that is
+  the same decision as this one and should be settled with it. So this is not a free correctness fix:
+  it lands on eight values that were approved by eye, and it needs a judgement round of its own
+  budgeted alongside it. **The size of the gap is already measured (§4.8) so that this is a
+  re-check rather than a rediscovery.** What is not measured is the consequence for rendered
+  output, which is the ADR-sized part.
+
+
 - **Wobble (D5) is measured but not gated.** As implemented it conflates boundary instability
   with the subject genuinely moving, and on the current fixtures the head moves: 2,000–2,600px
   against the ~480px §4 records for a near-static subject. A threshold on that number would be
@@ -1386,67 +1464,6 @@ part of what the project demonstrates.
   What would settle it is comparing rendered output against the source frame for the same
   pixels, which no current instrument does — the colour sampler reads `graph.frame` by design,
   and there is a test asserting it does. Deliberately not chased.
-
-- **The recolour shader compares a raw pixel lightness against a D6-normalised window.** These
-  are different spaces. `uRange` comes from `hair.lightnessLow/High`, which are percentiles of
-  the *normalised* samples, while the shader's `lab.x` is OKLab straight off the frame. The
-  predicted consequence is that the window sits off the pixels by the subject's own skin
-  residual, and the measured clamp is consistently heavier at the low end (0.057-0.167 below
-  against 0.047-0.061 above on five of six fixtures), which is the direction that offset would
-  produce.
-
-  **Now supported and bounded, from an instrument built for something else (§4.8).** D6 is
-  multiplicative in L, so the width ratio is a whole-window scale: the normalised window sits
-  above the raw pixels at both edges, by 0.002–0.052 at the low edge and 0.006–0.096 at the high
-  one across five fixtures, and 0.121 / 0.313 on `curly-blonde`. As a fraction of window width
-  that is 0.5–14.8% on the five and 21.5% on `curly-blonde` — which is also the fixture with the
-  worst clamp tracking. Every offset is positive and the high edge is displaced further on every
-  fixture, which is a scale about zero rather than a bias, and it is the direction that puts
-  pixels low in the window. That is the predicted signature, and it is the first evidence for it
-  rather than a restatement of the prediction. **The offset is strongly subject-dependent** —
-  `dark-blonde` at 0.002 against `blonde` at 0.052 on a comparable window — so it is the skin-tone
-  residual this section already records as unquantified, now bounded.
-
-  **Candidate, not a finding: the offset may be part of `curly-blonde`'s window tracking rather
-  than only of the clamp asymmetry.** §4.6 attributes its clamp behaviour to a window that
-  "intermittently loses the hair" and files it under ADR 0004 as a tracking problem. But a 21.5%
-  offset means the window sits a fifth of its own width above the pixels *as a standing
-  condition*, which is a large fraction of what the tracking story is being asked to explain. If
-  a substantial part of that is a space bug rather than instability, it is fixable here and ADR
-  0004's conclusion is narrower than it reads. **Not established** — a standing offset and an
-  intermittent one produce different signatures, and nothing has separated them. Recorded so the
-  §8 fix is checked against `curly-blonde`'s tracking afterwards rather than only against clamp
-  asymmetry.
-
-  **The skin-tone ordering is a pattern and explicitly not a claim.** The offsets sort
-  `dark-blonde` 0.5% and `long-brown` 2.6% at one end against `blonde` 13.3% and
-  `thin-receding-grey` 14.8% at the other, which is the direction the residual
-  `subject skin / canonical skin` would produce. No fixture in this set was shot to span skin
-  tone — this section records that below — so n=6 supports a direction and nothing more. Do not
-  quote it as a skin-tone effect.
-
-  Still not investigated, and deliberately not fixed inside another task. Note that the clamp
-  fractions above are computed on the CPU in `windowFit`, comparing normalised samples against
-  the same normalised window — they are internally consistent and therefore say nothing about
-  what the shader does. Measuring this properly means comparing rendered output against the
-  source frame, which no current instrument does. It would be an ADR-sized change to D9.
-
-  **Fixing this invalidates the preset lightness envelopes, and they must be re-derived in the
-  same change.** D9 anchors envelope width so that `envelope width / window width` is 1, which
-  is what passes per-pixel contrast through unchanged. The denominator today is the *normalised*
-  window width, because that is what the shader divides by; fix the mismatch and the denominator
-  becomes the *raw* width, `t` is computed differently, and the slope moves by the §4.8 ratio —
-  0.889–0.991 on five fixtures, 0.663 on `curly-blonde`. The envelopes are set to **0.368**, the
-  normalised mean, which is unit slope *today*; this fix moves the realised slope to **1.054**,
-  mildly amplifying. There is no width correct in both states — they differ by the ratio — so the
-  choice was to be correct in the state the presets are actually being judged in, and the
-  re-derivation is owed when the fix lands. See D9, including the one reading (contrast preserved
-  in normalised rather than frame space) under which 0.368 would need no re-check at all; that is
-  the same decision as this one and should be settled with it. So this is not a free correctness fix:
-  it lands on eight values that were approved by eye, and it needs a judgement round of its own
-  budgeted alongside it. **The size of the gap is already measured (§4.8) so that this is a
-  re-check rather than a rediscovery.** What is not measured is the consequence for rendered
-  output, which is the ADR-sized part.
 
 - **Is one stale-face cause behind the face-area hold, the colour instability and the D9
   window tracking?** `curly-blonde` is worst on all three: 46–55% face detection (§4.3), the

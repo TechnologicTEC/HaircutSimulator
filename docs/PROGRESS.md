@@ -35,19 +35,23 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | Studio mode | **Not started** | `src/studio/` and `server/` are empty |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
-visibly sharper, the flat colour blocks are gone, and colours read well across the presets —
-though that last was judged before the envelope widening and is pending a re-look. No
-fixture test asserts sharpness and none can — the fixtures are 640×480 files and Chrome's fake
-capture cannot exceed a file's own size.
+visibly sharper. **The flat colour blocks are NOT gone** — they were reported gone earlier in the
+project and have since come back on the four darkest presets, which is the open fault at the top
+of "What is open". Do not read the earlier "blocks are gone" as current. No fixture test asserts
+sharpness and none can — the fixtures are 640×480 files and Chrome's fake capture cannot exceed a
+file's own size.
 
 **Test suites.**
 
-- `npm test` — 48 unit tests, ~2s. Colour maths, ramp construction, mask handling, fps meter.
+- `npm test` — 52 unit tests, ~2s. Colour maths, ramp construction, mask handling, fps meter.
 - `npm run test:cam:fast` — the gate. 6 fixtures, assertions only, ~8min, 67 passed / 5 skipped.
 - `npm run test:cam` — full run, ~27min. Also regenerates the SPEC §4 diagnostic tables.
+- `npm run test:cam:local` — **not a gate.** Two clips from the developer's own 1080p webcam,
+  run on demand *after* the six pass. `-- --project=static` or `--project=motion` for one.
 
 The fixture videos are real people and are gitignored. `tests/fixtures/camera/fixtures.md` is
-the written record that makes the set reproducible without the footage.
+the written record that makes the set reproducible without the footage, and it carries the local
+clips' limitations in full.
 
 **The frame-rate gate is relative, per fixture.** It measures mask view → recolour → mask view
 in one page and asserts the ratio ≥ 0.90, so mask size and suite position both cancel. It
@@ -60,6 +64,48 @@ passed 24/24.
 ## What is open
 
 Ordered roughly by how much it blocks.
+
+**Open fault, reported by eye, unexplained (blocks the next colour change).**
+
+- **Black blocks with no strand detail, on the four darkest presets.** Reported on a real head:
+  *"black colour blocks with no strand detail on my left side and at the top front of my head,
+  on auburn, chestnut, darkbrown and jet. Lighter presets unaffected."* Jet doing it is not
+  considered a problem by the person looking at it; the other three are.
+
+  **Two facts rule out the explanation that was already on the table.**
+
+  1. **`chestnut` (floor 0.202) and `auburn` (floor 0.232) are well clear of the display bound
+     and were never touched** — they are byte-identical to the approved round. So the sRGB floor
+     bound does not explain them. That bound governs where an envelope's floor may sit; it says
+     nothing about where the *window* lands on the pixels.
+  2. **The top-front region is lit, not shadowed.** "Too dark to render" explains a shadowed
+     side. It does not explain a black block in the brightest part of the head.
+
+  **SPEC §8's raw-`lab.x`-against-normalised-window mismatch is now the leading candidate**, and
+  has been moved up §8 accordingly. The mechanism fits every observation, which none of the
+  earlier candidates did:
+
+  - The shader divides a **raw** pixel lightness by a **normalised** window. The gap between
+    those spaces is the subject's own skin residual, and it is multiplicative, so it displaces
+    the whole window rather than stretching it.
+  - If that displacement is large enough, **even lit hair falls below the window** — so the
+    whole head runs down the ramp's low extension, not just the shadowed side. That is the only
+    candidate so far that reaches a lit region.
+  - Pixels far enough below the window drive the extension to **L = 0 and stay there**, which is
+    a flat black block by construction. The darkest presets reach 0 soonest, which is why the
+    four affected are the four darkest and the lighter ones are untouched.
+  - It is consistent with chestnut and auburn being unmodified: nothing about them changed, and
+    nothing about them needed to.
+
+  **This is a candidate, not a finding.** The offsets measured on the six fixtures (§4.8) are
+  0.002–0.052 of lightness on five and 0.121 on `curly-blonde` — those are other people under
+  other light, and the residual is correlated with skin tone (§8), so nothing yet says how large
+  it is on this subject.
+
+  **The cheap next measurement**, and it is why the local clips exist: run
+  `npm run test:cam:local` and read `clampedFraction` and `clampedSides`. A large clamped-low
+  fraction on a clip where the hair is plainly not that dark is the signature. If it shows,
+  §8 stops being a deferred correctness item and becomes the fix.
 
 **Awaiting judgement by eye (blocks the next colour change).**
 
@@ -83,7 +129,12 @@ Ordered roughly by how much it blocks.
   application had put `chestnut → auburn` at 9 instead. Both arrangements have a gap-9 pair;
   this one keeps the approved values.
 
-  **What to look at:**
+  **Superseded in part by the open fault above.** That report covers jet and darkbrown on the
+  shadowed side, which was item 1 here, and extends it to chestnut and auburn and to a lit
+  region. Read the fault item first; what remains open here is whether these two values are
+  right *once the fault is fixed*, which cannot be judged until it is.
+
+  **What to look at, after the fault:**
   1. **jet and darkbrown on the shadowed side** — the reported fault. Rendered gap 7 → 11
      (7 read alike, 13 read as different).
   2. **`darkbrown → chestnut`**, the new tightest pair at 9.
@@ -132,18 +183,49 @@ Ordered roughly by how much it blocks.
   and Studio is the only place a frame legitimately leaves the device.
 - **Five failure modes have no fixture**: coily/afro hair, bald, dark hair on a dark background,
   fast movement, and a static subject. Do not describe any of these as tested. The coily result
-  in §4 is n=1.
+  in §4 is n=1. **The static-subject row stays open despite the local clip below** — that clip is
+  1080p on a different camera, and absolute wobble scales with perimeter, so its floor is not in
+  the same units as the six at 640×480 and does not transfer to them.
 - **Wobble (D5) is measured but not gated.** It currently conflates boundary instability with
   the subject moving, and a threshold would gate on how much the person in the clip moved.
-  Blocked on a static-subject fixture.
+  Blocked on a static-subject fixture *for the standing set*; the local static clip gives a floor
+  for one camera at one resolution and does not unblock the gate.
+
+- **Two local webcam clips exist, and they are not part of the standing six.**
+  `local-webcam-static.y4m` and `local-webcam-motion.y4m`, 1920×1080, 180 frames, gitignored.
+  Run with `npm run test:cam:local` *after* `npm run test:cam` passes, never instead of it.
+  Harness is `playwright.local.config.ts`, `tests/local/clip.ts`, `tests/local/webcam.spec.ts`;
+  nothing of theirs touches `FIXTURES`, so the main suite still reports exactly 6/6.
+
+  **What they cannot be used to claim, all recorded in `fixtures.md`:**
+
+  - **Illuminant versus camera processing stays unresolved**, because the phone control was not
+    shot. A difference between these clips and the six is confounded across camera, resolution,
+    colour range, room, lighting, day and subject at once, and **is not attributable to the
+    camera**.
+  - They are the **only fixtures in the tree that are not `XCOLORRANGE=LIMITED`** — FULL was kept
+    deliberately, so decoded values are not on the same scale as the six. An encoding difference
+    is what a reader hits before anything else.
+  - The subject's hair is **dark blonde**, a shade already represented, so they close no
+    hair-coverage gap. They are camera-and-motion fixtures.
+  - `static` is a wobble floor for that camera and resolution only. `motion` is **not** a wobble
+    floor and must not be used as one — its wobble is subject motion by design.
+
+  No numbers have been taken from either clip yet. That is the next measurement, and the fault
+  item at the top says what to read.
 - **D7 is closed, not merely deferred.** Reopening needs several more grey- and white-haired
   subjects plus a between-subject variance estimate — not a threshold that happens to separate
   the current six. Two versions of D7 did exactly that and each was wrong about a group not in
   the set. The ordered requirements are in SPEC §8.
 - **The recolour shader compares a raw pixel lightness against a D6-normalised window.** Those
   are different spaces. Predicted consequence is the window sitting off the pixels, and the
-  measured clamp is indeed consistently heavier at the low end. Not yet investigated; it would
-  be an ADR-sized change to D9. Full detail in SPEC §8.
+  measured clamp is indeed consistently heavier at the low end. Full detail in SPEC §8, where it
+  has been moved to the head of the list.
+
+  **This is no longer a deferred nicety — it is the leading candidate for the open fault at the
+  top of this file**, and it is the only candidate that reaches a lit region. It is left in this
+  section because the *investigation* is still unstarted and it is still an ADR-sized change to
+  D9, not because it is low priority. Read the fault item first.
 
   **Fixing it forces the preset envelopes to be re-derived**, because the width anchor's
   denominator is the normalised window and the fix makes it the raw one. The gap is already
@@ -200,22 +282,33 @@ Ordered roughly by how much it blocks.
 
 ## What is next
 
-1. **Look at the widened envelopes on a real head**, against the three risks listed above.
-   Nothing else in the colour work moves until this does. The change is applied, not proposed —
-   what is open is whether it reads right, and silver is the most likely thing to have to walk
-   back.
+1. **Measure the window offset on the local clips.** `npm run test:cam:local`, then read
+   `clampedFraction` and `clampedSides`. This is the cheapest discriminating test for the open
+   fault and the reason the clips were shot. **Do not touch a preset value before this.** Every
+   preset explanation for the fault has now been ruled out by the reporter's own two
+   observations, and tuning a value against a cause that turns out to be §8 would bake the
+   compensation in.
 
-2. **The canvas backing-store fix.** Sized from the video rather than from displayed size ×
+2. **If it shows: fix SPEC §8.** It is ADR-sized and it forces the preset envelopes to be
+   re-derived, because the width anchor's denominator is the normalised window and the fix makes
+   it the raw one — §4.8 puts that at up to 11% on five fixtures and 34% on `curly-blonde`.
+   Budget a judgement round alongside it, because it lands on values approved by eye.
+
+3. **Then, and only then, re-judge the ladder.** Whether jet at 0.15727 and darkbrown at 0.17950
+   read right cannot be settled while a black block is covering the region they would be judged
+   on.
+
+4. **The canvas backing-store fix.** Sized from the video rather than from displayed size ×
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
 
-3. **Start Studio**, once Mirror's colour work settles. Nothing exists yet; `src/studio/` and
+5. **Start Studio**, once Mirror's colour work settles. Nothing exists yet; `src/studio/` and
    `server/` are empty. Read the `gpu-budget` and `privacy-boundary` skills first.
 
-Judged by eye and closed: 1080p is visibly sharper, the flat colour blocks are gone, and colours
-read well across presets. The ramp extension was not distinguishable by eye, which is the
-predicted result rather than a fault — see the open item above for why that is not the same as
-confirming it works. **That judgement was made on the narrow envelopes**, so "colours read well
-across the presets" is now a statement about superseded values.
+Judged by eye and closed: 1080p is visibly sharper. The ramp extension was not distinguishable by
+eye, which is the predicted result rather than a fault — see the open item above for why that is
+not the same as confirming it works. **"The flat colour blocks are gone" and "colours read well
+across presets" are both superseded**: they were judged on envelopes that have since moved twice,
+and blocks are the open fault at the top of this file.
 
 ---
 
