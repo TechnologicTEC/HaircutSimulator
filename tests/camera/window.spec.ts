@@ -1,5 +1,10 @@
 import { test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import {
+  WINDOW_ROWS,
+  formatRows,
+  readDistributionRows,
+  readingCount,
+} from '../distributionTable';
 
 /**
  * Not an assertion suite. Prints how the smoothed lightness window sits on the
@@ -32,56 +37,6 @@ const POINT_KEYS = [
   'hairSamples',
 ] as const;
 
-const DIST_ROWS = [
-  'clamped low',
-  'clamped high',
-  'clamped left',
-  'clamped right',
-  // The p5-p95 window measured either side of the D6 division, and the ratio.
-  // D9's preset lightness envelopes are anchored on window width, the widths
-  // that anchor them (SPEC section 4.6) were measured normalised, and an
-  // envelope is absolute output lightness. This sizes that gap. Reported as a
-  // distribution because the width moves with the hair and the skin reference
-  // both, and a point estimate of it would be the section 4.6 error again.
-  'raw window width',
-  'norm window width',
-  'window width ratio',
-  // Each edge on its own: `normalised edge - raw edge`, which is how far the
-  // window the shader divides by sits off the raw pixels it divides. SPEC
-  // section 8 predicted the direction; this sizes it.
-  'window offset low',
-  'window offset high',
-  // How far past the window edge the clamped samples sit. This sizes how much
-  // room the D9 extension needs BELOW a preset's floor: output drop is depth in
-  // window widths times the ramp's end slope. Note it is the MEAN depth of the
-  // clamped set per reading, so the deepest individual pixels go deeper -- read
-  // it as a lower bound on the requirement, not the requirement.
-  'tail below depth',
-  'tail below max depth',
-  'tail below p95',
-  'tail below p99',
-  'tail below count',
-  'tail above depth',
-] as const;
-
-async function readDistribution(page: Page): Promise<string[]> {
-  return page.evaluate((wanted) => {
-    const table = Array.from(document.querySelectorAll('table.phases')).find((candidate) =>
-      (candidate.querySelector('caption')?.textContent ?? '').includes(
-        'Distribution of every colour reading',
-      ),
-    );
-    if (table === undefined) return ['distribution table absent'];
-    return Array.from(table.querySelectorAll('tbody tr'))
-      .map((row) =>
-        Array.from(row.querySelectorAll('th,td'))
-          .map((cell) => cell.textContent?.trim() ?? '')
-          .join(' | '),
-      )
-      .filter((line) => wanted.some((name) => line.startsWith(name)));
-  }, DIST_ROWS as readonly string[] as string[]);
-}
-
 test('lightness window fit', async ({ page }, testInfo) => {
   test.setTimeout(200_000);
 
@@ -91,10 +46,11 @@ test('lightness window fit', async ({ page }, testInfo) => {
   await page.getByRole('button', { name: 'Chestnut', exact: true }).click();
   await page.waitForTimeout(SETTLE_MS);
 
+  const n = await readingCount(page);
   const out: string[] = [
     `--- ${testInfo.project.name} ---`,
-    'session distribution (label | mean | sd | min | max):',
-    ...(await readDistribution(page)).map((line) => `  ${line}`),
+    `session distribution over ${n} colour readings (label | mean ± sd | [min, max]):`,
+    ...formatRows(await readDistributionRows(page, WINDOW_ROWS)),
     'latest single reading:',
   ];
   for (const key of POINT_KEYS) {

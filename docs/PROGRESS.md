@@ -65,47 +65,74 @@ passed 24/24.
 
 Ordered roughly by how much it blocks.
 
-**Open fault, reported by eye, unexplained (blocks the next colour change).**
+**Open fault, reported by eye, now MEASURED - cause identified, fix not started (blocks the
+next colour change).**
 
 - **Black blocks with no strand detail, on the four darkest presets.** Reported on a real head:
   *"black colour blocks with no strand detail on my left side and at the top front of my head,
   on auburn, chestnut, darkbrown and jet. Lighter presets unaffected."* Jet doing it is not
   considered a problem by the person looking at it; the other three are.
 
-  **Two facts rule out the explanation that was already on the table.**
+  **The cause is the D9 window intermittently losing the hair, plus an extension below it that
+  nothing bounds. It is NOT the SPEC §8 space mismatch**, which was the leading candidate and
+  has been measured and ruled out. Full arithmetic in SPEC §4.10; the item is now at the head of
+  SPEC §8.
 
-  1. **`chestnut` (floor 0.202) and `auburn` (floor 0.232) are well clear of the display bound
-     and were never touched** — they are byte-identical to the approved round. So the sRGB floor
-     bound does not explain them. That bound governs where an envelope's floor may sit; it says
-     nothing about where the *window* lands on the pixels.
-  2. **The top-front region is lit, not shadowed.** "Too dark to render" explains a shadowed
-     side. It does not explain a black block in the brightest part of the head.
+  **What settled it.** `npm run test:cam:local`, both clips, 90 colour readings each, session
+  distributions - the reporter's own camera and own hair, which is what the clips exist for.
 
-  **SPEC §8's raw-`lab.x`-against-normalised-window mismatch is now the leading candidate**, and
-  has been moved up §8 accordingly. The mechanism fits every observation, which none of the
-  earlier candidates did:
+  | Quantity | `static` | `motion` |
+  |---|---|---|
+  | `window offset low` (the §8 displacement) | 0.0143 +/- 0.0009 | -0.0024 +/- 0.0184 |
+  | as % of window width | 3.3% | -0.7% |
+  | `clamped low` | 0.0509 +/- 0.0048 | 0.0851 +/- 0.1144, **max 0.508** |
+  | `clamped left` / `clamped right` | 0.0529 / **0.1555** | 0.0618 / **0.2167** |
+  | `tail below max depth` | 0.0817, max 0.135 | 0.0619, max 0.181 |
+  | face hit rate | 1.00 | 0.77 |
 
-  - The shader divides a **raw** pixel lightness by a **normalised** window. The gap between
-    those spaces is the subject's own skin residual, and it is multiplicative, so it displaces
-    the whole window rather than stretching it.
-  - If that displacement is large enough, **even lit hair falls below the window** — so the
-    whole head runs down the ramp's low extension, not just the shadowed side. That is the only
-    candidate so far that reaches a lit region.
-  - Pixels far enough below the window drive the extension to **L = 0 and stay there**, which is
-    a flat black block by construction. The darkest presets reach 0 soonest, which is why the
-    four affected are the four darkest and the lighter ones are untouched.
-  - It is consistent with chestnut and auburn being unmodified: nothing about them changed, and
-    nothing about them needed to.
+  1. **The §8 displacement on this subject is 3.3% of window width, at the benign end of the
+     0.5-21.5% §4.8 measured on the six.** Passed through `rampSample` and encoded to 8-bit
+     sRGB, **fixing it is worth at most three sRGB codes** - and on `motion` it is worth -1,
+     because the offset there is negative. That cannot turn strand detail into a flat block.
+  2. **The extension's own depth does reach it.** At `motion`'s worst excursion jet, darkbrown
+     and chestnut render **0,0,0** and auburn 2,0,0, while darkblonde renders 18,10,5 and blonde
+     56,44,34 - the reported four-vs-rest split exactly, with no preset value changed.
+  3. **It reaches the lit top-front region**, which is what ruled the earlier candidates out:
+     when the smoothed window sits above the *whole* head, every pixel is below it. `clamped low`
+     hitting 0.508 is that condition - p5 puts 5% below by construction.
+  4. **The side asymmetry is real and on the reported side.** `clamped right` is ~3x `clamped
+     left` on both clips, and `windowFit` measures `u` in unmirrored frame space, so image-right
+     is the subject's anatomical left. A multiplicative whole-window displacement scales both
+     sides alike and cannot produce a one-sided symptom; §8 fails this test too.
 
-  **This is a candidate, not a finding.** The offsets measured on the six fixtures (§4.8) are
-  0.002–0.052 of lightness on five and 0.121 on `curly-blonde` — those are other people under
-  other light, and the residual is correlated with skin tone (§8), so nothing yet says how large
-  it is on this subject.
+  **Two separable defects, to be separated before either is fixed.** (a) `RANGE_SMOOTHING` lags
+  the hair and the lag is worst under motion - ADR 0004's territory. (b) §4.9's sRGB floor bound
+  governs where an envelope's *floor* may sit; the extension goes *below* that floor by design,
+  here by up to 0.19 of lightness, and nothing bounds how far. Two of three channels are at 0-3
+  by an excursion of 0.09 on chestnut, so the block arrives by 8-bit quantisation and the chroma
+  rolloff well before the L = 0 clamp does anything.
 
-  **The cheap next measurement**, and it is why the local clips exist: run
-  `npm run test:cam:local` and read `clampedFraction` and `clampedSides`. A large clamped-low
-  fraction on a clip where the hair is plainly not that dark is the signature. If it shows,
-  §8 stops being a deferred correctness item and becomes the fix.
+  **Do not tune a preset floor against this.** A floor raised to survive an excursion the window
+  should not have produced compensates for the tracking defect and is then bound to it - the
+  same error as tuning against §8, in a new place.
+
+  **What is not measured**: how often the deep episodes occur in ordinary use. The worst figures
+  come from a clip shot with deliberate rotation, and `belowMaxDepth` is n = 1 - though the p95
+  row, with ~22 samples behind it, is already at 4,0,0 on chestnut.
+
+  **A prediction that was right in form and wrong in cause, recorded because it nearly cost a
+  tuning round.** §8 predicted "window sits above the pixels, pixels run down the extension, flat
+  black". The form is exactly what happens. The cause is the smoothed window's tracking, not the
+  raw-versus-normalised space gap. A story that explains every observation is not thereby the
+  only story that does, and this one was preferred for being the only candidate that reached a
+  lit region - when a second candidate reaches it more easily.
+
+**Incidental, found while attributing the side asymmetry: the recolour pass is not mirrored and
+the mask view is.** `composite.frag` flips `vUv.x`; `recolour.frag` does not. Both are pass 3 to
+the screen, so picking a preset flips the image left-for-right. Frame and mask stay aligned
+within each pass so nothing renders wrongly - but it changes the handedness of what the viewer
+sees, and therefore which side they name in a report. Filed in SPEC §8, not fixed: it changes
+what the user sees and is its own decision.
 
 **Awaiting judgement by eye (blocks the next colour change).**
 
@@ -211,8 +238,12 @@ Ordered roughly by how much it blocks.
   - `static` is a wobble floor for that camera and resolution only. `motion` is **not** a wobble
     floor and must not be used as one — its wobble is subject motion by design.
 
-  No numbers have been taken from either clip yet. That is the next measurement, and the fault
-  item at the top says what to read.
+  **Numbers have now been taken from both**, and they settled the open fault - SPEC §4.10 and the
+  fault item at the top of this file. `tests/local/webcam.spec.ts` prints the session
+  distributions as well as the latest readings; the two blocks are labelled and must not be
+  mixed. Note the distributions are **preset-independent and are not reset by picking a preset**
+  - `windowFit` runs on the smoothed render window, which is built whether or not a target is
+  selected - so the recolour block is a superset of the mask-view block, not a second sample.
 - **D7 is closed, not merely deferred.** Reopening needs several more grey- and white-haired
   subjects plus a between-subject variance estimate — not a threshold that happens to separate
   the current six. Two versions of D7 did exactly that and each was wrong about a group not in
@@ -222,16 +253,22 @@ Ordered roughly by how much it blocks.
   measured clamp is indeed consistently heavier at the low end. Full detail in SPEC §8, where it
   has been moved to the head of the list.
 
-  **This is no longer a deferred nicety — it is the leading candidate for the open fault at the
-  top of this file**, and it is the only candidate that reaches a lit region. It is left in this
-  section because the *investigation* is still unstarted and it is still an ADR-sized change to
-  D9, not because it is low priority. Read the fault item first.
+  **It was the leading candidate for the open fault and it has been measured and ruled out.**
+  On the reporter's own camera the displacement is 3.3% of window width on the static clip and
+  −0.7% on the motion clip, and rendering the measured excursions through `rampSample` puts the
+  fix at **at most three sRGB codes** — −1 on the motion clip, where the offset is negative.
+  SPEC §4.10 has the table. Read the fault item at the top of this file for what the cause turned
+  out to be. This stays open as an ordinary correctness item: the *investigation* of the fix is
+  still unstarted and it is still an ADR-sized change to D9.
 
-  **Fixing it forces the preset envelopes to be re-derived**, because the width anchor's
-  denominator is the normalised window and the fix makes it the raw one. The gap is already
-  measured so this is a re-check rather than a rediscovery — SPEC §4.8 puts the ratio at
-  0.889–0.991 on five fixtures and 0.663 on `curly-blonde`, so up to 11% on five and 34% on
-  one. Budget a judgement round alongside the fix; it lands on values approved by eye.
+  **Fixing it changes `t` for every pixel, so the preset envelopes must be re-derived in the same
+  change.** `t = (lab.x − uRange.x) / span`, and the fix moves both terms from the normalised
+  window to the raw one — on the static clip, a low edge 0.0143 lower and a span 0.428 → 0.405.
+  The gap is already measured so this is a re-check rather than a rediscovery — SPEC §4.8 puts
+  the ratio at 0.889–0.991 on five fixtures and 0.663 on `curly-blonde`, so up to 11% on five and
+  34% on one. Budget a judgement round alongside the fix; it lands on values approved by eye.
+  **The envelopes get one derivation, after this lands** — not one now against the black-block
+  fault and another afterwards.
 
   **§4.8 also supports and bounds the §8 hypothesis itself**, from an instrument built for the
   anchor rather than for this. The normalised window sits above the raw pixels at both edges on
@@ -239,8 +276,8 @@ Ordered roughly by how much it blocks.
   direction that puts pixels low in the window and clamps the dark end harder, which is the
   predicted signature and matches the measured 0.057–0.167 below against 0.047–0.061 above. The
   offset is strongly subject-dependent (`dark-blonde` 0.002 against `blonde` 0.052), so it is
-  the skin-tone residual, now bounded. What is still unmeasured is what it does to *rendered*
-  output.
+  the skin-tone residual, now bounded. **What it does to *rendered* output is now measured too,
+  on the local clips rather than the six** — SPEC §4.10 — and the answer is three sRGB codes.
 
   Two things filed against it there, neither a conclusion: the standing offset may be part of
   `curly-blonde`'s window *tracking* rather than only its clamp asymmetry, which would narrow
@@ -282,26 +319,29 @@ Ordered roughly by how much it blocks.
 
 ## What is next
 
-1. **Measure the window offset on the local clips.** `npm run test:cam:local`, then read
-   `clampedFraction` and `clampedSides`. This is the cheapest discriminating test for the open
-   fault and the reason the clips were shot. **Do not touch a preset value before this.** Every
-   preset explanation for the fault has now been ruled out by the reporter's own two
-   observations, and tuning a value against a cause that turns out to be §8 would bake the
-   compensation in.
+1. **Look at the fault report above and decide the order of the two fixes.** The cause is
+   measured; what is not decided is whether the window tracking (a) or the extension bound (b)
+   is addressed first, and both change what is rendered. This is the point to redirect.
 
-2. **If it shows: fix SPEC §8.** It is ADR-sized and it forces the preset envelopes to be
-   re-derived, because the width anchor's denominator is the normalised window and the fix makes
-   it the raw one — §4.8 puts that at up to 11% on five fixtures and 34% on `curly-blonde`.
-   Budget a judgement round alongside it, because it lands on values approved by eye.
+2. **Separate the two defects before fixing either.** They produce the same symptom and a fix
+   for one will partly mask the other. The tracking defect is measurable today - `clamped low`
+   on `motion` against `static`, already in SPEC §4.10 - and the extension bound is arithmetic
+   on `rampSample`, which needs no run at all.
 
-3. **Then, and only then, re-judge the ladder.** Whether jet at 0.15727 and darkbrown at 0.17950
+3. **§8 is still owed, but it is now an ordinary correctness item, not a fault fix.** It is worth
+   at most three sRGB codes on this subject. **Fixing it changes `t` for every pixel** -
+   `t = (lab.x - uRange.x) / span`, and the fix moves both terms from the normalised window to
+   the raw one, 0.428 to 0.405 of span on the static clip. So the eight envelopes get **one**
+   re-derivation, after §8 lands, not one now and another later.
+
+4. **Then, and only then, re-judge the ladder.** Whether jet at 0.15727 and darkbrown at 0.17950
    read right cannot be settled while a black block is covering the region they would be judged
-   on.
+   on, and their floors must not be moved to compensate for it.
 
-4. **The canvas backing-store fix.** Sized from the video rather than from displayed size ×
+5. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
 
-5. **Start Studio**, once Mirror's colour work settles. Nothing exists yet; `src/studio/` and
+6. **Start Studio**, once Mirror's colour work settles. Nothing exists yet; `src/studio/` and
    `server/` are empty. Read the `gpu-budget` and `privacy-boundary` skills first.
 
 Judged by eye and closed: 1080p is visibly sharper. The ramp extension was not distinguishable by
@@ -402,6 +442,19 @@ The full set is in `CLAUDE.md` and the four skills. The ones most often broken i
 - **Anything smoothed, lagged or accumulated gets measured as a distribution, never a point
   estimate.** Three wrong conclusions have come from single readings that happened to sit near
   the end of their range.
+
+  **Its corollary, learned settling the black-block fault: check the instrument can see the
+  thing before you run it.** The written next step for that fault was to read `clampedFraction`
+  and `clampedSides`. Both are latest-reading diagnostics of a lagged quantity — the first half
+  of the error — but the deeper problem is that `windowFit` compares *normalised* samples against
+  the *normalised* window, so those statistics are internally consistent and **blind by
+  construction to the raw-versus-normalised mismatch they were nominated to test**. They would
+  have produced a number, it would have looked like evidence, and it would have been about
+  something else. The instruments that could see it, `windowOffsetLow/High`, already existed and
+  were printed only by `window.spec.ts`, which runs against the six.
+
+  **Say which quantity an instrument is in before nominating it as the test for a hypothesis**,
+  the same way `docs/SPEC.md` §4.8 says which space a width is in before anchoring to it.
 - **Check what space a number is in before anchoring anything to it.** The preset envelopes are
   absolute output lightness; the widths that anchor them are D6-normalised. They are close
   enough to look interchangeable and are not (SPEC §4.8). The related trap is anchoring the

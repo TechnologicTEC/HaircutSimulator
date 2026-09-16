@@ -1263,6 +1263,93 @@ sitting in, and a correction loop that runs at the speed of looking.
 
 ---
 
+### 4.10 The §8 displacement, measured on the reporter's own camera — and what it is not
+
+`npm run test:cam:local`, both clips, 90 colour readings each, session distributions. These are
+the developer's own webcam and own hair — the same camera and the same head the black-block
+fault was reported on — which is what makes them able to answer a question the standing six
+cannot. They are **not** comparable to the six (different camera, 1920×1080, `XCOLORRANGE=FULL`);
+nothing here belongs in the §4.4, §4.6 or §4.8 tables.
+
+**The measurement the fault item asked for.** `window offset low` is `normalised edge − raw
+edge`, the §8 mismatch as a number:
+
+| Clip | window offset low | offset high | norm window width | as % of window | face hit rate |
+|---|---|---|---|---|---|
+| `static` | **0.0143 ± 0.0009** [0.013, 0.016] | 0.0376 ± 0.0022 | 0.4280 | **3.3%** | 1.00 |
+| `motion` | **−0.0024 ± 0.0184** [−0.043, 0.036] | −0.0048 ± 0.0400 | 0.3411 | **−0.7%** | 0.77 |
+
+**On this subject the displacement is at the benign end of the range §4.8 measured**, which runs
+0.5% (`dark-blonde`) to 21.5% (`curly-blonde`). `static` sits third-lowest. On `motion` it is
+**centred on zero** and its worst single reading in either direction is 0.043.
+
+**This also contradicts the face-rate chain, from a fifth direction.** The `motion` clip runs at
+a 0.77 face hit rate against `static`'s 1.00 — the stale-reference regime §8 proposes as the
+cause of `curly-blonde`'s 21.5% — and the offset does not grow. It goes to zero mean with wider
+spread. That is the same contradiction `long-brown` already supplies, on the same quantity, and
+it is now two fixtures against the chain rather than one.
+
+#### What the displacement does to a rendered pixel, which is what was actually unknown
+
+The shader compares a raw `lab.x` against the normalised window, so a pixel's excursion below
+the window edge is `E = offsetLow + d_norm / k`, where `d_norm` is its measured depth below the
+normalised edge and `k` is the width ratio. Both terms are measured. Passing `E` through
+`rampSample` — the written specification of `recolour.frag` — and encoding to 8-bit sRGB gives
+the rendered code, which nothing had done before:
+
+| Excursion below the window | jet | darkbrown | chestnut | auburn | darkblonde | blonde |
+|---|---|---|---|---|---|---|
+| `static`, at the floor (E=0) | 17,11,8 | 28,13,7 | 37,16,9 | 50,18,15 | 69,52,41 | 115,92,74 |
+| `static`, mean max depth (E=0.090) | 6,3,2 | 11,3,1 | 16,3,1 | 27,4,3 | 47,34,25 | 90,71,57 |
+| `static`, **§8 fixed** (E=0.076) | 7,4,3 | 14,4,2 | 19,4,2 | 31,6,4 | 50,37,27 | 94,75,59 |
+| `static`, worst max depth (E=0.142) | 2,1,1 | 4,1,0 | 6,0,0 | 15,1,0 | 35,24,16 | 76,60,47 |
+| `static`, **§8 fixed** (E=0.128) | 3,2,1 | 6,1,0 | 8,1,0 | 19,1,1 | 38,27,19 | 80,63,50 |
+| `motion`, worst p95 depth (E=0.124) | 2,1,0 | 3,0,0 | 4,0,0 | 12,0,0 | 32,22,14 | 73,57,45 |
+| `motion`, worst max depth (E=0.177) | **0,0,0** | **0,0,0** | **0,0,0** | 2,0,0 | 18,10,5 | 56,44,34 |
+| `motion`, **§8 fixed** (E=0.180) | **0,0,0** | **0,0,0** | **0,0,0** | 2,0,0 | 17,9,5 | 55,43,33 |
+
+**Fixing §8 is worth at most three sRGB codes, and on `motion` it is worth −1.** The offset is
+negative there, so correcting the space makes the deepest pixel marginally darker. A three-code
+change does not turn strand detail into a flat black block, and a mechanism that cannot reach
+the symptom is not the cause of it however well the story fits.
+
+**What does reach it is the extension's own depth.** At `motion`'s worst excursion, jet,
+darkbrown and chestnut all render **0,0,0** while darkblonde renders 18,10,5 and blonde 56,44,34
+— which is the reported split exactly: four darkest black, lighter presets unaffected. The
+excursion that produces it is 0.177 of lightness against a window only 0.341 wide, and it is
+reached because the smoothed window intermittently sits well above the hair: `clamped low` on
+`motion` is 0.0851 ± 0.1144 with a **maximum of 0.508**, and `tail below count` reaches 449 of
+~1035 samples. Half the hair below a p5 edge is a window that has lost the hair, not a dark tail.
+
+**A lit region is reached the same way.** §8 was preferred because it was the only candidate that
+could darken lit hair. A window-tracking excursion does it too, and more easily: when the window
+sits above the *whole* head, every pixel is below it, not just the shadowed ones. That removes
+the observation that ruled the other candidates out.
+
+**The floor bound (§4.9) does not govern this, which is the gap.** It bounds where an envelope's
+*floor* may sit in 8-bit sRGB. The extension goes *below* that floor by design, by up to 0.19 of
+lightness here, and nothing bounds how far. Two of three channels are already at 0–3 by E=0.09 on
+chestnut — the block arrives by 8-bit quantisation and the chroma rolloff well before the L=0
+clamp does anything.
+
+**The side asymmetry is real, is on the reported side, and §8 cannot produce it.** `clamped right`
+runs 0.1555 ± 0.0101 against `clamped left` 0.0529 ± 0.0074 on `static`, and 0.2167 ± 0.1581
+against 0.0618 ± 0.0340 on `motion` — ~3× on the same side in both clips. `windowFit` measures
+`u` in unmirrored frame space, so image-right is the subject's anatomical left. A multiplicative
+whole-window displacement scales both sides alike and cannot produce a one-sided symptom.
+
+**Read against the six, the `motion` clip is a deliberate-rotation clip.** It establishes that the
+mechanism reaches 0,0,0 on this subject's hardware. It does not establish how often those
+episodes occur in ordinary use, and the deepest figures are `belowMaxDepth`, which is n=1 — the
+p95 row is there because it has ~22 samples behind it and is already at 4,0,0 on chestnut.
+
+**Reproducibility.** `static` was read twice within one session (45 readings at mask view, 90
+after chestnut) and the offsets agree to 0.0001. The distributions are preset-independent by
+construction — `windowFit` runs on the smoothed render window, which is built whether or not a
+target is selected — so the second block is a superset of the first rather than a second sample.
+
+---
+
 ## 6. Stack
 
 | Layer | Choice | Why |
@@ -1301,22 +1388,68 @@ part of what the project demonstrates.
 - Privacy: Studio sends face images off-device. Consent flow and retention policy required
   before any public deployment. See the `privacy-boundary` skill.
 
+- **THE D9 WINDOW INTERMITTENTLY LOSES THE HAIR, AND THE EXTENSION BELOW IT IS UNBOUNDED.**
+  *The measured cause of the black-block fault, at the head of this list because it is what the*
+  *reporter can see. §4.10 on the reporter's own camera: `clamped low` on the motion clip is*
+  *0.0851 ± 0.1144 with a maximum of **0.508**, and `tail below count` reaches 449 of ~1035*
+  *samples. Half the hair below a p5 edge is a smoothed window sitting above the hair, not a*
+  *dark tail — p5 puts 5% there by construction.*
+
+  *At that excursion (E = 0.177 against a 0.341 window) `rampSample` renders jet, darkbrown and*
+  *chestnut at **0,0,0** and auburn at 2,0,0, while darkblonde renders 18,10,5 and blonde*
+  *56,44,34. That is the reported split exactly, it reaches a lit region because the window sits*
+  *above the whole head rather than above one side of it, and it needs nothing changed about any*
+  *preset value to happen.*
+
+  *Two separable defects, and they should be separated before either is fixed:*
+
+  1. *The **window tracking**. `RANGE_SMOOTHING` lags the hair, and the lag is worst where the*
+     *subject moves. This is ADR 0004's territory and the same quantity §4.6 attributes*
+     *`curly-blonde`'s clamp behaviour to.*
+  2. *The **unbounded extension**. §4.9's sRGB floor bound governs where an envelope's floor may*
+     *sit. The extension goes below that floor by design — here by up to 0.19 of lightness — and*
+     *nothing bounds how far. Two of three channels are at 0–3 by E = 0.09 on chestnut, so the*
+     *block arrives by 8-bit quantisation and the chroma rolloff well before the L = 0 clamp*
+     *does anything. D9 chose extension over a knee on measured grounds (§4.6) and that choice*
+     *is not in question; what was never bounded is how far it may run.*
+
+  *Not yet measured: how often the deep episodes occur in ordinary use. §4.10's worst figures*
+  *come from a clip shot with deliberate rotation, and `belowMaxDepth` is n = 1 — though the*
+  *p95 row, with ~22 samples behind it, is already at 4,0,0 on chestnut. **Do not tune a preset*
+  *floor against this.** A floor raised to survive an excursion the window should not have*
+  *produced compensates for the tracking defect and is bound to it.*
+
+- **The recolour pass is not horizontally mirrored and the mask view is.** `composite.frag`
+  reads `vec2(1.0 - vUv.x, vUv.y)` with the comment that an unflipped self-view reads as video
+  of someone else; `recolour.frag` reads `vUv` directly. Both are pass 3 to the screen, so
+  picking a preset flips the image left-for-right. Frame and mask stay aligned within each pass,
+  so nothing renders wrongly — only the handedness of what the viewer sees changes, and with it
+  the side they would name when reporting a fault. Found while attributing §4.10's 3× clamp
+  asymmetry to a physical side. Not fixed here: it changes what the user sees and is its own
+  decision.
+
 - **THE RECOLOUR SHADER COMPARES A RAW PIXEL LIGHTNESS AGAINST A D6-NORMALISED WINDOW.**
-  *Moved to the head of this list. It is the leading candidate for a live, reported fault:*
-  *black blocks with no strand detail on the four darkest presets, on both a shadowed side*
-  *and a LIT top-front region, with lighter presets unaffected. See `docs/PROGRESS.md`.*
+  *Still a correctness defect and still owed a fix. **It is no longer the candidate for the***
+  ***black-block fault — that was measured and it is not.** §4.10, on the reporter's own*
+  *camera and hair: the displacement is 0.0143 (3.3% of window width) on the static clip and*
+  *−0.0024 on the motion clip, against the 0.5–21.5% §4.8 measured on the six. Passed through*
+  *`rampSample` and encoded to 8-bit sRGB, fixing it is worth at most three sRGB codes, and on*
+  *the motion clip it is worth −1 because the offset there is negative. A three-code change*
+  *does not turn strand detail into a flat black block.*
 
-  *Two observations rule out the alternatives. `chestnut` (floor 0.202) and `auburn`*
-  *(0.232) sit well clear of the §4.9 display bound and were never modified, so the bound*
-  *does not explain them; and a lit region going black is not explained by anything being*
-  *too dark to render. A whole-window displacement is the only mechanism on the table that*
-  *reaches a lit region: displace the window far enough and even bright hair falls below*
-  *it, runs down the low extension, hits L = 0 and stays there — which is a flat black*
-  *block by construction, reached soonest by the darkest presets.*
+  ***What reaches the symptom is the extension's own depth under a window that has lost the***
+  ***hair***: `clamped low` peaks at 0.508 of samples on the motion clip, and at that excursion
+  *jet, darkbrown and chestnut all render 0,0,0 while darkblonde renders 18,10,5 — the reported*
+  *four-vs-rest split exactly. That mechanism reaches a lit region too, so the observation that*
+  *ruled the other candidates out no longer selects this one. Full table and the arithmetic in*
+  *§4.10. The fault now belongs to D9 window tracking and to the unbounded extension below the*
+  *§4.9 floor, not here.*
 
-  *Candidate, not finding. The §4.8 offsets are other subjects under other light, and the*
-  *residual is skin-tone correlated (below), so nothing yet says how large it is here.*
-  *Cheapest discriminating measurement: `npm run test:cam:local`, read `clampedFraction`.*
+  *Recorded because the reasoning was sound and still lost: the mechanism was right in FORM —*
+  *a window sitting above the pixels, running them down the extension — and wrong about the*
+  *CAUSE of the displacement. A story that explains every observation is not thereby the only*
+  *story that does, and this one was preferred for being the only candidate that reached a lit*
+  *region when a second candidate reached it more easily.*
 
   are different spaces. `uRange` comes from `hair.lightnessLow/High`, which are percentiles of
   the *normalised* samples, while the shader's `lab.x` is OKLab straight off the frame. The
@@ -1361,8 +1494,11 @@ part of what the project demonstrates.
   what the shader does. Measuring this properly means comparing rendered output against the
   source frame, which no current instrument does. It would be an ADR-sized change to D9.
 
-  **Fixing this invalidates the preset lightness envelopes, and they must be re-derived in the
-  same change.** D9 anchors envelope width so that `envelope width / window width` is 1, which
+  **Fixing this changes `t` for every pixel, so it invalidates the preset lightness envelopes and
+  they must be re-derived in the same change.** `t = (lab.x − uRange.x) / span`, and the fix moves
+  both `uRange.x` and `span` from the normalised window to the raw one — on §4.10's static clip
+  that is a low edge 0.0143 lower and a span 0.428 → 0.405. So the envelopes must not be tuned
+  before this lands and again after; they get one derivation, afterwards. D9 anchors envelope width so that `envelope width / window width` is 1, which
   is what passes per-pixel contrast through unchanged. The denominator today is the *normalised*
   window width, because that is what the shader divides by; fix the mismatch and the denominator
   becomes the *raw* width, `t` is computed differently, and the slope moves by the §4.8 ratio —

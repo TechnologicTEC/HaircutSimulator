@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { actualBytes, clipExists, clipNamed, expectedBytes } from './clip';
+import {
+  WINDOW_ROWS,
+  formatRows,
+  readDistributionRows,
+  readingCount,
+} from '../distributionTable';
 
 /**
  * The developer's own webcam, on demand.
@@ -135,7 +141,32 @@ test('runs the pipeline and reports the setup', async ({ page }, testInfo) => {
   await testInfo.attach(`local-${clip.name}`, { body: out.join('\n') });
 });
 
-/** Printed, not asserted. Everything worth looking at after a change lands. */
+/**
+ * Printed, not asserted. Everything worth looking at after a change lands.
+ *
+ * TWO GRADES OF NUMBER, LABELLED AS SUCH AND NOT MIXED. The first block is the
+ * latest reading of each `data-diag`. The second is the session distribution
+ * over every colour reading so far, with n beside it.
+ *
+ * The distinction is the point of this function. `clampedFraction`,
+ * `clampedSides` and `sideSd` are latest-reading diagnostics of a SMOOTHED
+ * window that lags the hair, so a single one of them measures where the lag sat
+ * at one instant. This project has three recorded cases of a point estimate of a
+ * lagged quantity driving a wrong conclusion -- ADR 0002's threshold table, the
+ * 60%/85.6% the soft knee was designed against, and a face-detection rate read
+ * through a window holding half a clip. Nothing is to be tuned against the first
+ * block. It is here so the instant can be read against the mean; if the two sit
+ * far apart, that is itself the finding.
+ *
+ * THE DISTRIBUTIONS DO NOT DEPEND ON THE PRESET AND ARE NOT RESET BY PICKING
+ * ONE. `windowFit` runs on the smoothed render window, which is built from the
+ * measurement whether or not a target is selected, and the `Distribution`
+ * accumulators run for the whole session. So the recolour block below is the
+ * same quantity over a SUPERSET of the mask-view block's readings, not a second
+ * independent sample of it. Compare the two for drift over the session, never as
+ * mask view against chestnut -- read n to see how much of the second block is
+ * the first.
+ */
 async function report(page: Page): Promise<string[]> {
   const rows: [string, string][] = [];
   for (const name of [
@@ -166,5 +197,15 @@ async function report(page: Page): Promise<string[]> {
   ] as const) {
     rows.push([name, await diag(page, name)]);
   }
-  return rows.map(([name, value]) => `  ${name.padEnd(20)} ${value}`);
+
+  const n = await readingCount(page);
+  const dist = await readDistributionRows(page, WINDOW_ROWS);
+
+  return [
+    '  latest reading (lagged quantities -- do not tune against these):',
+    ...rows.map(([name, value]) => `    ${name.padEnd(20)} ${value}`),
+    '',
+    `  session distribution over ${n} colour readings (label | mean ± sd | [min, max]):`,
+    ...formatRows(dist).map((line) => `  ${line}`),
+  ];
 }
