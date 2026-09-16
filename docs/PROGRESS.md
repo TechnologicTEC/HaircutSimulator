@@ -393,7 +393,12 @@ is kept because it records why two of them sit where they do.
    reaching 0.514 on motion is a window that has lost the hair, whatever it renders as. Measure
    before changing `RANGE_SMOOTHING`: the instruments are in place and both clips are 40s each.
 
-3. **§8 is still owed as an ordinary correctness item.** It is worth at most three sRGB codes on this subject. **Fixing it changes `t` for every pixel** - `t = (lab.x - uRange.x) / span`, and
+3. **§8 is still owed as an ordinary correctness item. A plan is written and AWAITING REVIEW —
+   nothing is implemented.** It is in SPEC §8 under "The fix: proposed plan". In short: fix it by
+   feeding the shader a smoothed *raw* window (the shader itself does not change), build a
+   rendered-versus-`rampSample` instrument *first*, and settle one question before building:
+   whether D9's "unit slope" is meant in frame space (recommended — it keeps today's approved
+   picture, and it moves the anchor 0.368 → 0.349) or in normalised space. It is worth at most three sRGB codes on this subject. **Fixing it changes `t` for every pixel** - `t = (lab.x - uRange.x) / span`, and
    the fix moves both terms from the normalised window to the raw one, span 0.428 to 0.405 on the
    static clip. The eight envelopes get **one** re-derivation, after §8 lands.
 

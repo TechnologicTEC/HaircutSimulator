@@ -1643,6 +1643,76 @@ part of what the project demonstrates.
   output, which is the ADR-sized part.
 
 
+  **THE FIX: PROPOSED PLAN, NOT APPROVED (2026-09-16).**
+
+  *Written for review. Nothing below is implemented, and no preset value moves before step 4, and
+  none is kept unless step 5 approves it.*
+
+  **The defect in one line.** `recolour.frag` computes `t = (lab.x − uRange.x) / span` with `lab.x`
+  raw off the frame and `uRange` the smoothed p5–p95 of the D6-**normalised** samples.
+
+  **Does fixing it change `t`? Yes, in both position and scale, for every pixel.** Under D6's
+  multiplicative model `norm ≈ k · raw`, so today `dt/draw = 1/normSpan` and after the fix
+  `dt/draw = 1/rawSpan` — a scale change by the §4.8 ratio (0.889–0.991 on five fixtures, 0.663 on
+  `curly-blonde`, 0.946 on the local static clip). The low edge also moves by the measured offset
+  (0.0143 on the static clip), so every pixel's position shifts too. The envelopes therefore get
+  re-derived once, after the fix, not before it.
+
+  **Two ways to fix it. Recommend A.**
+
+  | | A — raw window to the shader | B — normalise the pixel in the shader |
+  |---|---|---|
+  | Change | `uRange` comes from a smoothed `rawWindow` instead of the normalised one | per-pixel D6: divide LMS by a skin uniform before the cube root |
+  | Shader | unchanged | new maths per pixel, a skin uniform uploaded per reading |
+  | Resulting `t` | `(raw − rawLow) / rawSpan` | ≈ the same, to the extent D6 is a pure scale in L |
+  | Exposure change | pixel and window move together — correct | window steady, pixel normalised — also correct |
+  | Skin reference noise | cannot reach the render | modulates every pixel's `t` at the colour cadence — a new flicker source, and it is `curly-blonde`'s worst property |
+  | `curly-blonde` | its raw width is normal (0.371), so its inflated normalised width drops out | inherits the inflation |
+
+  B's only advantage is keeping the window illuminant-invariant, which buys nothing within a session.
+  A is a CPU change behind an unchanged shader, which also means `rampSample` and `recolour.frag`
+  stay in step without edits.
+
+  **One decision needed before anything is built: which space does D9's "unit slope" mean?**
+  `src/colour/ramp.ts` records it as open. Frame space (`Δout/Δraw = 1`) is what a viewer sees as
+  strand contrast, and it is what the current picture already delivers on average: today's slope
+  against the frame is `0.368 / normSpan ≈ 1.00`. Keeping that after the fix means the anchor moves
+  to the raw mean, **0.349** (§4.8). Normalised space would keep 0.368 and make the picture 5.4% more
+  contrasty than what was approved. **Recommend frame space** — it is the reading under which the
+  approved picture is preserved.
+
+  **Steps, each its own commit and its own stop:**
+
+  1. **Build the instrument first, on the current code.** Rendered output against `rampSample`,
+     using the D12 marker technique: a dev flag that forces the hair mask to 1 everywhere, plus
+     known grey patches painted into the stream by the test, read back by screenshot and compared
+     with `rampSample(target, L, uRange)` to within a few sRGB codes. This settles the two open
+     questions that nothing currently can — does the shader match its specification, and does the
+     extension reach the screen — and it is the before-picture for step 3. *Cost:* one boolean
+     uniform in `classify.frag` behind `?maskall=1`, one spec, a few hours. Cheaper than a GPU
+     readback of pass 3, which would need the recolour maths duplicated into a gather-style pass
+     and would itself become a second copy to keep in step.
+  2. **Fix: approach A.** Smooth `rawWindow` with the same `RANGE_SMOOTHING` and `usableRange`,
+     feed it to `uRange`. Move `windowFit` to raw samples against the raw window, so the clamp and
+     tail instruments finally describe what the shader does rather than an internally consistent
+     normalised twin. `window offset` rows stay, relabelled as a diagnostic of D6's residual rather
+     than of the render. **No preset value changes in this step**, so the realised slope rises to
+     ~1.054 until step 4.
+  3. **Measure, and stop.** The step-1 instrument again; the six fixtures and both local clips for
+     clamp low/high, side split, tail depth, and window-width distributions. Specifically check
+     `curly-blonde`'s clamp tracking, which §8 flags as possibly part space bug rather than
+     instability.
+  4. **Re-derive the envelopes, and stop.** Anchor 0.368 → 0.349 on the five presets that sit at it
+     (chestnut, auburn, darkblonde, platinum, blonde); jet and darkbrown re-run through the §4.9 display bound with depth in
+     *raw* window widths; silver's 0.220 is exempt and not anchored, so its realised slope moves by the
+     ratio and it gets looked at rather than re-derived. Widen downward, hold highlights, as before. Report every floor against
+     the values approved on 2026-09-16.
+  5. **Judge by eye.** The only step that can close this.
+
+  **What this does not touch:** window tracking (the black-block mechanism), the extension bound,
+  and D6 itself. Each changes what renders and each gets its own decision.
+
+
 - **Wobble (D5) is measured but not gated.** As implemented it conflates boundary instability
   with the subject genuinely moving, and on the current fixtures the head moves: 2,000–2,600px
   against the ~480px §4 records for a near-static subject. A threshold on that number would be
