@@ -1559,6 +1559,14 @@ part of what the project demonstrates.
   before any public deployment. See the `privacy-boundary` skill.
 
 - **THE D9 WINDOW INTERMITTENTLY LOSES THE HAIR, AND THE EXTENSION BELOW IT IS UNBOUNDED.**
+  **Status (2026-09-17): the blocks are accepted by eye and not fixed. The extension bound is
+  dropped; the window tracking is parked.** Kept here for the mechanism and the numbers, which
+  still apply if anything later widens the extension or narrows a window.
+
+  **A separate effect, open: per-side lighting on a still head.** On the static clip the window
+  is steady (`window low` sd 0.0006), yet the two halves of the head sit 29% of window width
+  apart in it (§4.10). That is not lag. It is not explained and not scheduled.
+
   *The measured cause of the black-block fault, at the head of this list because it is what the*
   *reporter can see. §4.10 on the reporter's own camera: `clamped low` on the motion clip is*
   *0.0851 ± 0.1144 with a maximum of **0.508**, and `tail below count` reaches 449 of ~1035*
@@ -1678,8 +1686,17 @@ part of what the project demonstrates.
 
   **THE FIX: PLAN (2026-09-16).**
 
-  **APPROVED (2026-09-16), with the unit-slope decision settled: frame space, anchor 0.349
-  raw.** Step 1 is done and awaiting review; steps 2-5 are not started.
+  **APPROVED (2026-09-16). State at handoff (2026-09-17): step 1 done, step 2 next.**
+
+  **Decisions:** D9 unit slope is **frame space**. The anchor **0.349 raw is provisional**: re-read
+  the number in step 3 from the smoothed raw span step 2 produces (reason below). Silver takes
+  **option (b)** in step 4 (width 0.2086, highlight held at 0.74, floor 0.5314), followed by an
+  eye check that is **pass/fail only**. **Open:** if step 3 moves the anchor, does silver's width
+  follow the same ratio? Not decided; ask before step 4.
+
+  **Known gaps:** the "after fix" column below uses per-reading raw width as a stand-in for the
+  smoothed raw span. `rendered.spec.ts` covers chestnut on neutral greys only. The D12 skin-path
+  check needs a face on the frozen frame.
 
   **What "slope about 1.00 in frame space today" rests on, per fixture.** The shader divides a
   raw pixel's offset by the *smoothed* normalised window, so today's frame-space slope is
@@ -1713,11 +1730,10 @@ part of what the project demonstrates.
   0.52–0.74; the width is what that shift left. Its exemption from the anchor is perceptual, not
   measured. In raw space nothing needs recomputing, because it is absolute output lightness judged
   on a head; what the fix changes is its frame slope, 0.549–0.630 on the sound fixtures today and
-  0.597–0.652 after. Two options for step 4, and a recommendation:
-  **(a, recommended)** hold 0.52–0.74 and judge the higher slope by eye in step 5, since a value
-  that came from looking should be checked by looking; **(b)** scale the width by 0.349/0.368 to
-  0.2086 and hold the highlight, which puts the floor at 0.531. That keeps today's mean slope, and
-  is only allowed because 0.531 is above the 0.52 bound.
+  0.597–0.652 after. Two options were put for step 4: (a) hold 0.52–0.74 and judge by eye;
+  (b) scale the width by 0.349/0.368 to 0.2086 and hold the highlight, which puts the floor at
+  0.531, keeps today's mean slope, and is allowed only because 0.531 is above the 0.52 bound.
+  **Decided: (b)**, with the eye check pass/fail only. (a) had been recommended.
 
   **Step 1 result: the shader matches its specification on screen.**
   `tests/camera/rendered.spec.ts` (full suite only) paints 15 flat greys from 0 to 255 into the
@@ -1800,13 +1816,13 @@ part of what the project demonstrates.
      instability.
   4. **Re-derive the envelopes, and stop.** Anchor 0.368 → 0.349 on the five presets that sit at it
      (chestnut, auburn, darkblonde, platinum, blonde); jet and darkbrown re-run through the §4.9 display bound with depth in
-     *raw* window widths; silver's 0.220 is exempt and not anchored, so its realised slope moves by the
-     ratio and it gets looked at rather than re-derived. Widen downward, hold highlights, as before. Report every floor against
-     the values approved on 2026-09-16.
-  5. **Judge by eye.** The only step that can close this.
+     *raw* window widths; silver takes option (b), 0.2086 holding the 0.74 highlight. The anchor
+     number is the one re-read in step 3, not a fixed 0.349. Widen downward, hold highlights, as
+     before. Report every floor against the values approved on 2026-09-16.
+  5. **Judge by eye.** The only step that can close this. Silver is pass/fail only.
 
-  **What this does not touch:** window tracking (the black-block mechanism), the extension bound,
-  and D6 itself. Each changes what renders and each gets its own decision.
+  **What this does not touch:** window tracking (parked), the extension bound (dropped), and D6
+  itself.
 
 
 - **Wobble (D5) is measured but not gated.** As implemented it conflates boundary instability

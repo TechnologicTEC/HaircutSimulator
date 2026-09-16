@@ -16,6 +16,47 @@ section below.
 
 ---
 
+## Handoff (2026-09-17)
+
+**Where it stopped:** SPEC §8 fix, **step 1 done, step 2 next.** Step 1 (`rendered.spec.ts`)
+showed the shader's on-screen output matching `rampSample` within 1 sRGB code, both extensions
+included. Step 2 is the fix itself: feed the shader a smoothed *raw* window. The plan is in SPEC §8
+under "The fix: plan". Each step is its own commit and its own stop.
+
+**Decisions in force, all made by the reporter on a real head or on the numbers:**
+
+| Decision | Detail |
+|---|---|
+| D9 unit slope | **Frame space** (`Δout/Δraw = 1`). |
+| Anchor 0.349 raw | **Provisional.** It is a per-reading mean, and the shader divides by the *smoothed* span. Re-read the number in step 3 from the smoothed raw span that step 2 produces. |
+| Silver in step 4 | **Option (b):** width 0.2086 (0.220 × 0.349/0.368), highlight held at 0.74, floor 0.5314. Then an eye check, **pass/fail only**: it is not a tuning round. |
+| Extension bound | **Dropped.** Not to be built. |
+| Window tracking (`RANGE_SMOOTHING` lag) | **Parked.** Measured (SPEC §4.10), not to be changed now. |
+| Black blocks | **Accepted by eye, not fixed.** The mechanism stays recorded; no preset floor is raised against it. |
+| Still-head per-side lighting | **Open.** The static clip's standing 29% left/right separation within the window (SPEC §4.10). Not explained, not acted on. |
+| Presets | All eight approved on a head at current values (2026-09-16). No preset value changed since. |
+
+**One question the decisions leave open:** silver's 0.2086 is 0.220 × 0.349/0.368. If step 3
+moves the anchor off 0.349, does silver's width follow the same ratio, or stay at 0.2086? Ask
+before step 4. Neither was decided.
+
+**Known gaps, stated so a pass is not over-read:**
+
+- **The D12 skin-path check needs a face.** `displayIdentity.spec.ts` can only catch a skin-sample
+  bug on runs where the frozen frame has a face; it prints how many samples did. Planted, the bug
+  was caught 7 of 7 times with a face and could not be caught the 3 times without one.
+- **The rendered check covers chestnut and neutral greys only.** A bug that shows only on
+  coloured input, or only on another preset, would pass `rendered.spec.ts`.
+- **The "after the fix" slope column in SPEC §8 used per-reading raw width** as a stand-in for the
+  smoothed raw span the fix will produce. The same gap is why the 0.349 anchor is provisional.
+
+**Suite state at 833c6c2:** gate (`test:cam:fast`) 6/6 fixtures, 79 passed, 5 skipped, ~10 min,
+naming its two full-only specs as not run. Unit tests 52 passed. The full `test:cam` has not been
+re-run since the D12 split. Its last full run (de6fdc6) predates `displayIdentity.spec.ts` and
+`rendered.spec.ts`, and each of those has been run on all six on its own.
+
+---
+
 ## What works
 
 **Mirror mode, live, entirely on-device.** Camera → MediaPipe segmentation → WebGL2 shader
@@ -37,9 +78,10 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | Studio mode | **Not started** | `src/studio/` and `server/` are empty |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
-visibly sharper. **The flat colour blocks are NOT gone** — they were reported gone earlier in the
-project and have since come back on the four darkest presets, which is the open fault at the top
-of "What is open". Do not read the earlier "blocks are gone" as current. No fixture test asserts
+visibly sharper. **The flat colour blocks are accepted, not gone.** They came back on the four
+darkest presets, and small intermittent dark patches remain, but the reporter judged them
+acceptable on a real head; the mechanism is recorded under "What is open". Do not read the earlier
+"blocks are gone" as current. No fixture test asserts
 sharpness and none can — the fixtures are 640×480 files and Chrome's fake capture cannot exceed a
 file's own size.
 
@@ -90,9 +132,9 @@ with how much the head moves is what that distribution predicts, and it is what 
 original report and was not covered by the revision above, so it was looked at on its own. All
 four presets from the report are now judged acceptable on a real head.
 
-**What this changes:** the extension bound (b) below is no longer a fix for a live fault, and may
-not be wanted at all. The window tracking (a) is still a defect on its own terms. Neither is
-urgent. **Do not raise a preset floor against a symptom the reporter has accepted.**
+**What this changes, as decided 2026-09-17:** the extension bound (b) below is **dropped**, and
+the window tracking (a) is **parked**. The blocks are accepted, not fixed. **Do not raise a preset
+floor against a symptom the reporter has accepted.**
 
 ---
 
@@ -372,56 +414,32 @@ is kept because it records why two of them sit where they do.
 
 ## What is next
 
-**Nothing here is blocking.** The fault that was blocking has been judged acceptable by eye.
+**Nothing here is blocking.** The black blocks were accepted by eye. Decisions are in the
+handoff at the top.
 
-1. **Decide whether the extension bound is wanted at all.** It was scoped as a fix for a live
-   fault and there is no longer a live fault. If it is taken up, it must satisfy all of:
-
-   - **Say what measured quantity it is anchored to**, and show that quantity in SPEC before the
-     bound is written. An estimate that predates its instrument is this project's most-repeated
-     error and the write-up must say whether the number was derived from the measurement or is
-     merely compatible with it.
-   - **Confirm it is NOT sized to the tracking excursion.** The deep excursions in SPEC §4.10 are
-     produced by a window that has lost the hair - `clamped low` p95 0.4441 against p50 0.0504 -
-     and a bound sized to survive those is a compensation for defect (a) welded into D9. Anchor
-     it to what the *steady* window produces: the static clip's excursions, where `window low`
-     sd is 0.0006. Those are p50 0.0819 and p95 0.1191 of depth.
-   - **List which of the eight presets it changes**, with each floor before and after, reported
-     against the last state judged by eye rather than against the previous commit - the reporting
-     error recorded further down this section.
-   - **Re-derive nothing until §8 lands.** Fixing §8 changes `t` for every pixel, so a bound
-     derived now is derived in the wrong space.
-
-2. **The D9 window tracking (defect (a)) is still a defect on its own terms.** `clamped low`
-   reaching 0.514 on motion is a window that has lost the hair, whatever it renders as. Measure
-   before changing `RANGE_SMOOTHING`: the instruments are in place and both clips are 40s each.
-
-3. **§8: plan approved; step 1 done, AWAITING REVIEW before step 2.** Decision: D9 unit slope
-   is frame space, anchor 0.349 raw — with the caveat in SPEC §8 that the number should be
-   re-read in step 3 from the smoothed raw span. Step 1 (`rendered.spec.ts`) found the shader
-   matching `rampSample` within 1 code on screen across both extensions. The plan is in SPEC §8
-   under "The fix: plan". In short: fix it by
-   feeding the shader a smoothed *raw* window (the shader itself does not change), build a
-   rendered-versus-`rampSample` instrument *first*, and settle one question before building:
-   whether D9's "unit slope" is meant in frame space (recommended — it keeps today's approved
-   picture, and it moves the anchor 0.368 → 0.349) or in normalised space. It is worth at most three sRGB codes on this subject. **Fixing it changes `t` for every pixel** - `t = (lab.x - uRange.x) / span`, and
-   the fix moves both terms from the normalised window to the raw one, span 0.428 to 0.405 on the
-   static clip. The eight envelopes get **one** re-derivation, after §8 lands.
-
-4. **Re-judge the ladder** once §8 has landed and the envelopes have been re-derived. That is the
-   next point at which a preset value should move.
-
+1. **SPEC §8 step 2: the fix.** Approach A: smooth `rawWindow` with the same `RANGE_SMOOTHING` and
+   `usableRange`, and feed it to `uRange`. Move `windowFit` onto raw samples against the raw
+   window. No preset value changes in this step, so the realised slope sits about 5% high until
+   step 4. Then stop.
+2. **Step 3: measure, and stop.** `rendered.spec.ts` again, the six fixtures and both local clips.
+   **Re-read the anchor number** from the smoothed raw span step 2 produces, and check
+   `curly-blonde`'s clamp tracking.
+3. **Step 4: re-derive the envelopes, and stop.** The five presets at the anchor move to the
+   re-read number. jet and darkbrown go back through the §4.9 display bound, with depth in raw
+   window widths. Silver takes option (b), 0.2086 holding 0.74, subject to the open question in
+   the handoff. Report every floor against the values approved on 2026-09-16.
+4. **Step 5: judge by eye.** Silver is pass/fail only.
 5. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
-
 6. **Start Studio.** Nothing exists yet; `src/studio/` and `server/` are empty. Read the
    `gpu-budget` and `privacy-boundary` skills first.
 
-Judged by eye and closed: 1080p is visibly sharper. The ramp extension was not distinguishable by
-eye, which is the predicted result rather than a fault — see the open item above for why that is
-not the same as confirming it works. **"The flat colour blocks are gone" and "colours read well
-across presets" are both superseded**: they were judged on envelopes that have since moved twice,
-and blocks are the open fault at the top of this file.
+**Parked or dropped, so they are not picked up by accident:** the extension bound is dropped.
+Window tracking is parked. The still-head per-side lighting split is open but not scheduled.
+
+Judged by eye and closed: 1080p is visibly sharper. The flat colour blocks are **accepted**, not
+gone: small intermittent dark patches remain, and the reporter judged them acceptable. The
+ramp extension is confirmed on screen by `rendered.spec.ts`; it was subtle, not missing.
 
 ---
 
