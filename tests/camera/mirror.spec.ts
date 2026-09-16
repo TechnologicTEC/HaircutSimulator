@@ -405,6 +405,54 @@ test('opens on the picker with nothing selected', async ({ page }) => {
   expect(await selected.count(), 'a hair colour was pre-selected').toBe(0);
 });
 
+test('a restart opens on the mask view and mirrored, whatever was picked before', async ({
+  page,
+}) => {
+  // The picker label and the picture used to disagree after Stop -> Turn on
+  // camera: state reset to "Mask" while the loop kept the old target and went
+  // on recolouring as soon as a lightness window existed. `drawnTargetId` is
+  // what the loop actually drew with, so this reads the picture, not the label.
+  const windowReady = async (): Promise<void> => {
+    await expect
+      .poll(async () => diag(page, 'recolourRange'), {
+        timeout: 30_000,
+        message: 'no lightness window, so recolour could never engage',
+      })
+      .not.toBe('');
+  };
+
+  await runMirror(page, 0);
+  await windowReady();
+  await page.getByRole('button', { name: 'Chestnut', exact: true }).click();
+  await page.getByRole('button', { name: 'As others see you', exact: true }).click();
+  await expect.poll(async () => diag(page, 'drawnTargetId')).toBe('chestnut');
+  expect(await diag(page, 'mirrored')).toBe('0');
+
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  await page.getByRole('button', { name: 'Turn on camera' }).click();
+  await page.waitForSelector('[data-mirror-phase="running"]', { timeout: 60_000 });
+  // The leak only shows once a window exists again, so wait for one before
+  // reading the picture.
+  await windowReady();
+
+  expect(await diag(page, 'targetId'), 'picker should reopen unselected').toBe('');
+  expect(await diag(page, 'mirrored'), 'view should reopen mirrored').toBe('1');
+  // Read several times across a second: the leak is a steady state, not a
+  // transient, and one read could land before the loop has drawn a frame.
+  const drawn: string[] = [];
+  for (let i = 0; i < 5; i++) {
+    await page.waitForTimeout(300);
+    drawn.push(await diag(page, 'drawnTargetId'));
+  }
+  expect(drawn, 'the loop kept drawing the previous target after a restart').toEqual([
+    '',
+    '',
+    '',
+    '',
+    '',
+  ]);
+});
+
 /*
  * REMOVED: 'separates the grey subject from the pigmented ones'.
  *

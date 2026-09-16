@@ -120,6 +120,12 @@ export interface MirrorState {
   targetId: string | null;
   /** D12: true shows a mirror (the default), false the view as others see it. Display only. */
   mirrored: boolean;
+  /**
+   * The target the loop last drew with, '' for the mask view. What is on the
+   * screen, as opposed to `targetId`, which is what the picker shows. The two
+   * disagreed after a stop and restart until the target was reset on start.
+   */
+  drawnTargetId: string;
   /** Smoothed lightness window the recolour is mapping from. */
   recolourRange: { low: number; high: number } | null;
   /**
@@ -347,6 +353,7 @@ const INITIAL: MirrorState = {
   colourCostMs: NO_STAT,
   targetId: null,
   mirrored: true,
+  drawnTargetId: '',
   recolourRange: null,
   stability: null,
 };
@@ -497,8 +504,13 @@ export function useMirror(): {
     const flags = readDevFlags(window.location.search);
 
     setState({ ...INITIAL, phase: 'starting', step: 'model' });
-    // Reset with the state it mirrors, so the toggle and the picture cannot
-    // disagree after a restart. Not persisted (D12): each session opens mirrored.
+    // Reset with the state they mirror, so the controls and the picture cannot
+    // disagree after a restart. The target was once missed here: the picker
+    // reopened on "Mask" while the loop kept the old target and recoloured as
+    // soon as a window existed. Each session opens unselected (D7) and
+    // mirrored (D12).
+    targetRef.current = null;
+    pendingRampRef.current = null;
     mirroredRef.current = INITIAL.mirrored;
 
     // Claim the WebGL2 context before MediaPipe does, so the attributes are
@@ -658,6 +670,7 @@ export function useMirror(): {
     let lastVideoTime = -1;
     let framesInFlight = 0;
     let faceAreaPx: number | null = null;
+    let drawnTargetId = '';
     let lastLandmarkAt = 0;
     let lastHairPixels: number | null = null;
     let faceMap: FaceMap | null = null;
@@ -825,6 +838,12 @@ export function useMirror(): {
 
           const target = targetRef.current;
 
+          const recolour =
+            target === null || range === null
+              ? null
+              : { rangeLow: range.low, rangeHigh: range.high, amount: 1 };
+          drawnTargetId = recolour === null || target === null ? '' : target.id;
+
           gpuTimer.begin('render');
           const drawn = graph.render(video, maskTexture, width, height, SelfieClass.Hair, {
             featherRadius: flags.featherRadius,
@@ -834,10 +853,7 @@ export function useMirror(): {
             flipMaskY: flags.flipMaskY,
             // Recolour needs a measured lightness window to map from, so it
             // waits for the first colour reading rather than guessing one.
-            recolour:
-              target === null || range === null
-                ? null
-                : { rangeLow: range.low, rangeHigh: range.high, amount: 1 },
+            recolour,
             mirror: mirroredRef.current,
           });
           gpuTimer.end();
@@ -1165,6 +1181,7 @@ export function useMirror(): {
                 gatherCostMs: { mean: gatherCost.mean, worst: gatherCost.worst },
                 colourCostMs: { mean: colourCost.mean, worst: colourCost.worst },
                 recolourRange: range,
+                drawnTargetId,
                 stability: {
                   chroma: chromaDist,
                   lightness: lightnessDist,

@@ -32,6 +32,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | Preset envelopes | **Approved by eye** | Anchor 0.368; jet and darkbrown bounded below by 8-bit sRGB (D9, §4.9). All eight judged on a real head; §8 will force one re-derivation |
 | Colour picker | Done | Opens unselected. No suggestion, no ordering, no verdict (D7, ADR 0005) |
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
+| Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
 | Studio mode | **Not started** | `src/studio/` and `server/` are empty |
 
@@ -46,7 +47,7 @@ file's own size.
 
 - `npm test` — 52 unit tests, ~2s. Colour maths, ramp construction, mask handling, fps meter.
 - `npm run test:cam:fast` — the gate. 6 fixtures, `mirror.spec.ts` and `display.spec.ts` (D12
-  handedness), ~9min, 73 passed / 5 skipped. **Not every assertion:** `displayIdentity.spec.ts`
+  handedness), ~10min, 79 passed / 5 skipped. **Not every assertion:** `displayIdentity.spec.ts`
   (the D12 display-only check, a 20s frozen frame per fixture) runs in the full suite only, and
   the gate's summary line names it as not run.
 - `npm run test:cam` — full run, ~39min. Also regenerates the SPEC §4 diagnostic tables.

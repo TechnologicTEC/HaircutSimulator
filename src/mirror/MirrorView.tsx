@@ -606,6 +606,12 @@ export function MirrorView() {
               raw={state.colour?.window?.leftSd ?? ''}
             />
             <Diag
+              label="Drawn with"
+              name="drawnTargetId"
+              value={state.drawnTargetId === '' ? 'mask view' : state.drawnTargetId}
+              raw={state.drawnTargetId}
+            />
+            <Diag
               label="Recolour range (smoothed)"
               name="recolourRange"
               value={
