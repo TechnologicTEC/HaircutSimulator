@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:cam": "playwright test",
     "test:cam:fast": "playwright test mirror.spec.ts",
+    "test:cam:local": "playwright test -c playwright.local.config.ts",
     "vendor": "node scripts/vendor-mediapipe.mjs"
   },
   "dependencies": {
