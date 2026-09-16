@@ -29,7 +29,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | Face landmarks | Done | 10Hz, 8.93ms per call; per-frame was measured and rejected (§4.3) |
 | Colour measurement | Done | Skin-relative in LMS before the cube root (D6), adaptive sampling (D8) |
 | Recolour | Done | Multi-tone ramp, chroma from the target, ramp extended past the window (D9) |
-| Preset envelopes | **Awaiting eye** | Anchor 0.368; jet and darkbrown bounded below by 8-bit sRGB, six others as judged (D9, §4.9) |
+| Preset envelopes | **Approved by eye** | Anchor 0.368; jet and darkbrown bounded below by 8-bit sRGB (D9, §4.9). All eight judged on a real head; §8 will force one re-derivation |
 | Colour picker | Done | Opens unselected. No suggestion, no ordering, no verdict (D7, ADR 0005) |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
 | Studio mode | **Not started** | `src/studio/` and `server/` are empty |
@@ -80,8 +80,9 @@ state. SPEC §4.10 puts `clamped low` on the motion clip at p50 0.0504 (textbook
 0.4441, so roughly one reading in twenty is bad and nineteen are not. A fault that comes and goes
 with how much the head moves is what that distribution predicts, and it is what was seen twice.
 
-**Auburn was not mentioned in the revised judgement.** The original report named four presets and
-the revision names three. Not read as either pass or fail - it was not looked at.
+**Auburn was judged separately afterwards: good, no changes.** It was the fourth preset in the
+original report and was not covered by the revision above, so it was looked at on its own. All
+four presets from the report are now judged acceptable on a real head.
 
 **What this changes:** the extension bound (b) below is no longer a fix for a live fault, and may
 not be wanted at all. The window tracking (a) is still a defect on its own terms. Neither is
@@ -177,10 +178,14 @@ within each pass so nothing renders wrongly - but it changes the handedness of w
 sees, and therefore which side they name in a report. Filed in SPEC §8, not fixed: it changes
 what the user sees and is its own decision.
 
-**Awaiting judgement by eye (blocks the next colour change).**
+**Judged by eye and approved (2026-09-16). No longer blocking.** jet and darkbrown were judged
+"good enough" with the chestnut revision above, and auburn separately as "good, no changes". With
+the six from the earlier approved round, every preset has now been approved on a real head at its
+current value. **These are the values any later change is reported against.** The history below
+is kept because it records why two of them sit where they do.
 
 - **jet and darkbrown were re-derived against the display floor; the other six are exactly as
-  you judged them.** Applied, tested, not yet seen on a head. jet 0.15727–0.41 (width 0.253),
+  you judged them.** Applied, tested, and since approved by eye. jet 0.15727–0.41 (width 0.253),
   darkbrown 0.17950–0.49 (0.311). chestnut, auburn, darkblonde, platinum, blonde and silver are
   byte-identical to the approved round. Derivation in SPEC §4.9.
 
