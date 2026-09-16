@@ -1676,10 +1676,73 @@ part of what the project demonstrates.
   output, which is the ADR-sized part.
 
 
-  **THE FIX: PROPOSED PLAN, NOT APPROVED (2026-09-16).**
+  **THE FIX: PLAN (2026-09-16).**
 
-  *Written for review. Nothing below is implemented, and no preset value moves before step 4, and
-  none is kept unless step 5 approves it.*
+  **APPROVED (2026-09-16), with the unit-slope decision settled: frame space, anchor 0.349
+  raw.** Step 1 is done and awaiting review; steps 2-5 are not started.
+
+  **What "slope about 1.00 in frame space today" rests on, per fixture.** The shader divides a
+  raw pixel's offset by the *smoothed* normalised window, so today's frame-space slope is
+  `envelope / (window high − window low)`. The spans below are from the full-suite run at
+  de6fdc6: `window.spec.ts`, a chestnut session per fixture, means of the smoothed edges.
+
+  | Fixture | smoothed span | 0.368 presets today | jet (0.253) | darkbrown (0.311) | silver (0.220) | 0.349 after fix (÷ raw width) |
+  |---|---|---|---|---|---|---|
+  | `thick-straight-dark` | 0.4010 | 0.918 | 0.630 | 0.774 | 0.549 | 0.946 |
+  | `thin-receding-grey` | 0.2488 | 1.479 | 1.016 | 1.248 | 0.884 | 1.471 |
+  | `dark-blonde` | 0.3649 | 1.008 | 0.693 | 0.851 | 0.603 | 0.961 |
+  | `blonde` | 0.3943 | 0.933 | 0.641 | 0.787 | 0.558 | 1.020 |
+  | `curly-blonde` | 0.5544 | 0.664 | 0.456 | 0.560 | 0.397 | 0.962 |
+  | `long-brown` | 0.3492 | 1.054 | 0.724 | 0.889 | 0.630 | 1.034 |
+
+  So "about 1.00" was a mean, and a generous one: **0.978** over the four sound fixtures
+  (0.918–1.054), with grey at 1.48 and `curly-blonde` at 0.66. The last column uses the
+  per-reading raw width as a stand-in for the smoothed raw span the fix will produce; its
+  sound-four mean is 0.990.
+
+  **Two things this changes about step 4.** First, the shader's denominator is the *smoothed*
+  span, and that is not the per-reading width §4.8 averaged: 0.401 against 0.385 on
+  `thick-straight-dark`. 0.349 is a per-reading raw mean. The anchor's *definition* is settled
+  (frame space, raw); its *number* should be re-read in step 3 from the smoothed raw span that
+  step 2 actually produces. Otherwise this is trap 5 again, the 0.350/0.368 mistake. Second,
+  the fix moves `curly-blonde` the most, from 0.66 to about 0.96, because its normalised span is
+  the inflated one. That is a visible contrast increase on that fixture, and a correct one.
+
+  **Silver's 0.220 has no data behind it to re-derive from.** Both ends were set by eye.
+  0.46–0.68 read as mousy brown against warm skin and was raised whole, by 0.06, to
+  0.52–0.74; the width is what that shift left. Its exemption from the anchor is perceptual, not
+  measured. In raw space nothing needs recomputing, because it is absolute output lightness judged
+  on a head; what the fix changes is its frame slope, 0.549–0.630 on the sound fixtures today and
+  0.597–0.652 after. Two options for step 4, and a recommendation:
+  **(a, recommended)** hold 0.52–0.74 and judge the higher slope by eye in step 5, since a value
+  that came from looking should be checked by looking; **(b)** scale the width by 0.349/0.368 to
+  0.2086 and hold the highlight, which puts the floor at 0.531. That keeps today's mean slope, and
+  is only allowed because 0.531 is above the 0.52 bound.
+
+  **Step 1 result: the shader matches its specification on screen.**
+  `tests/camera/rendered.spec.ts` (full suite only) paints 15 flat greys from 0 to 255 into the
+  camera stream. It reads them back in mask view with `?overlay=off` as the shader's input, and
+  in chestnut recolour with `?coverall=1` as its output, on a frozen frame, and compares the
+  output with `rampSample` against the window the shader used.
+
+  - **Within 1 sRGB code everywhere.** Three six-fixture runs, 270 patch comparisons: 267
+    exact, 3 off by 1. Patches span t = −0.64 to +2.32, so both extensions are covered.
+  - **The extension reaches the screen.** This was the open question from §8's "not
+    distinguishable by eye" item. Below the window the output falls smoothly to black
+    (13,2,0 at t = −0.25 on `dark-blonde`); above it, it desaturates to neutral (169,169,169 at
+    t = +1.45).
+  - **The capture stream delivers the painted greys exactly** (sd 0.0 on every patch), so the
+    input side is not a source of error.
+  - **It fails when it should.** With the extension replaced by a clamp, below-window patches
+    miss by 4–37 codes and above-window ones by 14–159.
+  - **Tolerance: 2 codes.** Calibrated from the spec's own first run (maximum 1 across 90
+    patches), then confirmed by two more runs (maximum 1). The window-stability check bounds
+    the change in the *expected output* between the window read before and after the
+    screenshot, ≤ 0.5 codes. Measured: at most 0.052 codes.
+  - **Scope.** One preset (chestnut), neutral inputs only, and 8-bit screenshots. A chroma bug
+    that only shows on coloured input would not be caught.
+
+  *No preset value moves before step 4, and none is kept unless step 5 approves it.*
 
   **The defect in one line.** `recolour.frag` computes `t = (lab.x − uRange.x) / span` with `lab.x`
   raw off the frame and `uRange` the smoothed p5–p95 of the D6-**normalised** samples.
@@ -1829,8 +1892,9 @@ part of what the project demonstrates.
   below, so a second one is not far-fetched.
 
   What would settle it is comparing rendered output against the source frame for the same
-  pixels, which no current instrument does — the colour sampler reads `graph.frame` by design,
-  and there is a test asserting it does. Deliberately not chased.
+  pixels. **Settled by §8 step 1 (2026-09-16):** `rendered.spec.ts` shows the extension on
+  screen, matching `rampSample` within 1 sRGB code on both sides of the window. So the
+  extension is working as designed and is subtle, not missing from the shader.
 
 - **Is one stale-face cause behind the face-area hold, the colour instability and the D9
   window tracking?** `curly-blonde` is worst on all three: 46–55% face detection (§4.3), the

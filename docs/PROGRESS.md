@@ -49,7 +49,8 @@ file's own size.
 - `npm run test:cam:fast` — the gate. 6 fixtures, `mirror.spec.ts` and `display.spec.ts` (D12
   handedness), ~10min, 79 passed / 5 skipped. **Not every assertion:** `displayIdentity.spec.ts`
   (the D12 display-only check, a 20s frozen frame per fixture) runs in the full suite only, and
-  the gate's summary line names it as not run.
+  the gate's summary line names it as not run. Same for `rendered.spec.ts` (§8 step 1: the
+  shader's on-screen output against `rampSample`).
 - `npm run test:cam` — full run, ~39min. Also regenerates the SPEC §4 diagnostic tables.
 - `npm run test:cam:local` — **not a gate.** Two clips from the developer's own 1080p webcam,
   run on demand *after* the six pass. `-- --project=static` or `--project=motion` for one.
@@ -357,9 +358,9 @@ is kept because it records why two of them sit where they do.
   reach of the eye. But looking
   cannot separate "working as designed, subtle" from "not reaching the shader": `ramp.test.ts`
   asserts `rampSample`, the TypeScript specification, while `recolour.frag` is what runs, and
-  the two are kept in step by hand. A CPU/shader divergence of exactly that kind is the item
-  above. Settling it needs rendered output compared against the source frame, which no current
-  instrument does.
+  the two are kept in step by hand. **Now settled:** `rendered.spec.ts` (§8 step 1) shows the
+  extension reaching the screen, matching `rampSample` within 1 code on both sides of the
+  window. It is subtle, not missing.
 - **Possibly one stale-face cause behind four symptoms** — the face-area hold, colour
   instability, D9 window tracking, and now the inflated normalised window width above.
   `curly-blonde` is worst on all four. SPEC §8 has the four-step plan.
@@ -395,8 +396,11 @@ is kept because it records why two of them sit where they do.
    reaching 0.514 on motion is a window that has lost the hair, whatever it renders as. Measure
    before changing `RANGE_SMOOTHING`: the instruments are in place and both clips are 40s each.
 
-3. **§8 is still owed as an ordinary correctness item. A plan is written and AWAITING REVIEW —
-   nothing is implemented.** It is in SPEC §8 under "The fix: proposed plan". In short: fix it by
+3. **§8: plan approved; step 1 done, AWAITING REVIEW before step 2.** Decision: D9 unit slope
+   is frame space, anchor 0.349 raw — with the caveat in SPEC §8 that the number should be
+   re-read in step 3 from the smoothed raw span. Step 1 (`rendered.spec.ts`) found the shader
+   matching `rampSample` within 1 code on screen across both extensions. The plan is in SPEC §8
+   under "The fix: plan". In short: fix it by
    feeding the shader a smoothed *raw* window (the shader itself does not change), build a
    rendered-versus-`rampSample` instrument *first*, and settle one question before building:
    whether D9's "unit slope" is meant in frame space (recommended — it keeps today's approved

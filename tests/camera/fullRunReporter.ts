@@ -59,7 +59,7 @@ const GATE_SPECS = ['display.spec.ts', 'mirror.spec.ts'];
  * gate; since `displayIdentity.spec.ts` (20s frozen frame per fixture) moved out,
  * it is not, and the line has to say so.
  */
-const FULL_ONLY_ASSERTION_SPECS = ['displayIdentity.spec.ts'];
+const FULL_ONLY_ASSERTION_SPECS = ['displayIdentity.spec.ts', 'rendered.spec.ts'];
 
 export default class FullRunReporter implements Reporter {
   private readonly covered = new Set<string>();

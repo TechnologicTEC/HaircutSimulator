@@ -41,6 +41,9 @@ uniform float uAmount;
 // two passes once disagreed -- composite mirrored, this one did not -- so
 // picking a preset flipped the view left-for-right. Both now read this.
 uniform float uMirror;
+// 1 recolours every pixel as if it were hair. An instrument (?coverall=1) for
+// comparing rendered output against rampSample on known patches; 0 always in use.
+uniform float uCoverAll;
 
 in vec2 vUv;
 out vec4 fragColour;
@@ -97,7 +100,7 @@ vec3 rampAt(float t) {
 void main() {
   vec2 uv = vec2(mix(vUv.x, 1.0 - vUv.x, uMirror), vUv.y);
   vec3 srgb = texture(uFrame, uv).rgb;
-  float coverage = texture(uMask, uv).r;
+  float coverage = max(texture(uMask, uv).r, uCoverAll);
 
   vec3 lin = vec3(srgbToLinear(srgb.r), srgbToLinear(srgb.g), srgbToLinear(srgb.b));
 

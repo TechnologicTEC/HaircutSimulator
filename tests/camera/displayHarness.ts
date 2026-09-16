@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 
 /**
  * Shared machinery for the specs that check what reaches the screen:
- * `display.spec.ts` and `displayIdentity.spec.ts`.
+ * `display.spec.ts`, `displayIdentity.spec.ts` and `rendered.spec.ts`.
  *
  * Not a spec file, so `fullRunReporter` does not count it and Playwright does
  * not run it.

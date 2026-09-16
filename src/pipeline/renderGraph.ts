@@ -67,6 +67,12 @@ export interface RecolourOptions {
   rangeHigh: number;
   /** 0 shows the camera untouched, 1 the full recolour. */
   amount: number;
+  /**
+   * Treat every pixel as hair. An instrument (`?coverall=1`), so a test can
+   * compare rendered output against `rampSample` on pixels it painted itself.
+   * Pass 3 only: the feathered mask the measurements read is untouched.
+   */
+  coverAll: boolean;
 }
 
 export interface RenderTiming {
@@ -140,6 +146,7 @@ export class RenderGraph {
       'uAmount',
       'uEndSlope',
       'uMirror',
+      'uCoverAll',
     ]);
 
     const vao = gl.createVertexArray();
@@ -320,6 +327,7 @@ export class RenderGraph {
       );
       gl.uniform1f(this.recolourUniforms.uAmount ?? null, options.recolour.amount);
       gl.uniform4fv(this.recolourUniforms.uEndSlope ?? null, this.endSlopes);
+      gl.uniform1f(this.recolourUniforms.uCoverAll ?? null, options.recolour.coverAll ? 1 : 0);
     } else {
       gl.useProgram(this.compositeProgram);
       gl.uniform1i(this.compositeUniforms.uFrame ?? null, 0);

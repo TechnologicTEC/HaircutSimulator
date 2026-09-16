@@ -841,7 +841,7 @@ export function useMirror(): {
           const recolour =
             target === null || range === null
               ? null
-              : { rangeLow: range.low, rangeHigh: range.high, amount: 1 };
+              : { rangeLow: range.low, rangeHigh: range.high, amount: 1, coverAll: flags.coverAll };
           drawnTargetId = recolour === null || target === null ? '' : target.id;
 
           gpuTimer.begin('render');

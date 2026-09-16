@@ -57,9 +57,11 @@ happened, and it redirected the whole change.
 
 ## Two scopes: assertions, and the diagnostics
 
-**The gate is `mirror.spec.ts` and `display.spec.ts`. One more spec asserts but runs in the full
-suite only: `displayIdentity.spec.ts`,** which holds a frozen frame for 20s per fixture and was
-most of the gate's time. Every other spec contains zero `expect()` calls — they are diagnostic
+**The gate is `mirror.spec.ts` and `display.spec.ts`. Two more specs assert but run in the full
+suite only: `displayIdentity.spec.ts` and `rendered.spec.ts`,** which hold a frozen frame for
+20s per fixture. The second compares on-screen output against `rampSample` on grey patches,
+and it is the instrument to reach for before believing any claim about what the recolour looks
+like. Every other spec contains zero `expect()` calls — they are diagnostic
 printers that generate the tables in `docs/SPEC.md` §4. `fullRunReporter.ts` names both lists,
 and a gate run prints which full-only assertions it skipped. **A new spec with an `expect()` goes
 on one of those two lists in the same change** — the gate list and `test:cam:fast` together, or

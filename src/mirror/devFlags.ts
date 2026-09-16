@@ -26,6 +26,12 @@ import type { CameraResolution } from '../vision/camera';
  *                                    once. Measured as having no useful effect
  *                                    (SPEC 4.3); kept so that sweep can be
  *                                    re-run against a future MediaPipe release.
+ *   ?coverall=1                      recolour every pixel, not just the hair.
+ *                                    An instrument, not a view: it lets
+ *                                    tests/camera/rendered.spec.ts read the
+ *                                    shader's output on known grey patches
+ *                                    painted into the frame. Pass 3 only; the
+ *                                    mask and every measurement are unchanged.
  *   ?res=WxH|max|any                 what resolution to ask the camera for.
  *                                    `max` asks for 4K, which any sane camera
  *                                    answers with its own ceiling; `any` sends
@@ -68,6 +74,8 @@ export interface DevFlags {
    * the instability being chased.
    */
   skinRegion: 'oval' | 'frame' | 'bbox';
+  /** Recolour pass treats every pixel as hair. Instrument only; see the list above. */
+  coverAll: boolean;
   /**
    * How long a missing face is held, in ms. 0 disables the hold.
    *
@@ -164,6 +172,7 @@ export function readDevFlags(search: string): DevFlags {
     colourHz: readRateFlag(params.get('colour'), DEFAULT_COLOUR_HZ),
     faceConfidence: readConfidence(params.get('facethresh')),
     skinRegion: readSkinRegion(params.get('skinregion')),
+    coverAll: params.get('coverall') === '1',
     faceHoldMs: readHold(params.get('facehold')),
     skinSmoothing: readSmoothing(params.get('skinsmooth')),
     resolution: readResolution(params.get('res')),
