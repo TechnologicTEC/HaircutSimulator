@@ -33,6 +33,9 @@ export interface DistributionRow {
   readonly present: boolean;
   readonly mean: number;
   readonly sd: number;
+  /** Session percentiles. NaN when retention overflowed — see `Distribution`. */
+  readonly p50: number;
+  readonly p95: number;
   /** Displayed text, 3dp -- the table does not carry min/max at full precision. */
   readonly min: string;
   readonly max: string;
@@ -53,6 +56,20 @@ export const WINDOW_ROWS = [
   'clamped high',
   'clamped left',
   'clamped right',
+  // Where each half sits IN the window, which the clamped fractions cannot say.
+  // A lagging window clamps both halves alike and the split between them is the
+  // geometry at that instant; a half whose MEDIAN sits near the low edge while
+  // the window is steady is a standing property of the subject instead. Read
+  // all six against `window low` and `window high`, which are the same
+  // reading's window in the same normalised space.
+  'window low',
+  'window high',
+  'left p5',
+  'left p50',
+  'right p5',
+  'right p50',
+  'left sd',
+  'right sd',
   'raw window width',
   'norm window width',
   'window width ratio',
@@ -82,8 +99,10 @@ export async function readDistributionRows(
     return wanted.map(({ label, slug: id }) => {
       const meanCell = document.querySelector(`[data-diag="${id}-mean"]`);
       const sdCell = document.querySelector(`[data-diag="${id}-sd"]`);
+      const p50Cell = document.querySelector(`[data-diag="${id}-p50"]`);
+      const p95Cell = document.querySelector(`[data-diag="${id}-p95"]`);
       if (meanCell === null || sdCell === null) {
-        return { label, present: false, mean: 0, sd: 0, min: '', max: '' };
+        return { label, present: false, mean: 0, sd: 0, p50: 0, p95: 0, min: '', max: '' };
       }
       const cells = Array.from(meanCell.closest('tr')?.querySelectorAll('td') ?? []);
       return {
@@ -91,8 +110,13 @@ export async function readDistributionRows(
         present: true,
         mean: Number(meanCell.getAttribute('data-value') ?? 'NaN'),
         sd: Number(sdCell.getAttribute('data-value') ?? 'NaN'),
-        min: cells[2]?.textContent?.trim() ?? '',
-        max: cells[3]?.textContent?.trim() ?? '',
+        p50: Number(p50Cell?.getAttribute('data-value') ?? 'NaN'),
+        p95: Number(p95Cell?.getAttribute('data-value') ?? 'NaN'),
+        // Cell order is mean, sd, p50, p95, min, max -- indices shift whenever a
+        // column is added to the table, and a wrong index here reports one
+        // statistic under another statistic's name rather than failing.
+        min: cells[4]?.textContent?.trim() ?? '',
+        max: cells[5]?.textContent?.trim() ?? '',
       };
     });
   }, labels.map((label) => ({ label, slug: slug(label) })));
@@ -116,7 +140,9 @@ export async function readingCount(page: Page): Promise<number> {
 export function formatRows(rows: readonly DistributionRow[]): string[] {
   return rows.map((row) =>
     row.present
-      ? `  ${row.label.padEnd(20)} ${row.mean.toFixed(4).padStart(9)} ± ${row.sd
+      ? `  ${row.label.padEnd(16)} ${row.mean.toFixed(4).padStart(9)} ± ${row.sd
+          .toFixed(4)
+          .padStart(8)}   p50 ${row.p50.toFixed(4).padStart(8)}  p95 ${row.p95
           .toFixed(4)
           .padStart(8)}   [${row.min}, ${row.max}]`
       : `  ${row.label.padEnd(20)} ABSENT -- the row is no longer in the diagnostics table`,

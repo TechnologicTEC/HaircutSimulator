@@ -87,6 +87,39 @@ export interface WindowFit {
   readonly leftClamped: number;
   readonly rightClamped: number;
   /**
+   * WHERE EACH SIDE SITS IN THE WINDOW, rather than how much of it is outside.
+   *
+   * `leftClamped` and `rightClamped` answer "how much of this half is past an
+   * edge", which a lagging window and a genuinely darker side produce alike: if
+   * the window is chasing the hair, both halves clamp together and the split
+   * between them is whatever the geometry was at that instant. These say
+   * something the fractions cannot — where the half's own distribution lies
+   * against the window the shader is using.
+   *
+   * A steady window with one half's MEDIAN near or below the low edge is a side
+   * that is genuinely dark relative to a whole-head window, which no amount of
+   * smoothing produces. A steady window with both medians well inside it and
+   * only the p5 tails differing is an ordinary shaded side. The two need
+   * separating before anything is built to fix either.
+   *
+   * Normalised lightness, the same space as `low` and `high` below, so the
+   * three are directly comparable and there is no sign convention to misread.
+   */
+  readonly leftP5: number;
+  readonly leftP50: number;
+  readonly rightP5: number;
+  readonly rightP50: number;
+  /**
+   * The window these were measured against, echoed back.
+   *
+   * The smoothed render window is only otherwise visible as a latest-reading
+   * diagnostic, so a session distribution of the side percentiles had nothing
+   * to be read against. Echoing it here keeps the comparison inside one
+   * reading rather than pairing a distribution with a point estimate.
+   */
+  readonly low: number;
+  readonly high: number;
+  /**
    * What the clamp is actually destroying, as opposed to how much of it it does.
    *
    * `belowFraction` says how many pixels land on one ramp entry. It does not say
@@ -230,6 +263,14 @@ function windowFit(
     rightSd: sd(right),
     leftClamped: left.length === 0 ? 0 : leftClamped / left.length,
     rightClamped: right.length === 0 ? 0 : rightClamped / right.length,
+    // Nearest rank on each half's own samples, the same estimator the window
+    // edges themselves use.
+    leftP5: left.length === 0 ? 0 : lightnessPercentile(left, 0.05),
+    leftP50: left.length === 0 ? 0 : lightnessPercentile(left, 0.5),
+    rightP5: right.length === 0 ? 0 : lightnessPercentile(right, 0.05),
+    rightP50: right.length === 0 ? 0 : lightnessPercentile(right, 0.5),
+    low,
+    high,
     belowDepth: below === 0 ? 0 : belowDepthTotal / below,
     // The single deepest sample, which is what the flat block is made of.
     belowMaxDepth: belowValues.length === 0 ? 0 : low - Math.min(...belowValues),

@@ -11,12 +11,34 @@
  * (chroma around 0.02) and the naive form loses precision to cancellation
  * exactly where the decisions are being made.
  */
+/**
+ * Cap on retained values, for the percentiles below.
+ *
+ * Every Distribution in this app is pushed at the colour cadence (~3Hz), not
+ * per frame, so 20,000 is about 1.8 hours of continuous use. Past it retention
+ * stops and the percentiles report themselves unavailable rather than
+ * summarising the first 20,000 readings of a longer session — a statistic
+ * computed over a window shorter than the thing it describes is the third
+ * measurement trap, and it has already fired here once.
+ */
+const MAX_RETAINED = 20_000;
+
 export class Distribution {
   private n = 0;
   private runningMean = 0;
   private m2 = 0;
   private low = Number.POSITIVE_INFINITY;
   private high = Number.NEGATIVE_INFINITY;
+
+  /**
+   * Every value, for percentiles. Mean and sd stay streaming (Welford) and do
+   * not read this — it exists only because `min` and `max` are both n=1
+   * statistics, which `src/colour/measure.ts` already says of the tail rows
+   * they describe. A session maximum says a thing can happen; it does not say
+   * how often, and "how often" is what decides whether a symptom is a fault.
+   */
+  private readonly values: number[] = [];
+  private overflowed = false;
 
   push(value: number): void {
     if (!Number.isFinite(value)) return;
@@ -26,6 +48,44 @@ export class Distribution {
     this.m2 += delta * (value - this.runningMean);
     if (value < this.low) this.low = value;
     if (value > this.high) this.high = value;
+    if (this.values.length < MAX_RETAINED) this.values.push(value);
+    else this.overflowed = true;
+  }
+
+  /**
+   * One session percentile, by nearest rank.
+   *
+   * Same estimator as `lightnessPercentile` in `src/colour/measure.ts`, so a
+   * within-reading percentile and a session percentile of the same quantity are
+   * computed the same way and can be read against each other.
+   *
+   * NaN when there is nothing to report or when retention overflowed, which is
+   * deliberately not zero: a zero would render as a number and be read as one.
+   */
+  percentile(fraction: number): number {
+    if (this.n === 0 || this.overflowed) return Number.NaN;
+    const sorted = [...this.values].sort((a, b) => a - b);
+    const index = Math.min(
+      sorted.length - 1,
+      Math.max(0, Math.round(fraction * (sorted.length - 1))),
+    );
+    return sorted[index];
+  }
+
+  /** The typical reading. Read against `mean`: far apart means a skewed session. */
+  get p50(): number {
+    return this.percentile(0.5);
+  }
+
+  /**
+   * The near-worst reading, with several behind it.
+   *
+   * The statistic to reach for when `max` would be one reading. At n=90 this is
+   * the 86th value with four above it, which is thin but is not n=1 — read it
+   * against the count.
+   */
+  get p95(): number {
+    return this.percentile(0.95);
   }
 
   get count(): number {

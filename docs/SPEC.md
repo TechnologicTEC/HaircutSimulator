@@ -1343,6 +1343,77 @@ mechanism reaches 0,0,0 on this subject's hardware. It does not establish how of
 episodes occur in ordinary use, and the deepest figures are `belowMaxDepth`, which is n=1 — the
 p95 row is there because it has ~22 samples behind it and is already at 4,0,0 on chestnut.
 
+#### The static clamp asymmetry is a standing illumination split, not the lag
+
+The 3x side asymmetry survives on a clip whose window does not move: `window low` is
+0.2644 +/- 0.0006 over 91 readings, a window fixed to within 0.14% of its own width. Lag cannot
+produce a standing 3x split against a window that is not moving, so the static and motion
+effects are two things and are recorded as two things.
+
+Per-side percentiles, `static`, 91 readings, normalised lightness -- the same space as the
+window, so they are read against it directly:
+
+| Quantity | left half | right half | window |
+|---|---|---|---|
+| p5 | 0.3191 +/- 0.0052 | 0.2467 +/- 0.0033 | low **0.2644** |
+| p50 | 0.4919 +/- 0.0042 | 0.3682 +/- 0.0037 | high **0.6931** |
+| sd | 0.1041 +/- 0.0020 | 0.1446 +/- 0.0019 | width 0.4285 |
+| `clamped` | 0.0521 | 0.1558 | |
+
+**Neither median is below the window, so no side "sits below a whole-head window".** What the
+numbers show instead is a whole-window *position* problem: the right half's median sits at
+t = 0.242 and the left half's at t = 0.531, a standing separation of 0.124 of lightness, or
+**29% of window width**. The window is centred on a head whose two halves occupy different parts
+of it, so the darker half's lower tail is clipped (p5 0.0177 *below* the low edge) while the
+lighter half's is nowhere near it (p5 0.0547 *above*). That is the whole of the 0.0521 against
+0.1558 clamp split, and it is a property of how the subject is lit, not of the smoothing.
+
+**The detail is in the source on the darker side.** `right sd` is 0.1446 against `left sd`
+0.1041 -- the clipped half has *more* lightness spread, not less. So a flat render there is the
+mapping discarding variation that the frame contains, which is the case a knee or a bound can
+actually address. It is the opposite of the `thick-straight-dark` finding in §4.6, where the
+dark tail had almost nothing left to recover.
+
+**Not established here:** whether the 29% separation is lighting, head geometry, or the mask
+taking more shadowed pixels on one side. One clip, one subject, one room. It is a standing
+property of *this* recording, and nothing in it says the split generalises.
+
+#### How often a near-black result happens, rather than whether it can
+
+The 0,0,0 figures above are `belowMaxDepth` at its session maximum -- one pixel in one reading,
+twice n=1. Session percentiles now exist on every row, so the same `rampSample` encoding can be
+read at the typical and near-worst reading instead. Excursion is `offsetLow(p50) + depth / k`
+with the clip's own p50 window; only the depth percentile varies down the table, because
+compounding two p95s would describe a reading that never occurred.
+
+| Clip, depth statistic | jet | darkbrown | chestnut | auburn | darkblonde | blonde |
+|---|---|---|---|---|---|---|
+| `motion`, within-reading p95, at session p50 (E=0.042) | 10,6,4 | 18,6,3 | 25,7,3 | 37,9,7 | 56,42,32 | 100,80,64 |
+| `motion`, max depth, at session p50 (E=0.057) | 8,5,3 | 15,5,2 | 21,5,2 | 32,6,5 | 52,38,28 | 95,76,60 |
+| `motion`, within-reading p95, at session p95 (E=0.114) | 2,1,1 | 4,1,0 | 6,0,0 | 16,1,1 | 35,24,17 | 77,61,48 |
+| `motion`, max depth, at session p95 (E=0.129) | 1,1,0 | 3,0,0 | 4,0,0 | 12,0,0 | 31,21,14 | 72,57,45 |
+| `motion`, max depth, at session max (E=0.178) | **0,0,0** | **0,0,0** | **0,0,0** | 2,0,0 | 18,10,5 | 57,44,34 |
+| `static`, max depth, at session p50 (E=0.092) | 5,3,2 | 11,3,1 | 16,3,1 | 27,4,3 | 47,34,25 | 90,71,56 |
+| `static`, max depth, at session p95 (E=0.127) | 3,2,1 | 6,1,0 | 8,1,0 | 19,1,1 | 38,27,19 | 80,63,50 |
+| `static`, max depth, at session max (E=0.146) | 2,1,1 | 4,1,0 | 5,0,0 | 14,0,0 | 34,23,15 | 75,59,47 |
+
+**Fully black is the worst case, not the typical one.** On the median `motion` reading chestnut's
+deepest pixel renders 21,5,2 -- dark, not black. 0,0,0 appears only at the session maximum.
+
+**The frequency is in `clamped low`, and it is bimodal.** On `motion` its p50 is 0.0504 -- exactly
+what a p5 edge gives by construction, i.e. the median reading is textbook -- while its p95 is
+0.4441 and its max 0.514. So roughly one reading in twenty has ~45% of the hair below the window,
+and at ~3Hz that is an episode every few seconds *during deliberate rotation*. On `static` the
+same row is 0.0506 +/- 0.0041 with a maximum of 0.059: the episodes do not occur at all.
+
+**This is what a small, intermittent dark patch looks like as a number**, and it matches the
+revised judgement by eye recorded in `docs/PROGRESS.md` -- occasional small dark patches rather
+than persistent blocks.
+
+**Instrument cost: none measurable.** Four extra nearest-rank percentiles per reading over the
+two half-sets. `colourCost` reads 0.999ms against 1.034ms before the change, so the added work is
+under the run-to-run noise floor rather than free by argument.
+
 **Reproducibility.** `static` was read twice within one session (45 readings at mask view, 90
 after chestnut) and the offsets agree to 0.0001. The distributions are preset-independent by
 construction — `windowFit` runs on the smoothed render window, which is built whether or not a

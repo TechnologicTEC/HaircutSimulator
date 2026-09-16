@@ -167,6 +167,31 @@ export interface ColourStability {
   readonly clampedLeft: Distribution;
   readonly clampedRight: Distribution;
   /**
+   * Where each side's own lightness distribution sits against the window.
+   *
+   * The clamp fractions above cannot separate "the window is chasing the hair"
+   * from "this side is genuinely darker than a whole-head window can cover",
+   * because a lagging window clamps both halves and the split between them is
+   * the geometry at that instant. These can: on a clip where the window is
+   * steady — `windowOffsetLow` sd 0.0009 on the static clip — a half whose
+   * MEDIAN sits near the low edge is a standing property of the subject, and a
+   * half whose median is well inside it with only its p5 tail out is an
+   * ordinary shaded side.
+   *
+   * Read them against `windowLow`/`windowHigh`, which are the same reading's
+   * window in the same space. See SPEC §4.10.
+   */
+  readonly leftP5: Distribution;
+  readonly leftP50: Distribution;
+  readonly rightP5: Distribution;
+  readonly rightP50: Distribution;
+  /** Per-side spread, as a distribution rather than the latest-reading `sideSd`. */
+  readonly leftSd: Distribution;
+  readonly rightSd: Distribution;
+  /** The smoothed render window itself, so the percentiles above have a scale. */
+  readonly windowLow: Distribution;
+  readonly windowHigh: Distribution;
+  /**
    * What the clamp destroys, beside how much of it it does.
    *
    * `clampedLow` counts pixels landing on one ramp entry. These say whether
@@ -644,6 +669,14 @@ export function useMirror(): {
     const clampedHighDist = new Distribution();
     const clampedLeftDist = new Distribution();
     const clampedRightDist = new Distribution();
+    const leftP5Dist = new Distribution();
+    const leftP50Dist = new Distribution();
+    const rightP5Dist = new Distribution();
+    const rightP50Dist = new Distribution();
+    const leftSdDist = new Distribution();
+    const rightSdDist = new Distribution();
+    const windowLowDist = new Distribution();
+    const windowHighDist = new Distribution();
     const tailBelowDepthDist = new Distribution();
     const tailBelowMaxDepthDist = new Distribution();
     const tailBelowP95Dist = new Distribution();
@@ -1013,6 +1046,18 @@ export function useMirror(): {
                 clampedHighDist.push(colour.window.aboveFraction);
                 clampedLeftDist.push(colour.window.leftClamped);
                 clampedRightDist.push(colour.window.rightClamped);
+                // Unconditional, unlike the tail rows below: a side always has
+                // a position in the window, whereas a tail only exists on
+                // readings that have one. Skipping these on quiet readings
+                // would average "sat inside the window" out of the record.
+                leftP5Dist.push(colour.window.leftP5);
+                leftP50Dist.push(colour.window.leftP50);
+                rightP5Dist.push(colour.window.rightP5);
+                rightP50Dist.push(colour.window.rightP50);
+                leftSdDist.push(colour.window.leftSd);
+                rightSdDist.push(colour.window.rightSd);
+                windowLowDist.push(colour.window.low);
+                windowHighDist.push(colour.window.high);
                 // Only when there is a tail to describe. Pushing a zero for a
                 // reading with nothing clamped would average "no tail" together
                 // with "a flat tail", which are different findings.
@@ -1120,6 +1165,14 @@ export function useMirror(): {
                   skinChroma: skinChromaDist,
                   rawCorrelation: rawCorrelation.r,
                   rawCorrelationCount: rawCorrelation.count,
+                  leftP5: leftP5Dist,
+                  leftP50: leftP50Dist,
+                  rightP5: rightP5Dist,
+                  rightP50: rightP50Dist,
+                  leftSd: leftSdDist,
+                  rightSd: rightSdDist,
+                  windowLow: windowLowDist,
+                  windowHigh: windowHighDist,
                   clampedLow: clampedLowDist,
                   clampedHigh: clampedHighDist,
                   clampedLeft: clampedLeftDist,

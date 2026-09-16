@@ -48,6 +48,8 @@ file's own size.
 - `npm run test:cam` — full run, ~27min. Also regenerates the SPEC §4 diagnostic tables.
 - `npm run test:cam:local` — **not a gate.** Two clips from the developer's own 1080p webcam,
   run on demand *after* the six pass. `-- --project=static` or `--project=motion` for one.
+  Prints session distributions with p50/p95 and per-side window percentiles; the latest-reading
+  block beside them is labelled and must not be tuned against.
 
 The fixture videos are real people and are gitignored. `tests/fixtures/camera/fixtures.md` is
 the written record that makes the set reproducible without the footage, and it carries the local
@@ -65,8 +67,31 @@ passed 24/24.
 
 Ordered roughly by how much it blocks.
 
-**Open fault, reported by eye, now MEASURED - cause identified, fix not started (blocks the
-next colour change).**
+**JUDGED ACCEPTABLE BY EYE. No longer blocking. Kept for the mechanism and the numbers.**
+
+**Read this first: the reporter re-judged on a real head and the blocks are no longer a fault.**
+*"chestnut, dark brown, and jet black are looking good enough now. There are little bits of dark
+patches but I think that's fine and acceptable behaviour. I think the patches/blocks are fixed."*
+
+**Nothing in `src/` changed between the two judgements** - the intervening commit was docs and
+test instruments only. So what moved is the viewing conditions, not the code, and that is itself
+the strongest confirmation of the measurement: the symptom is an *episode* rather than a standing
+state. SPEC §4.10 puts `clamped low` on the motion clip at p50 0.0504 (textbook) against p95
+0.4441, so roughly one reading in twenty is bad and nineteen are not. A fault that comes and goes
+with how much the head moves is what that distribution predicts, and it is what was seen twice.
+
+**Auburn was not mentioned in the revised judgement.** The original report named four presets and
+the revision names three. Not read as either pass or fail - it was not looked at.
+
+**What this changes:** the extension bound (b) below is no longer a fix for a live fault, and may
+not be wanted at all. The window tracking (a) is still a defect on its own terms. Neither is
+urgent. **Do not raise a preset floor against a symptom the reporter has accepted.**
+
+---
+
+**The original fault, its mechanism, and the numbers that settled it.** Retained because the
+mechanism is real, is unfixed, and will resurface if anything widens the extension or narrows a
+window.
 
 - **Black blocks with no strand detail, on the four darkest presets.** Reported on a real head:
   *"black colour blocks with no strand detail on my left side and at the top front of my head,
@@ -86,9 +111,27 @@ next colour change).**
   | `window offset low` (the §8 displacement) | 0.0143 +/- 0.0009 | -0.0024 +/- 0.0184 |
   | as % of window width | 3.3% | -0.7% |
   | `clamped low` | 0.0509 +/- 0.0048 | 0.0851 +/- 0.1144, **max 0.508** |
-  | `clamped left` / `clamped right` | 0.0529 / **0.1555** | 0.0618 / **0.2167** |
-  | `tail below max depth` | 0.0817, max 0.135 | 0.0619, max 0.181 |
+  | `clamped left` / `clamped right` | 0.0521 / **0.1558** | 0.0629 / **0.2138** |
+  | `clamped low`, p50 / p95 / max | 0.0506 / 0.0580 / 0.059 | **0.0504 / 0.4441 / 0.514** |
+  | `tail below max depth`, p50 / p95 | 0.0819 / 0.1191 | 0.0579 / 0.1289 |
+  | `window low` sd | **0.0006** | 0.0097 |
   | face hit rate | 1.00 | 0.77 |
+
+  **Static and motion are two separate effects and are recorded as two.** The static clip's
+  window is fixed to within 0.14% of its own width (`window low` sd 0.0006), so lag cannot
+  produce its standing 3x side split. Per-side percentiles, static, against a window of
+  [0.2644, 0.6931]: left p5 **0.3191** / p50 **0.4919**, right p5 **0.2467** / p50 **0.3682**.
+  **Neither median is below the window** - the right half's median sits at t = 0.242 and the
+  left half's at t = 0.531, a standing separation of 29% of window width. So one half occupies
+  the bottom quarter of the window and the other the middle, the darker half's lower tail is
+  clipped and the lighter half's is nowhere near an edge. That is an illumination split, not
+  smoothing. And `right sd` 0.1446 exceeds `left sd` 0.1041, so the clipped half has *more*
+  spread: the detail is in the source and the mapping is discarding it.
+
+  **How often, not whether.** The 0,0,0 figures below are `belowMaxDepth` at its session maximum
+  - one pixel, one reading. At the median motion reading chestnut's deepest pixel renders
+  **21,5,2**; at the session p95 it renders 4,0,0; only at the session maximum is it 0,0,0.
+  Full encoding table in SPEC §4.10.
 
   1. **The §8 displacement on this subject is 3.3% of window width, at the benign end of the
      0.5-21.5% §4.8 measured on the six.** Passed through `rampSample` and encoded to 8-bit
@@ -319,30 +362,65 @@ what the user sees and is its own decision.
 
 ## What is next
 
-1. **Look at the fault report above and decide the order of the two fixes.** The cause is
-   measured; what is not decided is whether the window tracking (a) or the extension bound (b)
-   is addressed first, and both change what is rendered. This is the point to redirect.
+**Nothing here is blocking.** The fault that was blocking has been judged acceptable by eye.
 
-2. **Separate the two defects before fixing either.** They produce the same symptom and a fix
-   for one will partly mask the other. The tracking defect is measurable today - `clamped low`
-   on `motion` against `static`, already in SPEC §4.10 - and the extension bound is arithmetic
-   on `rampSample`, which needs no run at all.
+1. **Decide whether the extension bound is wanted at all.** It was scoped as a fix for a live
+   fault and there is no longer a live fault. If it is taken up, it must satisfy all of:
 
-3. **§8 is still owed, but it is now an ordinary correctness item, not a fault fix.** It is worth
-   at most three sRGB codes on this subject. **Fixing it changes `t` for every pixel** -
-   `t = (lab.x - uRange.x) / span`, and the fix moves both terms from the normalised window to
-   the raw one, 0.428 to 0.405 of span on the static clip. So the eight envelopes get **one**
-   re-derivation, after §8 lands, not one now and another later.
+   - **Say what measured quantity it is anchored to**, and show that quantity in SPEC before the
+     bound is written. An estimate that predates its instrument is this project's most-repeated
+     error and the write-up must say whether the number was derived from the measurement or is
+     merely compatible with it.
+   - **Confirm it is NOT sized to the tracking excursion.** The deep excursions in SPEC §4.10 are
+     produced by a window that has lost the hair - `clamped low` p95 0.4441 against p50 0.0504 -
+     and a bound sized to survive those is a compensation for defect (a) welded into D9. Anchor
+     it to what the *steady* window produces: the static clip's excursions, where `window low`
+     sd is 0.0006. Those are p50 0.0819 and p95 0.1191 of depth.
+   - **List which of the eight presets it changes**, with each floor before and after, reported
+     against the last state judged by eye rather than against the previous commit - the reporting
+     error recorded further down this section.
+   - **Re-derive nothing until §8 lands.** Fixing §8 changes `t` for every pixel, so a bound
+     derived now is derived in the wrong space.
 
-4. **Then, and only then, re-judge the ladder.** Whether jet at 0.15727 and darkbrown at 0.17950
-   read right cannot be settled while a black block is covering the region they would be judged
-   on, and their floors must not be moved to compensate for it.
+2. **The D9 window tracking (defect (a)) is still a defect on its own terms.** `clamped low`
+   reaching 0.514 on motion is a window that has lost the hair, whatever it renders as. Measure
+   before changing `RANGE_SMOOTHING`: the instruments are in place and both clips are 40s each.
 
-5. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
+3. **The recolour mirror flip. Scoped, not started.** `src/pipeline/shaders/recolour.frag` reads
+   `texture(uFrame, vUv)` and `texture(uMask, vUv)`; `composite.frag` reads both through
+   `vec2(1.0 - vUv.x, vUv.y)` with a comment saying why. Both are pass 3 to the screen, so
+   picking a preset flips the view left-for-right.
+
+   - **What changes:** one file, `recolour.frag`. Introduce the same flipped UV and use it for
+     both texture fetches. `vUv` is used nowhere else in that shader, so it is a two-line change.
+   - **What must not change:** the measurement path. `gather.frag` samples `uFrame` in unmirrored
+     frame space and `windowFit` derives left/right from that same space, so the per-side rows in
+     SPEC §4.10 keep their meaning and image-right stays the subject's anatomical left. The fix
+     is display-only by construction, but say so in the commit, because a reader will reasonably
+     wonder whether the side figures moved.
+   - **Does any test assert handedness: no.** Nothing in `tests/` asserts left/right of rendered
+     output. `tests/camera/colour.spec.ts` names `leftEye`/`rightEye`, but those are landmark
+     feature labels in the skin gather and are upstream of this pass. So the fix ships with no
+     test covering the thing it changes - if that is not acceptable, the test to add is a pixel
+     comparison between the two passes on one fixture, which is also the rendered-versus-source
+     instrument SPEC §8 has wanted for other reasons.
+   - **Judgement call left open:** whether to mirror recolour to match composite, or unmirror
+     composite to match recolour. The comment in `composite.frag` argues for mirroring as the
+     self-view convention, which makes recolour the odd one out.
+
+4. **§8 is still owed as an ordinary correctness item.** It is worth at most three sRGB codes on
+   this subject. **Fixing it changes `t` for every pixel** - `t = (lab.x - uRange.x) / span`, and
+   the fix moves both terms from the normalised window to the raw one, span 0.428 to 0.405 on the
+   static clip. The eight envelopes get **one** re-derivation, after §8 lands.
+
+5. **Re-judge the ladder** once §8 has landed and the envelopes have been re-derived. That is the
+   next point at which a preset value should move.
+
+6. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
 
-6. **Start Studio**, once Mirror's colour work settles. Nothing exists yet; `src/studio/` and
-   `server/` are empty. Read the `gpu-budget` and `privacy-boundary` skills first.
+7. **Start Studio.** Nothing exists yet; `src/studio/` and `server/` are empty. Read the
+   `gpu-budget` and `privacy-boundary` skills first.
 
 Judged by eye and closed: 1080p is visibly sharper. The ramp extension was not distinguishable by
 eye, which is the predicted result rather than a fault — see the open item above for why that is

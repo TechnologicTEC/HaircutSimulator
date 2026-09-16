@@ -666,13 +666,21 @@ export function MirrorView() {
                 window measured either side of the D6 division: the preset lightness
                 envelopes are anchored on window width, the width that anchors them was
                 measured normalised, and an envelope is absolute — so the ratio is how far
-                apart those two spaces are.
+                apart those two spaces are. p50 and p95 are session percentiles: min and max
+                are both one reading, which says a thing can happen and not how often, and
+                how often is what decides whether a symptom is a fault. The side rows give
+                each half&apos;s own p5 and median against the same reading&apos;s window, which
+                the clamped fractions cannot — a lagging window clamps both halves alike, so
+                only the medians separate a side that is genuinely dark from a window that is
+                chasing the hair.
               </caption>
               <thead>
                 <tr>
                   <th scope="col">Quantity</th>
                   <th scope="col">Mean</th>
                   <th scope="col">sd</th>
+                  <th scope="col">p50</th>
+                  <th scope="col">p95</th>
                   <th scope="col">Min</th>
                   <th scope="col">Max</th>
                 </tr>
@@ -690,6 +698,14 @@ export function MirrorView() {
                     ['clamped high', state.stability.clampedHigh],
                     ['clamped left', state.stability.clampedLeft],
                     ['clamped right', state.stability.clampedRight],
+                    ['window low', state.stability.windowLow],
+                    ['window high', state.stability.windowHigh],
+                    ['left p5', state.stability.leftP5],
+                    ['left p50', state.stability.leftP50],
+                    ['right p5', state.stability.rightP5],
+                    ['right p50', state.stability.rightP50],
+                    ['left sd', state.stability.leftSd],
+                    ['right sd', state.stability.rightSd],
                     ['tail below depth', state.stability.tailBelowDepth],
                     ['tail below max depth', state.stability.tailBelowMaxDepth],
                     ['tail below p95', state.stability.tailBelowP95],
@@ -717,6 +733,12 @@ export function MirrorView() {
                     <td data-diag={`dist-${label.replace(/ /g, '-')}-sd`} data-value={dist.sd}>
                       {dist.sd.toFixed(4)}
                     </td>
+                    <td data-diag={`dist-${label.replace(/ /g, '-')}-p50`} data-value={dist.p50}>
+                      {lab(dist.p50)}
+                    </td>
+                    <td data-diag={`dist-${label.replace(/ /g, '-')}-p95`} data-value={dist.p95}>
+                      {lab(dist.p95)}
+                    </td>
                     <td>{lab(dist.min)}</td>
                     <td>{lab(dist.max)}</td>
                   </tr>
@@ -726,14 +748,14 @@ export function MirrorView() {
                   <td
                     data-diag="withinChromaSd"
                     data-value={state.stability.withinChromaSd}
-                    colSpan={2}
+                    colSpan={3}
                   >
                     chroma {state.stability.withinChromaSd.toFixed(4)}
                   </td>
                   <td
                     data-diag="withinLightnessSd"
                     data-value={state.stability.withinLightnessSd}
-                    colSpan={2}
+                    colSpan={3}
                   >
                     L {state.stability.withinLightnessSd.toFixed(4)}
                   </td>
@@ -743,7 +765,7 @@ export function MirrorView() {
                   <td
                     data-diag="rawCorrelation"
                     data-value={state.stability.rawCorrelation}
-                    colSpan={4}
+                    colSpan={6}
                   >
                     r = {state.stability.rawCorrelation.toFixed(3)} over{' '}
                     {state.stability.rawCorrelationCount} readings — D6 only cancels variance
@@ -752,7 +774,7 @@ export function MirrorView() {
                 </tr>
                 <tr className="phases__rest">
                   <th scope="row">travel readings</th>
-                  <td data-diag="travelCount" data-value={state.stability.travelCount} colSpan={4}>
+                  <td data-diag="travelCount" data-value={state.stability.travelCount} colSpan={6}>
                     {state.stability.travelCount} counted, {state.stability.travelSkipped} below
                     the 0.02 chroma floor — hue is atan2(b,a) and is noise on achromatic hair, so
                     read the travel rows against this
@@ -760,7 +782,7 @@ export function MirrorView() {
                 </tr>
                 <tr className="phases__rest">
                   <th scope="row">readings</th>
-                  <td data-diag="readingCount" data-value={state.stability.chroma.count} colSpan={4}>
+                  <td data-diag="readingCount" data-value={state.stability.chroma.count} colSpan={6}>
                     {state.stability.chroma.count}
                   </td>
                 </tr>
