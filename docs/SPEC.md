@@ -1691,12 +1691,15 @@ part of what the project demonstrates.
   **Decisions:** D9 unit slope is **frame space**. The anchor **0.349 raw is provisional**: re-read
   the number in step 3 from the smoothed raw span step 2 produces (reason below). Silver takes
   **option (b)** in step 4 (width 0.2086, highlight held at 0.74, floor 0.5314), followed by an
-  eye check that is **pass/fail only**. **Open:** if step 3 moves the anchor, does silver's width
-  follow the same ratio? Not decided; ask before step 4.
+  eye check that is **pass/fail only**. **Decided (2026-09-17): silver's width follows the anchor**,
+  width = 0.220 × (re-read anchor ÷ 0.368), highlight held at 0.74. 0.2086 is that formula at the
+  provisional 0.349, not a fixed number. (b) stays valid only while the floor, 0.74 − width, is at
+  or above 0.52, which is an anchor of at most 0.368; a re-read above that goes back for a decision.
 
   **Known gaps:** the "after fix" column below uses per-reading raw width as a stand-in for the
-  smoothed raw span. `rendered.spec.ts` covers chestnut on neutral greys only. The D12 skin-path
-  check needs a face on the frozen frame.
+  smoothed raw span. `rendered.spec.ts` covers chestnut and jet only (greys and coloured input
+  since 2026-09-17). The D12 skin-path check needs a face on the frozen frame, and since
+  2026-09-17 it fails rather than passes when there is none.
 
   **What "slope about 1.00 in frame space today" rests on, per fixture.** The shader divides a
   raw pixel's offset by the *smoothed* normalised window, so today's frame-space slope is
@@ -1757,6 +1760,17 @@ part of what the project demonstrates.
     screenshot, ≤ 0.5 codes. Measured: at most 0.052 codes.
   - **Scope.** One preset (chestnut), neutral inputs only, and 8-bit screenshots. A chroma bug
     that only shows on coloured input would not be caught.
+  - **Widened before step 2 (2026-09-17): jet, and coloured input.** The strip is now two
+    half-height rows over the same frame area: the 15 greys, and 15 coloured patches
+    (primaries, secondaries, dark primaries, hair and skin tones). Each preset gets its own
+    window reads. On all six fixtures the largest disagreement was **1 code**, on both presets and
+    both rows, and the coloured patches arrived exactly as painted (sd 0.0). Under `coverall` the
+    output depends on the input only through OKLab L, so the coloured row checks the lightness
+    maths off the neutral axis; it cannot see a chroma path, because there is none from input to
+    output. With the extension replaced by a clamp it still fails on all six: chestnut misses by
+    37–159 codes on greys and 37–156 on colours, jet by 17–98 and 17–90.
+  - **`?coverall=1` is dev-server only.** It is parsed behind `import.meta.env.DEV`, so a
+    production build carries the constant `coverAll:!1` and nothing sets the uniform to 1.
 
   *No preset value moves before step 4, and none is kept unless step 5 approves it.*
 
@@ -1816,7 +1830,8 @@ part of what the project demonstrates.
      instability.
   4. **Re-derive the envelopes, and stop.** Anchor 0.368 → 0.349 on the five presets that sit at it
      (chestnut, auburn, darkblonde, platinum, blonde); jet and darkbrown re-run through the §4.9 display bound with depth in
-     *raw* window widths; silver takes option (b), 0.2086 holding the 0.74 highlight. The anchor
+     *raw* window widths; silver takes option (b), 0.220 × (anchor ÷ 0.368) holding the 0.74
+     highlight. The anchor
      number is the one re-read in step 3, not a fixed 0.349. Widen downward, hold highlights, as
      before. Report every floor against the values approved on 2026-09-16.
   5. **Judge by eye.** The only step that can close this. Silver is pass/fail only.

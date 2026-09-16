@@ -32,6 +32,9 @@ import type { CameraResolution } from '../vision/camera';
  *                                    shader's output on known grey patches
  *                                    painted into the frame. Pass 3 only; the
  *                                    mask and every measurement are unchanged.
+ *                                    DEV SERVER ONLY: a production build
+ *                                    ignores it, because it recolours the
+ *                                    whole picture.
  *   ?res=WxH|max|any                 what resolution to ask the camera for.
  *                                    `max` asks for 4K, which any sane camera
  *                                    answers with its own ceiling; `any` sends
@@ -172,7 +175,9 @@ export function readDevFlags(search: string): DevFlags {
     colourHz: readRateFlag(params.get('colour'), DEFAULT_COLOUR_HZ),
     faceConfidence: readConfidence(params.get('facethresh')),
     skinRegion: readSkinRegion(params.get('skinregion')),
-    coverAll: params.get('coverall') === '1',
+    // Dev server only. Vite replaces DEV with false in a production build, so
+    // the parse below is dead code there and the flag cannot be switched on.
+    coverAll: import.meta.env.DEV && params.get('coverall') === '1',
     faceHoldMs: readHold(params.get('facehold')),
     skinSmoothing: readSmoothing(params.get('skinsmooth')),
     resolution: readResolution(params.get('res')),

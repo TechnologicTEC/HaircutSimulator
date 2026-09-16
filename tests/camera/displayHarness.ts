@@ -26,15 +26,18 @@ export interface FrameRect {
   readonly h: number;
 }
 
-/** A flat neutral patch: `value` is the 8-bit sRGB level of all three channels. */
-export interface GreyPatch extends FrameRect {
-  readonly value: number;
+/** 8-bit sRGB, as painted. */
+export type Rgb = readonly [number, number, number];
+
+/** A flat patch of one colour. */
+export interface Patch extends FrameRect {
+  readonly rgb: Rgb;
 }
 
 export interface CameraOverlay {
   /** Painted pure magenta. Magenta is not a hair colour and no preset renders it. */
   readonly marker?: FrameRect;
-  readonly patches?: readonly GreyPatch[];
+  readonly patches?: readonly Patch[];
 }
 
 /** The display specs' marker: top-left, where hair is least likely. */
@@ -76,7 +79,7 @@ export async function installCameraOverlay(page: Page, overlay: CameraOverlay): 
         if (frozen) return;
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         for (const patch of spec.patches ?? []) {
-          ctx.fillStyle = `rgb(${patch.value}, ${patch.value}, ${patch.value})`;
+          ctx.fillStyle = `rgb(${patch.rgb[0]}, ${patch.rgb[1]}, ${patch.rgb[2]})`;
           rect(patch);
         }
         if (spec.marker !== undefined) {
@@ -155,11 +158,13 @@ export async function setView(page: Page, mirrored: boolean): Promise<void> {
   await expect.poll(async () => diag(page, 'mirrored')).toBe(mirrored ? '1' : '0');
 }
 
-export async function setTarget(page: Page, name: 'Mask' | 'Chestnut'): Promise<void> {
+/** Picker buttons the display specs press, and the target id each selects. */
+const TARGET_IDS = { Mask: '', Chestnut: 'chestnut', 'Jet black': 'jet' } as const;
+export type TargetButton = keyof typeof TARGET_IDS;
+
+export async function setTarget(page: Page, name: TargetButton): Promise<void> {
   await page.getByRole('button', { name, exact: true }).click();
-  await expect
-    .poll(async () => diag(page, 'targetId'))
-    .toBe(name === 'Mask' ? '' : 'chestnut');
+  await expect.poll(async () => diag(page, 'targetId')).toBe(TARGET_IDS[name]);
   await page.waitForTimeout(AFTER_CLICK_MS);
 }
 

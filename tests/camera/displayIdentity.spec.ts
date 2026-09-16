@@ -82,25 +82,27 @@ async function readLatest(page: Page): Promise<Reading> {
   return out;
 }
 
-/**
- * Samples at which a face was present, across every block. Printed because the
- * D6 skin sample runs only when there is one (`?skinregion=oval`, the default),
- * so a frozen frame with no face never exercises that path -- and a skin-path
- * bug cannot move a reading that path never produced. That is how a planted
- * skin bug went unseen on `curly-blonde`; see SPEC D12.
- */
-let faceSeen = 0;
-let faceAsked = 0;
+interface Block {
+  readonly readings: Reading[];
+  /**
+   * Samples at which a face was present. The D6 skin sample runs only when
+   * there is one (`?skinregion=oval`, the default), so a block with no face
+   * never exercises that path -- and a skin-path bug cannot move a reading
+   * that path never produced. That is how a planted skin bug went unseen on
+   * `curly-blonde`; see SPEC D12.
+   */
+  readonly face: number;
+}
 
-async function sample(page: Page): Promise<Reading[]> {
-  const out: Reading[] = [];
+async function sample(page: Page): Promise<Block> {
+  const readings: Reading[] = [];
+  let face = 0;
   for (let i = 0; i < SAMPLES; i++) {
-    out.push(await readLatest(page));
-    faceAsked += 1;
-    if ((await diag(page, 'faceAreaPx')) !== '') faceSeen += 1;
+    readings.push(await readLatest(page));
+    if ((await diag(page, 'faceAreaPx')) !== '') face += 1;
     await page.waitForTimeout(SAMPLE_GAP_MS);
   }
-  return out;
+  return { readings, face };
 }
 
 function moments(name: keyof Reading, ...sets: Reading[][]): { mean: number; variance: number; n: number } {
@@ -135,18 +137,24 @@ test('the toggle changes nothing that is measured', async ({ page }, testInfo) =
 
   // Control: two blocks, no toggle between them.
   const countBefore = Number(await diag(page, 'readingCount'));
-  const a1 = await sample(page);
-  const a2 = await sample(page);
+  const blockA1 = await sample(page);
+  const blockA2 = await sample(page);
   await setView(page, false);
-  const b = await sample(page);
+  const blockB = await sample(page);
   await setView(page, true);
-  const c = await sample(page);
+  const blockC = await sample(page);
+  const blocks = { a1: blockA1, a2: blockA2, b: blockB, c: blockC };
+  const [a1, a2, b, c] = [blockA1, blockA2, blockB, blockC].map((block) => block.readings);
   const countAfter = Number(await diag(page, 'readingCount'));
 
   const rows: string[] = [
     `--- ${testInfo.project.name} ---`,
     `  readings during the check: ${countAfter - countBefore}`,
-    `  face present at ${faceSeen} of ${faceAsked} samples (the D6 skin sample runs only then)`,
+    `  face present at ${Object.values(blocks).reduce((n, block) => n + block.face, 0)} of ` +
+      `${4 * SAMPLES} samples (the D6 skin sample runs only then); per block ` +
+      Object.entries(blocks)
+        .map(([name, block]) => `${name} ${block.face}/${SAMPLES}`)
+        .join(', '),
   ];
   // Reference is mirrored BOTH before and after the unmirrored block, so a
   // slow drift brackets rather than masquerading as an effect.
@@ -164,6 +172,19 @@ test('the toggle changes nothing that is measured', async ({ page }, testInfo) =
   // eslint-disable-next-line no-console
   console.log(report);
   await testInfo.attach('display-identity', { body: report });
+
+  // A pass is only a statement about the skin path if that path ran on both
+  // sides of the toggle. Whether a frozen frame has a face depends on the
+  // moment it froze, so this fails some runs on the long-hair fixtures: that
+  // is the check reporting that it could not see, rather than passing blind.
+  for (const [name, block] of Object.entries(blocks)) {
+    expect(
+      block.face,
+      `no face in block ${name} on the frozen frame, so the D6 skin sample never ran and a ` +
+        `skin-path bug could not be seen
+${report}`,
+    ).toBeGreaterThan(0);
+  }
 
   // Identity is vacuous if nothing was measured after the toggle. Four phases
   // of ~7s at 10Hz should land well over a hundred readings.

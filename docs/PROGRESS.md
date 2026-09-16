@@ -18,9 +18,11 @@ section below.
 
 ## Handoff (2026-09-17)
 
-**Where it stopped:** SPEC §8 fix, **step 1 done, step 2 next.** Step 1 (`rendered.spec.ts`)
-showed the shader's on-screen output matching `rampSample` within 1 sRGB code, both extensions
-included. Step 2 is the fix itself: feed the shader a smoothed *raw* window. The plan is in SPEC §8
+**Where it stopped:** SPEC §8 fix, **step 1 done and hardened, step 2 next.** Step 1
+(`rendered.spec.ts`) showed the shader's on-screen output matching `rampSample` within 1 sRGB code,
+both extensions included. Before step 2, three checks were tightened (2026-09-17): the identity
+spec fails without a face, the rendered spec covers coloured input and jet, and `?coverall=1` is dev
+only. Step 2 is the fix itself: feed the shader a smoothed *raw* window. The plan is in SPEC §8
 under "The fix: plan". Each step is its own commit and its own stop.
 
 **Decisions in force, all made by the reporter on a real head or on the numbers:**
@@ -29,31 +31,44 @@ under "The fix: plan". Each step is its own commit and its own stop.
 |---|---|
 | D9 unit slope | **Frame space** (`Δout/Δraw = 1`). |
 | Anchor 0.349 raw | **Provisional.** It is a per-reading mean, and the shader divides by the *smoothed* span. Re-read the number in step 3 from the smoothed raw span that step 2 produces. |
-| Silver in step 4 | **Option (b):** width 0.2086 (0.220 × 0.349/0.368), highlight held at 0.74, floor 0.5314. Then an eye check, **pass/fail only**: it is not a tuning round. |
+| Silver in step 4 | **Option (b), width follows the anchor** (decided 2026-09-17): width = 0.220 × (re-read anchor ÷ 0.368), highlight held at 0.74, floor = 0.74 − width. At the provisional 0.349 that is 0.2086 / floor 0.5314. Then an eye check, **pass/fail only**: it is not a tuning round. |
 | Extension bound | **Dropped.** Not to be built. |
 | Window tracking (`RANGE_SMOOTHING` lag) | **Parked.** Measured (SPEC §4.10), not to be changed now. |
 | Black blocks | **Accepted by eye, not fixed.** The mechanism stays recorded; no preset floor is raised against it. |
 | Still-head per-side lighting | **Open.** The static clip's standing 29% left/right separation within the window (SPEC §4.10). Not explained, not acted on. |
 | Presets | All eight approved on a head at current values (2026-09-16). No preset value changed since. |
 
-**One question the decisions leave open:** silver's 0.2086 is 0.220 × 0.349/0.368. If step 3
-moves the anchor off 0.349, does silver's width follow the same ratio, or stay at 0.2086? Ask
-before step 4. Neither was decided.
+**Settled 2026-09-17: silver's width follows the anchor.** If step 3 moves the anchor off 0.349,
+silver's width is recomputed from the re-read number, not held at 0.2086. One edge to check in
+step 4: (b) was allowed because its floor stays above silver's 0.52 bound, which holds only while
+the re-read anchor is at most 0.368. A re-read above 0.368 puts the floor below 0.52 and goes back
+to the reporter before anything is applied.
 
 **Known gaps, stated so a pass is not over-read:**
 
-- **The D12 skin-path check needs a face.** `displayIdentity.spec.ts` can only catch a skin-sample
-  bug on runs where the frozen frame has a face; it prints how many samples did. Planted, the bug
-  was caught 7 of 7 times with a face and could not be caught the 3 times without one.
-- **The rendered check covers chestnut and neutral greys only.** A bug that shows only on
-  coloured input, or only on another preset, would pass `rendered.spec.ts`.
+- **The D12 skin-path check fails rather than passes blind without a face.** `displayIdentity.spec.ts`
+  now fails any sampling block with no face present, because the D6 skin sample only runs then.
+  Shown with a no-face plant (`?landmarks=off`): 6 of 6 fixtures failed. **Expect it to fail some
+  full runs on its own:** whether a frozen frame has a face depends on when it froze. In the
+  2026-09-17 baseline, `dark-blonde`, `curly-blonde` and `long-brown` had 0 of 48, and in the
+  next run all six had 48 of 48. A failure with "no face in block" is that, not a D12 regression.
+  Freezing only once a face is found would close most of it; not built.
+- **The rendered check covers chestnut and jet, on 15 greys and 15 coloured patches.** Other
+  presets are still unchecked. Coloured input arrives exactly as painted (sd 0.0). Under
+  `coverall` the output depends on input only through its L, so the coloured row tests the
+  shader's lightness maths away from the neutral axis, not any chroma path.
 - **The "after the fix" slope column in SPEC §8 used per-reading raw width** as a stand-in for the
   smoothed raw span the fix will produce. The same gap is why the 0.349 anchor is provisional.
 
-**Suite state at 833c6c2:** gate (`test:cam:fast`) 6/6 fixtures, 79 passed, 5 skipped, ~10 min,
-naming its two full-only specs as not run. Unit tests 52 passed. The full `test:cam` has not been
-re-run since the D12 split. Its last full run (de6fdc6) predates `displayIdentity.spec.ts` and
-`rendered.spec.ts`, and each of those has been run on all six on its own.
+**Suite state.** Full `test:cam` baseline at bfbb0df (before these changes), 2026-09-17: 6/6
+fixtures, **168 passed, 5 skipped, 1 failed**, 48.3 min. The failure is the *absolute* 24fps gate
+on `thick-straight-dark`, **22.1fps**; its relative gate in the same run passed at ratio 1.030
+(`gpuInference` 24.3ms, below the 30ms throttle cut-off, so the absolute gate was evaluated). That
+run was **not** screensaver-guarded: the stop-and-hold step in the `camera-testing` skill was
+refused by the session's permission check, so the failure is unattributed, not a regression
+finding. Also in that run: `dark-blonde`'s rendered window drift was 0.418 of the 0.5-code limit.
+After the changes: `rendered.spec.ts` + `displayIdentity.spec.ts` on all six, 12 passed; with a
+hard-clamp plant and a no-face plant, 12 failed. Unit tests 52 passed.
 
 ---
 
@@ -426,8 +441,8 @@ handoff at the top.
    `curly-blonde`'s clamp tracking.
 3. **Step 4: re-derive the envelopes, and stop.** The five presets at the anchor move to the
    re-read number. jet and darkbrown go back through the §4.9 display bound, with depth in raw
-   window widths. Silver takes option (b), 0.2086 holding 0.74, subject to the open question in
-   the handoff. Report every floor against the values approved on 2026-09-16.
+   window widths. Silver takes option (b), 0.220 × anchor/0.368 holding 0.74, as decided in
+   the handoff (width follows the re-read anchor). Report every floor against the values approved on 2026-09-16.
 4. **Step 5: judge by eye.** Silver is pass/fail only.
 5. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
