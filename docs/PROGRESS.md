@@ -45,9 +45,10 @@ file's own size.
 **Test suites.**
 
 - `npm test` — 52 unit tests, ~2s. Colour maths, ramp construction, mask handling, fps meter.
-- `npm run test:cam:fast` — the gate. 6 fixtures, assertions only (`mirror.spec.ts` and, since
-  D12, `display.spec.ts`), ~15min, 79 passed / 5 skipped. It was ~8min and 67 before D12; the
-  identity check holds a frozen frame for 20s per fixture, and that is where the time went.
+- `npm run test:cam:fast` — the gate. 6 fixtures, `mirror.spec.ts` and `display.spec.ts` (D12
+  handedness), ~9min, 73 passed / 5 skipped. **Not every assertion:** `displayIdentity.spec.ts`
+  (the D12 display-only check, a 20s frozen frame per fixture) runs in the full suite only, and
+  the gate's summary line names it as not run.
 - `npm run test:cam` — full run, ~39min. Also regenerates the SPEC §4 diagnostic tables.
 - `npm run test:cam:local` — **not a gate.** Two clips from the developer's own 1080p webcam,
   run on demand *after* the six pass. `-- --project=static` or `--project=motion` for one.

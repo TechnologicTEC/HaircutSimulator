@@ -44,14 +44,22 @@ const ALL_SPECS = readdirSync(dirname(fileURLToPath(import.meta.url)))
   .sort();
 
 /**
- * The spec files carrying assertions. The rest print diagnostic tables.
+ * The gate: exactly what `test:cam:fast` runs. Sorted.
  *
- * Two since D12: `display.spec.ts` asserts handedness and that the display
- * toggle leaves measurement untouched. `test:cam:fast` runs exactly these, and
- * that equality is what makes the fast gate a complete gate rather than a
- * sample of one.
+ * `display.spec.ts` (D12 handedness) joined `mirror.spec.ts` here.
  */
-const ASSERTION_SPECS = ['display.spec.ts', 'mirror.spec.ts'];
+const GATE_SPECS = ['display.spec.ts', 'mirror.spec.ts'];
+
+/**
+ * Spec files that ASSERT but run in the full suite only, because they are slow.
+ * Everything not in either list prints diagnostic tables and asserts nothing.
+ *
+ * Named, so that a gate run says out loud which assertions it did not make.
+ * "The gate passed" was a complete statement while every assertion lived in the
+ * gate; since `displayIdentity.spec.ts` (20s frozen frame per fixture) moved out,
+ * it is not, and the line has to say so.
+ */
+const FULL_ONLY_ASSERTION_SPECS = ['displayIdentity.spec.ts'];
 
 export default class FullRunReporter implements Reporter {
   private readonly covered = new Set<string>();
@@ -84,8 +92,8 @@ export default class FullRunReporter implements Reporter {
   private scope(): string {
     const ran = [...this.specs].sort();
     if (ran.length === ALL_SPECS.length) return 'full';
-    if (ran.length === ASSERTION_SPECS.length && ran.every((name, i) => name === ASSERTION_SPECS[i])) {
-      return 'assertions only';
+    if (ran.length === GATE_SPECS.length && ran.every((name, i) => name === GATE_SPECS[i])) {
+      return `gate (full-only assertions not run: ${FULL_ONLY_ASSERTION_SPECS.join(', ')})`;
     }
     return `partial scope: ${ran.join(' ')}`;
   }
