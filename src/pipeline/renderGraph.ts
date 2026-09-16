@@ -47,6 +47,18 @@ export interface RenderOptions {
    * measurement so far was taken against.
    */
   recolour: RecolourOptions | null;
+  /**
+   * Display handedness for pass 3: true shows a mirror, false shows the image
+   * as others see it. D12.
+   *
+   * DISPLAY ONLY, and only pass 3 reads it. Passes 1-2, the mask reductions and
+   * the colour gather all work on `frame` and the mask in unmirrored frame
+   * space, so no measurement can depend on this -- the per-side rows in SPEC
+   * section 4.10 keep their meaning either way. It is set in exactly one place
+   * below, after whichever pass-3 program is bound, so composite and recolour
+   * can never disagree about it again.
+   */
+  mirror: boolean;
 }
 
 export interface RecolourOptions {
@@ -118,6 +130,7 @@ export class RenderGraph {
       'uTint',
       'uStrength',
       'uMaskAmount',
+      'uMirror',
     ]);
     this.recolourUniforms = uniforms(gl, this.recolourProgram, [
       'uFrame',
@@ -126,6 +139,7 @@ export class RenderGraph {
       'uRange',
       'uAmount',
       'uEndSlope',
+      'uMirror',
     ]);
 
     const vao = gl.createVertexArray();
@@ -314,6 +328,10 @@ export class RenderGraph {
       gl.uniform1f(this.compositeUniforms.uStrength ?? null, STRENGTH);
       gl.uniform1f(this.compositeUniforms.uMaskAmount ?? null, options.showMask ? 1 : 0);
     }
+    // One write, for whichever pass-3 program is bound.
+    const displayUniforms =
+      options.recolour !== null ? this.recolourUniforms : this.compositeUniforms;
+    gl.uniform1f(displayUniforms.uMirror ?? null, options.mirror ? 1 : 0);
     drawFullscreen(gl);
 
     const compositeEnd = performance.now();

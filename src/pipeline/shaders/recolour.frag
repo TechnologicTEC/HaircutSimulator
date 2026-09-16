@@ -37,6 +37,10 @@ uniform vec4 uEndSlope;
 // 0 shows the untouched camera frame, 1 the full recolour. The mask scales this
 // per pixel, so feathered edges blend rather than cut.
 uniform float uAmount;
+// Display handedness, shared with composite.frag. See the comment there. The
+// two passes once disagreed -- composite mirrored, this one did not -- so
+// picking a preset flipped the view left-for-right. Both now read this.
+uniform float uMirror;
 
 in vec2 vUv;
 out vec4 fragColour;
@@ -91,8 +95,9 @@ vec3 rampAt(float t) {
 }
 
 void main() {
-  vec3 srgb = texture(uFrame, vUv).rgb;
-  float coverage = texture(uMask, vUv).r;
+  vec2 uv = vec2(mix(vUv.x, 1.0 - vUv.x, uMirror), vUv.y);
+  vec3 srgb = texture(uFrame, uv).rgb;
+  float coverage = texture(uMask, uv).r;
 
   vec3 lin = vec3(srgbToLinear(srgb.r), srgbToLinear(srgb.g), srgbToLinear(srgb.b));
 

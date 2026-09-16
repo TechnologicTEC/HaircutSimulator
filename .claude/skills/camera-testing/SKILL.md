@@ -57,14 +57,24 @@ happened, and it redirected the whole change.
 
 ## Two scopes: assertions, and the diagnostics
 
-**Every assertion in the camera suite is in `mirror.spec.ts`.** The other eight spec files
-contain zero `expect()` calls — they are diagnostic printers that generate the tables in
-`docs/SPEC.md` §4. That split is what makes a fast subset safe.
+**Every assertion in the camera suite is in `mirror.spec.ts` or `display.spec.ts`.** The other
+spec files contain zero `expect()` calls — they are diagnostic printers that generate the tables in
+`docs/SPEC.md` §4. That split is what makes a fast subset safe, and `fullRunReporter.ts` names the
+two files explicitly: **a new spec with an `expect()` in it goes on that list and into
+`test:cam:fast` in the same change**, or the fast gate silently stops being complete.
+
+`display.spec.ts` (D12) is the one to copy for anything about rendered output. It wraps
+`getUserMedia` in an init script so the test can paint a marker into the camera stream before the
+app sees it, reads the result back from a screenshot decoded in-page, and freezes the stream to
+compare measurements on an identical frame. Two lessons from building it: compare means against a
+no-toggle control rather than ranges of different sizes, and plant the bug you are testing for
+**in the code path that actually runs** before believing a pass — one plant here went into the
+startup warmup call and proved nothing.
 
 | | Command | Covers | Time |
 |---|---|---|---|
-| Gate | `npm run test:cam:fast` | `mirror.spec.ts`, six fixtures | ~6 min |
-| Full | `npm run test:cam` | everything | ~26 min |
+| Gate | `npm run test:cam:fast` | `mirror.spec.ts` + `display.spec.ts`, six fixtures | ~15 min |
+| Full | `npm run test:cam` | everything | ~39 min |
 
 `test:cam` keeps meaning the full run and the number that goes in commit messages. Renaming it
 to the fast subset would re-introduce exactly the drift the section below exists to stop.

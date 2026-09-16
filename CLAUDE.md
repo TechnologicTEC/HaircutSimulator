@@ -8,7 +8,7 @@ next, and an index of the six measurement traps. It is the handoff into a new co
 drift into a document nobody trusts.
 
 Read `docs/SPEC.md` before starting work on anything architectural. It contains the measured
-findings and the decisions that follow from them, each labelled D1–D11. Reference decisions
+findings and the decisions that follow from them, each labelled D1–D12. Reference decisions
 by label in commits and PRs.
 
 ## Two modes, and why

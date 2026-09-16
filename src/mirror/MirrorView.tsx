@@ -60,7 +60,7 @@ function Diag({
 }
 
 export function MirrorView() {
-  const { state, videoRef, canvasRef, start, stop, setTarget } = useMirror();
+  const { state, videoRef, canvasRef, start, stop, setTarget, setMirrored } = useMirror();
 
   const failure = state.failure === null ? null : failureCopy(state.failure);
   const { camera, cameraCapabilities: caps, phases } = state;
@@ -168,6 +168,38 @@ export function MirrorView() {
                 {target.name}
               </button>
             ))}
+          </div>
+
+          {/*
+            D12. Display handedness, and nothing else: the mask, the landmarks and
+            every colour measurement run in unmirrored frame space whichever is
+            chosen. Mirrored is the default because that is what a self-view is
+            expected to be; the other lets someone see the cut the way everyone
+            else will. Not remembered between sessions.
+          */}
+          <div
+            className="targets"
+            role="group"
+            aria-label="View"
+            data-diag="mirrored"
+            data-value={state.mirrored ? '1' : '0'}
+          >
+            <button
+              type="button"
+              className={state.mirrored ? 'target target--on' : 'target'}
+              aria-pressed={state.mirrored}
+              onClick={() => setMirrored(true)}
+            >
+              Mirrored
+            </button>
+            <button
+              type="button"
+              className={state.mirrored ? 'target' : 'target target--on'}
+              aria-pressed={!state.mirrored}
+              onClick={() => setMirrored(false)}
+            >
+              As others see you
+            </button>
           </div>
 
           <dl className="diag">
@@ -519,6 +551,49 @@ export function MirrorView() {
                   : `${(state.colour.window.leftClamped * 100).toFixed(1)}% / ${(state.colour.window.rightClamped * 100).toFixed(1)}%`
               }
               raw={state.colour?.window?.leftClamped ?? ''}
+            />
+            {/*
+              Latest reading, full precision, for the D12 test: it checks these
+              are unchanged by the display toggle on a frozen frame. The
+              distributions are the instrument for anything else -- these lag.
+            */}
+            <Diag
+              label="Clamped right (latest)"
+              name="clampedRight"
+              value={
+                state.colour?.window == null
+                  ? '—'
+                  : `${(state.colour.window.rightClamped * 100).toFixed(1)}%`
+              }
+              raw={state.colour?.window?.rightClamped ?? ''}
+            />
+            <Diag
+              label="Window offset lo / hi (latest)"
+              name="windowOffsetLow"
+              value={
+                state.colour?.hair == null
+                  ? '—'
+                  : `${(state.colour.hair.lightnessLow - state.colour.rawWindow.low).toFixed(4)} / ${(state.colour.hair.lightnessHigh - state.colour.rawWindow.high).toFixed(4)}`
+              }
+              raw={
+                state.colour?.hair == null
+                  ? ''
+                  : state.colour.hair.lightnessLow - state.colour.rawWindow.low
+              }
+            />
+            <Diag
+              label="Window offset hi (latest)"
+              name="windowOffsetHigh"
+              value={
+                state.colour?.hair == null
+                  ? '—'
+                  : (state.colour.hair.lightnessHigh - state.colour.rawWindow.high).toFixed(4)
+              }
+              raw={
+                state.colour?.hair == null
+                  ? ''
+                  : state.colour.hair.lightnessHigh - state.colour.rawWindow.high
+              }
             />
             <Diag
               label="Lightness sd left / right"

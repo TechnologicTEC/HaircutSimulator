@@ -118,6 +118,8 @@ export interface MirrorState {
   colourCostMs: { mean: number; worst: number };
   /** D9: the target the user picked, or null for the diagnostic mask view. */
   targetId: string | null;
+  /** D12: true shows a mirror (the default), false the view as others see it. Display only. */
+  mirrored: boolean;
   /** Smoothed lightness window the recolour is mapping from. */
   recolourRange: { low: number; high: number } | null;
   /**
@@ -344,6 +346,7 @@ const INITIAL: MirrorState = {
   gatherCostMs: NO_STAT,
   colourCostMs: NO_STAT,
   targetId: null,
+  mirrored: true,
   recolourRange: null,
   stability: null,
 };
@@ -381,6 +384,7 @@ export function useMirror(): {
   start: () => void;
   stop: () => void;
   setTarget: (id: string | null) => void;
+  setMirrored: (mirrored: boolean) => void;
 } {
   const [state, setState] = useState<MirrorState>(INITIAL);
 
@@ -402,6 +406,9 @@ export function useMirror(): {
   // D9 target. Held in a ref as well as state because the render loop reads it
   // every frame and must not be rebuilt when it changes.
   const targetRef = useRef<HairTarget | null>(null);
+  // D12 display handedness, read by the loop every frame like the target. Not
+  // persisted: every session opens mirrored.
+  const mirroredRef = useRef(true);
   // Ramps are uploaded from inside the render loop, never from the click
   // handler: this GL context is shared with MediaPipe, and touching it from
   // outside the loop means writing texture bindings in the middle of whatever
@@ -490,6 +497,9 @@ export function useMirror(): {
     const flags = readDevFlags(window.location.search);
 
     setState({ ...INITIAL, phase: 'starting', step: 'model' });
+    // Reset with the state it mirrors, so the toggle and the picture cannot
+    // disagree after a restart. Not persisted (D12): each session opens mirrored.
+    mirroredRef.current = INITIAL.mirrored;
 
     // Claim the WebGL2 context before MediaPipe does, so the attributes are
     // ours. MediaPipe's own getContext('webgl2') then returns this same object.
@@ -828,6 +838,7 @@ export function useMirror(): {
               target === null || range === null
                 ? null
                 : { rangeLow: range.low, rangeHigh: range.high, amount: 1 },
+            mirror: mirroredRef.current,
           });
           gpuTimer.end();
 
@@ -1229,6 +1240,7 @@ export function useMirror(): {
             // Warmup draws the diagnostic view: no target is picked yet, and no
             // colour reading exists to supply a lightness window.
             recolour: null,
+            mirror: mirroredRef.current,
           });
 
           const feathered = graph.featheredMask;
@@ -1333,6 +1345,13 @@ export function useMirror(): {
     setState((prev) => ({ ...prev, targetId: target?.id ?? null }));
   }, []);
 
+  // Display only (D12). Nothing queued and no GL touched here: the loop reads
+  // the ref on its next frame, and nothing on the measurement path reads it.
+  const setMirrored = useCallback((mirrored: boolean) => {
+    mirroredRef.current = mirrored;
+    setState((prev) => ({ ...prev, mirrored }));
+  }, []);
+
   return {
     state,
     videoRef,
@@ -1342,5 +1361,6 @@ export function useMirror(): {
     },
     stop,
     setTarget,
+    setMirrored,
   };
 }

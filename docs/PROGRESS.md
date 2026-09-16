@@ -5,7 +5,7 @@ as any task that changes what works, what is open, or what is next — so `git l
 docs/PROGRESS.md` dates it, and a task whose commit did not touch this file has left it stale.
 
 Read this first, then `CLAUDE.md` for the rules, then `docs/SPEC.md` for the measured
-findings and the D1–D11 decisions they support. `docs/decisions/` holds one ADR per
+findings and the D1–D12 decisions they support. `docs/decisions/` holds one ADR per
 significant call, including the rejected approaches — those are load-bearing and are not
 dead weight.
 
@@ -31,6 +31,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | Recolour | Done | Multi-tone ramp, chroma from the target, ramp extended past the window (D9) |
 | Preset envelopes | **Approved by eye** | Anchor 0.368; jet and darkbrown bounded below by 8-bit sRGB (D9, §4.9). All eight judged on a real head; §8 will force one re-derivation |
 | Colour picker | Done | Opens unselected. No suggestion, no ordering, no verdict (D7, ADR 0005) |
+| View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
 | Studio mode | **Not started** | `src/studio/` and `server/` are empty |
 
@@ -44,8 +45,10 @@ file's own size.
 **Test suites.**
 
 - `npm test` — 52 unit tests, ~2s. Colour maths, ramp construction, mask handling, fps meter.
-- `npm run test:cam:fast` — the gate. 6 fixtures, assertions only, ~8min, 67 passed / 5 skipped.
-- `npm run test:cam` — full run, ~27min. Also regenerates the SPEC §4 diagnostic tables.
+- `npm run test:cam:fast` — the gate. 6 fixtures, assertions only (`mirror.spec.ts` and, since
+  D12, `display.spec.ts`), ~15min, 79 passed / 5 skipped. It was ~8min and 67 before D12; the
+  identity check holds a frozen frame for 20s per fixture, and that is where the time went.
+- `npm run test:cam` — full run, ~39min. Also regenerates the SPEC §4 diagnostic tables.
 - `npm run test:cam:local` — **not a gate.** Two clips from the developer's own 1080p webcam,
   run on demand *after* the six pass. `-- --project=static` or `--project=motion` for one.
   Prints session distributions with p50/p95 and per-side window percentiles; the latest-reading
@@ -171,12 +174,11 @@ window.
   only story that does, and this one was preferred for being the only candidate that reached a
   lit region - when a second candidate reaches it more easily.
 
-**Incidental, found while attributing the side asymmetry: the recolour pass is not mirrored and
-the mask view is.** `composite.frag` flips `vUv.x`; `recolour.frag` does not. Both are pass 3 to
-the screen, so picking a preset flips the image left-for-right. Frame and mask stay aligned
-within each pass so nothing renders wrongly - but it changes the handedness of what the viewer
-sees, and therefore which side they name in a report. Filed in SPEC §8, not fixed: it changes
-what the user sees and is its own decision.
+**Incidental, found while attributing the side asymmetry, and since fixed by D12: the recolour
+pass was not mirrored and the mask view was**, so picking a preset flipped the picture
+left-for-right. **Read the original report with that in mind** - "my left side" was named while
+looking at an unmirrored recolour view. The measurement side is unaffected: `windowFit` works in
+frame space, where image-right is the anatomical left, and the 3x clamp asymmetry is on that side.
 
 **Judged by eye and approved (2026-09-16). No longer blocking.** jet and darkbrown were judged
 "good enough" with the chestnut revision above, and auburn separately as "good, no changes". With
@@ -391,40 +393,17 @@ is kept because it records why two of them sit where they do.
    reaching 0.514 on motion is a window that has lost the hair, whatever it renders as. Measure
    before changing `RANGE_SMOOTHING`: the instruments are in place and both clips are 40s each.
 
-3. **The recolour mirror flip. Scoped, not started.** `src/pipeline/shaders/recolour.frag` reads
-   `texture(uFrame, vUv)` and `texture(uMask, vUv)`; `composite.frag` reads both through
-   `vec2(1.0 - vUv.x, vUv.y)` with a comment saying why. Both are pass 3 to the screen, so
-   picking a preset flips the view left-for-right.
-
-   - **What changes:** one file, `recolour.frag`. Introduce the same flipped UV and use it for
-     both texture fetches. `vUv` is used nowhere else in that shader, so it is a two-line change.
-   - **What must not change:** the measurement path. `gather.frag` samples `uFrame` in unmirrored
-     frame space and `windowFit` derives left/right from that same space, so the per-side rows in
-     SPEC §4.10 keep their meaning and image-right stays the subject's anatomical left. The fix
-     is display-only by construction, but say so in the commit, because a reader will reasonably
-     wonder whether the side figures moved.
-   - **Does any test assert handedness: no.** Nothing in `tests/` asserts left/right of rendered
-     output. `tests/camera/colour.spec.ts` names `leftEye`/`rightEye`, but those are landmark
-     feature labels in the skin gather and are upstream of this pass. So the fix ships with no
-     test covering the thing it changes - if that is not acceptable, the test to add is a pixel
-     comparison between the two passes on one fixture, which is also the rendered-versus-source
-     instrument SPEC §8 has wanted for other reasons.
-   - **Judgement call left open:** whether to mirror recolour to match composite, or unmirror
-     composite to match recolour. The comment in `composite.frag` argues for mirroring as the
-     self-view convention, which makes recolour the odd one out.
-
-4. **§8 is still owed as an ordinary correctness item.** It is worth at most three sRGB codes on
-   this subject. **Fixing it changes `t` for every pixel** - `t = (lab.x - uRange.x) / span`, and
+3. **§8 is still owed as an ordinary correctness item.** It is worth at most three sRGB codes on this subject. **Fixing it changes `t` for every pixel** - `t = (lab.x - uRange.x) / span`, and
    the fix moves both terms from the normalised window to the raw one, span 0.428 to 0.405 on the
    static clip. The eight envelopes get **one** re-derivation, after §8 lands.
 
-5. **Re-judge the ladder** once §8 has landed and the envelopes have been re-derived. That is the
+4. **Re-judge the ladder** once §8 has landed and the envelopes have been re-derived. That is the
    next point at which a preset value should move.
 
-6. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
+5. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
 
-7. **Start Studio.** Nothing exists yet; `src/studio/` and `server/` are empty. Read the
+6. **Start Studio.** Nothing exists yet; `src/studio/` and `server/` are empty. Read the
    `gpu-budget` and `privacy-boundary` skills first.
 
 Judged by eye and closed: 1080p is visibly sharper. The ramp extension was not distinguishable by

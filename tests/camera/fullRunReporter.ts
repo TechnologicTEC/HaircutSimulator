@@ -43,8 +43,15 @@ const ALL_SPECS = readdirSync(dirname(fileURLToPath(import.meta.url)))
   .filter((name) => name.endsWith('.spec.ts'))
   .sort();
 
-/** The only spec file carrying assertions. The rest print diagnostic tables. */
-const ASSERTION_SPEC = 'mirror.spec.ts';
+/**
+ * The spec files carrying assertions. The rest print diagnostic tables.
+ *
+ * Two since D12: `display.spec.ts` asserts handedness and that the display
+ * toggle leaves measurement untouched. `test:cam:fast` runs exactly these, and
+ * that equality is what makes the fast gate a complete gate rather than a
+ * sample of one.
+ */
+const ASSERTION_SPECS = ['display.spec.ts', 'mirror.spec.ts'];
 
 export default class FullRunReporter implements Reporter {
   private readonly covered = new Set<string>();
@@ -77,7 +84,9 @@ export default class FullRunReporter implements Reporter {
   private scope(): string {
     const ran = [...this.specs].sort();
     if (ran.length === ALL_SPECS.length) return 'full';
-    if (ran.length === 1 && ran[0] === ASSERTION_SPEC) return 'assertions only';
+    if (ran.length === ASSERTION_SPECS.length && ran.every((name, i) => name === ASSERTION_SPECS[i])) {
+      return 'assertions only';
+    }
     return `partial scope: ${ran.join(' ')}`;
   }
 

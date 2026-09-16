@@ -1261,6 +1261,72 @@ comparing themselves against a swatch in their own reflection is doing a better 
 than the measurement can: full colour vision, their own hair, the light they are actually
 sitting in, and a correction loop that runs at the speed of looking.
 
+**D12 — The self-view is mirrored by default. The user can switch to the view as others see
+it. The switch is display only.**
+Two buttons in Mirror mode: **Mirrored** (the default) and **As others see you**. Mirrored is the
+default because a live self-view that is not mirrored reads as video of someone else — the
+reasoning `composite.frag` already carried. The other view exists because a haircut is mostly
+seen by other people, and the unflipped image is the one they get. The setting is not remembered:
+every session opens mirrored.
+
+*One flag, read by both pass-3 programs.* `RenderOptions.mirror` becomes the `uMirror` uniform,
+written in one line of `renderGraph.ts` for whichever of `composite.frag` or `recolour.frag` is
+bound. **This replaced a defect, not only a feature gap:** composite had a hardcoded flip and
+recolour had none, so picking a preset flipped the picture left-for-right. Two copies of a
+handedness rule disagreed, which is the same failure as two copies of any rule kept in step by
+hand; now there is one.
+
+*Display only, and why that is structural rather than a promise.* Only pass 3 reads the flag,
+and pass 3 draws to the screen. Passes 1–2, the mask reductions, the colour gather, the
+landmarks and every distribution in §4 work on the uploaded frame and the mask in unmirrored
+frame space. So image-right is the subject's anatomical left **whichever view is chosen**, and
+the per-side rows in §4.10 keep their meaning.
+
+*Tested both ways, and the tests were shown to fail when they should.* `tests/camera/display.spec.ts`:
+
+1. A magenta marker is painted into the camera stream at the frame's left edge, before the app
+   sees it, and its screen position is read from screenshots in mask view and recolour view in
+   both states. Mirrored puts it on the right in both views; as others see you puts it on the
+   left in both.
+2. On a frozen frame, the latest window offsets and per-side clamp fractions are sampled before,
+   during and after toggling, against a control of the same samples with no toggle between.
+
+*Results, six fixtures.* The marker's screen centroid is **0.944 mirrored and 0.055 as others
+see you, in both mask and recolour view, on all six** (its frame-space centre is 0.055). On a
+frozen frame, some fixtures measure **bit-identically** across the toggle and the rest jitter
+slightly whether or not it moves; which ones depends on the frame the stream froze on
+(`curly-blonde` was exact in one run and jittered in the next). `dark-blonde` and `long-brown`
+were exact in all three runs. Where there is jitter, the toggle adds nothing beyond it:
+`thick-straight-dark`'s offset read 0.011287 mirrored and 0.011297 unmirrored, while its left and
+right clamps differ from each other by 0.106. **Across three six-fixture runs the toggle moved nothing
+beyond noise on any fixture; the two runs under the final tolerance passed 24/24 tests.**
+
+*The identity test was wrong once, and how.* It first compared the range of 24 samples across
+the toggle with the range of 16 control samples. A range grows with sample count, so it failed on
+exactly the three jittery fixtures with no effect present — the full-suite run was 154 passed,
+3 failed for that reason alone. It now compares means. The tolerance is the larger of 4 standard
+errors and 3× a no-toggle control difference, because readings on a frozen frame are
+autocorrelated and the naive standard error understates the noise (a no-toggle control measured
+4.5 SE on its own).
+
+*Both tests were shown to fail when they should*, by planting the bugs they exist to catch and
+reverting them. Recolour left unmirrored: the marker lands at 0.055 in mirrored recolour view
+against 0.944 in mask view, and the handedness test fails. A gather that reads the flag,
+sampling the mirror-image region while labelling sides from the unflipped one — the real form of
+a measurement leaking display state — moves `thick-straight-dark`'s offset by 1.66e-3 (9 SE,
+28× the control) and its left clamp by 0.055 (9 SE), and the identity test fails. **One plant
+proved nothing and is recorded so it is not mistaken for evidence:** a skin-mask flip landed in
+the startup warmup call rather than the render loop, so nothing in the measurement path had
+changed. **Detection limit:** an effect below roughly 4 SE — about 1e-4 of offset on the jittery
+fixtures, anything at all on the bit-identical ones — would pass.
+
+*Frame rate.* The relative gate passed on all six in the full run, ratios **0.969–1.030** against
+the 0.90 floor, with `gpuInference` at 14.3–23.4ms and machine GPU load at 0.6% before the run.
+The shader change is one uniform read and a `mix` per fragment on the pass-3 path.
+
+**What nothing tests:** that a real person reads the mirrored view as a mirror, and that the
+buttons are understandable. That is a judgement by eye.
+
 ---
 
 ### 4.10 The §8 displacement, measured on the reporter's own camera — and what it is not
@@ -1489,15 +1555,6 @@ part of what the project demonstrates.
   *p95 row, with ~22 samples behind it, is already at 4,0,0 on chestnut. **Do not tune a preset*
   *floor against this.** A floor raised to survive an excursion the window should not have*
   *produced compensates for the tracking defect and is bound to it.*
-
-- **The recolour pass is not horizontally mirrored and the mask view is.** `composite.frag`
-  reads `vec2(1.0 - vUv.x, vUv.y)` with the comment that an unflipped self-view reads as video
-  of someone else; `recolour.frag` reads `vUv` directly. Both are pass 3 to the screen, so
-  picking a preset flips the image left-for-right. Frame and mask stay aligned within each pass,
-  so nothing renders wrongly — only the handedness of what the viewer sees changes, and with it
-  the side they would name when reporting a fault. Found while attributing §4.10's 3× clamp
-  asymmetry to a physical side. Not fixed here: it changes what the user sees and is its own
-  decision.
 
 - **THE RECOLOUR SHADER COMPARES A RAW PIXEL LIGHTNESS AGAINST A D6-NORMALISED WINDOW.**
   *Still a correctness defect and still owed a fix. **It is no longer the candidate for the***

@@ -12,14 +12,17 @@ uniform sampler2D uMask;
 uniform vec3 uTint;
 uniform float uStrength;
 uniform float uMaskAmount;
+// Display handedness: 1 mirrors the image left-for-right, 0 shows it as the
+// camera sees it. Set from the same RenderOptions.mirror as recolour.frag, in
+// the same line of renderGraph.ts, so the two pass-3 programs cannot disagree.
+// Display only: nothing that measures reads this pass.
+uniform float uMirror;
 
 in vec2 vUv;
 out vec4 fragColour;
 
 void main() {
-  // Mirror horizontally. An unflipped self-view reads as video of someone
-  // else rather than as a mirror.
-  vec2 uv = vec2(1.0 - vUv.x, vUv.y);
+  vec2 uv = vec2(mix(vUv.x, 1.0 - vUv.x, uMirror), vUv.y);
 
   vec3 frame = texture(uFrame, uv).rgb;
   float hair = texture(uMask, uv).r * uStrength * uMaskAmount;
