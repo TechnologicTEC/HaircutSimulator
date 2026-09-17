@@ -80,9 +80,18 @@ startup warmup call and proved nothing.
 | | Command | Covers | Time |
 |---|---|---|---|
 | Gate | `npm run test:cam:fast` | `baselineFrameRate` + `display` + `mirror`, six fixtures | ~10 min |
-| Full | `npm run test:cam` | everything | ~48 min |
+| Full | `npm run test:cam` | both phases below, serial first | **~26 min** |
+| Full, serial phase | `npm run test:cam:serial` | `@serial` only: both frame-rate gates, the timing table, the cadence sweep. One worker | ~11 min |
+| Full, parallel phase | `npm run test:cam:parallel` | everything else, 3 workers | ~14 min |
 | Sustained | `npm run test:cam:soak` | five minutes of chestnut, baseline fixture, report-only | ~6 min |
 | Identity noise | `npm run test:cam:noise` | the D12 statistic unplanted, 4 frames x 4 cycles x 6, report-only | ~70 min |
+
+**A full run is two phases and prints two coverage lines** (2026-09-18). `@serial` marks the
+tests that measure time; parallel browsers share one GPU, so running those alongside anything
+else measures the contention. Everything else asserts values: the same 126 value tests passed
+serially (33.9 min) and three-wide (14.4 min), with no test changing outcome. What did change is
+the D12 identity statistic's noise, which ran up to ~2x its serial maximum on one fixture — so
+an absolute limit for that check has to be sized in the phase it runs in.
 
 `test:cam` keeps meaning the full run and the number that goes in commit messages. Renaming it
 to the fast subset would re-introduce exactly the drift the section below exists to stop.
@@ -537,6 +546,37 @@ counts are flat over five minutes; React commit cost is not (95 -> 142ms/s), see
 **The fixed gate runs first, in its own browser** (`baselineFrameRate.spec.ts`): the file name
 sorts first and the test launches a browser rather than using the worker's. That controls
 position; it does not control the machine.
+
+### Every fixed wait in the harness, and which are slack
+
+Measured 2026-09-18 (`[waits]` probe, six fixtures). A settle is either **slack** — waiting for
+something that has already happened — or **the sample window itself**, and only the first kind
+can become a condition wait. Most of this suite's runtime is the second kind.
+
+| Wait | Where | Length | Why that length | Replaceable? |
+|---|---|---|---|---|
+| `FROZEN_SETTLE_MS` | `displayIdentity`, `rendered`, `identityNoise` | 20s | the range EMA is 0.1 per reading, so `?colour=10` gives ~200 readings and 0.9^200 ~ 1e-9 | **Yes.** Poll until the window stops moving (<1e-5 over 2s), cap at 20s. Measured need: **4.7-5.9s** |
+| `AFTER_CLICK_MS` | `setTarget` | 800ms | one readout interval plus one pass-3 redraw | **Yes.** Poll `drawnTargetId`. Measured: **256-505ms** |
+| freeze confirmation | `freezeCamera` | 500ms + 1500ms | count frames after the stream stops; 1.5s is several frame intervals | **Partly.** Exit as soon as an interval passes with no frame; saves up to ~1s per freeze |
+| `RESUME_MS` | `freezeOnFace` retry | 1.5s | let the clip advance before trying the next face | **Partly.** The tracked-face condition already gates the next freeze; only rare retries pay it |
+| face hold + 2 readouts | `freezeOnFace` | 2.5s | must outlast the app's own 2s face hold, or a held face reads as a live one | **No.** It is the hold, not slack |
+| `FACE_RECHECK_READOUTS` | `freezeOnFace` | 2.75s | same, after the settle | **No** |
+| `SETTLE_BEFORE_SAMPLE_MS` | `mirror` frame rate | 2.5s | past the switch transient; `FpsMeter`'s window is 1s | **No.** Frame-rate measurement; shortening it measures the transient |
+| `FPS_SAMPLE_GAP_MS` x5 | `medianFps` | 600ms | five separate 1s windows, so one GC pause cannot move the median | **No** |
+| `SAMPLE_GAP_MS` x12 x4 | `identityStats.sample` | 600ms | spaced past the 250ms state publish | **No**, not without re-measuring the identity noise: the gap sets the autocorrelation the limit is sized against |
+| `SETTLE_MS` 14s | `window`, `stability`, `skinregion`, `denominator` | 14s | two loops of the longest fixture | **No. This is the sample window** — it is what puts every part of the clip in the average (trap 3) |
+| `SETTLE_MS` 8s | `faceRate` | 8s | one full loop of the longest clip | **No**, same reason |
+| `SETTLE_MS` 4s + `SAMPLE_MS` 6s | `masktarget` | 10s per phase | phase separation plus a sampling window | **No** |
+| 3s settle | `colour`, `measure`, `feedback`, `runMirror` | 3s | the readouts are rolling windows; reading at once samples the startup transient | **Partly**, and worth little: the rolling windows are 1s (fps) and ~4s (phase `Stat`) |
+| `TRACE_MS` | frame-rate gate, soak | 3-4s | trace length, not a wait | **No** |
+
+**What replacing the two clear ones would save**, from the measured numbers: ~14s per fixture on
+`displayIdentity` and on `rendered` (84s each across six), ~0.4s per `setTarget` call, ~1s per
+freeze. About **3.2 minutes off a full run**, and about 1.5 minutes off the identity + rendered
+pair. Not applied.
+
+**The large settles are not slack**, so the way to make the suite faster is to run the specs that
+do not measure time in parallel, which is what the two phases above do.
 
 ### Never edit source while a run is in flight
 

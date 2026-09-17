@@ -4,6 +4,19 @@ import { FIXTURES, fixturePath } from './tests/camera/fixtures';
 /**
  * Camera fixture tests: `npm run test:cam`.
  *
+ * TWO PHASES, because one worker for everything is slow and many workers for
+ * everything is wrong. `@serial` tests measure time -- the two frame-rate
+ * gates, the per-phase timing table, the landmark cadence sweep -- and parallel
+ * browsers share one GPU, so running them alongside anything else measures the
+ * contention instead. Everything else asserts values, which do not depend on
+ * how fast the frame arrived.
+ *
+ *   npm run test:cam:serial     --grep @serial, one worker
+ *   npm run test:cam:parallel   --grep-invert @serial, 3 workers, fully parallel
+ *   npm run test:cam            both, serial first
+ *
+ * Each phase prints its own coverage line and each must cover all six fixtures.
+ *
  * A live webcam is not a test fixture — it varies by lighting, distance and who
  * is sitting in front of it. Chrome will accept a Y4M file as a camera instead,
  * which is what makes these reproducible.
@@ -24,9 +37,10 @@ export default defineConfig({
   testDir: './tests/camera',
   testMatch: /.*\.spec\.ts/,
 
-  // These are GPU-bound and each holds a camera. Running them at once would
-  // have them competing for the same hardware and reporting each other's
-  // contention as a frame-rate failure.
+  // The serial defaults, so a bare `npx playwright test` behaves as it always
+  // did and every targeted run stays serial. The parallel phase overrides both
+  // on the command line (`--workers=3 --fully-parallel`), which keeps the
+  // override visible in the script rather than hidden in a config branch.
   fullyParallel: false,
   workers: 1,
   retries: 0,

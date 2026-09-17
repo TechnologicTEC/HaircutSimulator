@@ -41,7 +41,9 @@ async function readAll(page: Page): Promise<Record<string, string>> {
 }
 
 for (const hz of ['30', '15', '10', '5', 'off']) {
-  test(`diagnostics at landmarks=${hz}`, async ({ page }, testInfo) => {
+  // @serial: this is the per-phase timing table. Under a shared GPU it would
+  // measure the contention rather than the pipeline.
+  test(`diagnostics at landmarks=${hz}`, { tag: '@serial' }, async ({ page }, testInfo) => {
     test.setTimeout(120_000);
 
     await page.goto(`/?landmarks=${hz}`);

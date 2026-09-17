@@ -33,7 +33,7 @@ const TRACE_MS = 4000;
 /** Past startup: the readouts are rolling windows. */
 const SETTLE_MS = 5000;
 
-test('holds the fixed 24fps gate on the baseline fixture, first and in a fresh browser', async ({
+test('holds the fixed 24fps gate on the baseline fixture, first and in a fresh browser', { tag: '@serial' }, async ({
   playwright,
   browserName,
 }, testInfo) => {

@@ -7,6 +7,13 @@ import { FIXTURES, fixtureExists } from './fixtures';
 /**
  * Makes `npm run test:cam` mean one thing: all six fixtures, every time.
  *
+ * SINCE THE SUITE SPLIT (2026-09-18) A FULL RUN IS TWO PHASES and prints two
+ * lines, one per phase, each stating its own coverage: `@serial` on one worker
+ * (the frame-rate gates, the per-phase timing table, the cadence sweep) and
+ * everything else in parallel. Both must cover all six fixtures. A count from
+ * one phase is that phase's count and the line names it; the full run's count
+ * is the two added.
+ *
  * The pass count from this suite goes into commit messages, and a count that
  * changes meaning between runs is the denominator trap in miniature — the same
  * error as averaging two quantities over different denominators, which the
@@ -92,6 +99,18 @@ export default class FullRunReporter implements Reporter {
    * an env var, so it cannot disagree with what actually executed.
    */
   private scope(): string {
+    // Read from the command line rather than an env var: npm scripts cannot set
+    // one portably on Windows, and the flag that selects the phase is the
+    // honest source for which phase this is.
+    const argv = process.argv.join(' ');
+    if (argv.includes('--grep-invert @serial')) {
+      // No flag means the config default, which is one.
+      const workers = /--workers=(\d+)/.exec(argv)?.[1] ?? '1';
+      return `full run, parallel phase (${workers} workers)`;
+    }
+    if (argv.includes('--grep @serial')) {
+      return 'full run, serial phase (@serial: frame rate, timings, cadence)';
+    }
     const ran = [...this.specs].sort();
     if (ran.length === ALL_SPECS.length) return 'full';
     if (ran.length === GATE_SPECS.length && ran.every((name, i) => name === GATE_SPECS[i])) {
@@ -128,8 +147,10 @@ export default class FullRunReporter implements Reporter {
       // the source of the §4 tables. Saying so on both lines is how a reader
       // notices the tables have gone stale relative to the code: a long run of
       // fast-scope passes means nothing has re-measured them.
+      // The parallel phase carries the diagnostic specs, so it is the phase
+      // that re-measures the §4 tables.
       const tables =
-        this.scope() === 'full'
+        this.scope() === 'full' || this.scope().startsWith('full run, parallel')
           ? 'Diagnostic specs re-ran: docs/SPEC.md §4 tables reflect this code.'
           : 'Diagnostics did NOT run — docs/SPEC.md §4 tables are as stale as the last full run.';
 

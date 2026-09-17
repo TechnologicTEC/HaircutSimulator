@@ -31,11 +31,21 @@ export class Distribution {
   private high = Number.NEGATIVE_INFINITY;
 
   /**
-   * Every value, for percentiles. Mean and sd stay streaming (Welford) and do
-   * not read this — it exists only because `min` and `max` are both n=1
-   * statistics, which `src/colour/measure.ts` already says of the tail rows
-   * they describe. A session maximum says a thing can happen; it does not say
-   * how often, and "how often" is what decides whether a symptom is a fault.
+   * Every value, KEPT SORTED, for percentiles. Mean and sd stay streaming
+   * (Welford) and do not read this — it exists only because `min` and `max` are
+   * both n=1 statistics, which `src/colour/measure.ts` already says of the tail
+   * rows they describe. A session maximum says a thing can happen; it does not
+   * say how often, and "how often" is what decides whether a symptom is a fault.
+   *
+   * SORTED ON INSERT, NOT ON READ, and that is a measured decision rather than
+   * a tidy one. `percentile` used to copy and sort this array on every call.
+   * The diagnostics panel reads p50 and p95 of ~33 distributions on every React
+   * commit, ~3.6 times a second, and the arrays grow all session — so the
+   * panel's render cost grew with session length: 95.7ms per second in the
+   * first minute of a five-minute session against 148.9 in the fifth, and a
+   * third of that at minute one with the table not rendered at all. Insertion
+   * is a binary search plus a splice on an array of at most MAX_RETAINED, once
+   * per reading at the colour cadence; reads are then an index.
    */
   private readonly values: number[] = [];
   private overflowed = false;
@@ -48,7 +58,7 @@ export class Distribution {
     this.m2 += delta * (value - this.runningMean);
     if (value < this.low) this.low = value;
     if (value > this.high) this.high = value;
-    if (this.values.length < MAX_RETAINED) this.values.push(value);
+    if (this.values.length < MAX_RETAINED) this.insert(value);
     else this.overflowed = true;
   }
 
@@ -64,12 +74,23 @@ export class Distribution {
    */
   percentile(fraction: number): number {
     if (this.n === 0 || this.overflowed) return Number.NaN;
-    const sorted = [...this.values].sort((a, b) => a - b);
     const index = Math.min(
-      sorted.length - 1,
-      Math.max(0, Math.round(fraction * (sorted.length - 1))),
+      this.values.length - 1,
+      Math.max(0, Math.round(fraction * (this.values.length - 1))),
     );
-    return sorted[index];
+    return this.values[index];
+  }
+
+  /** Binary search for the insertion point, so the array stays sorted. */
+  private insert(value: number): void {
+    let low = 0;
+    let high = this.values.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (this.values[mid] < value) low = mid + 1;
+      else high = mid;
+    }
+    this.values.splice(low, 0, value);
   }
 
   /** The typical reading. Read against `mean`: far apart means a skewed session. */

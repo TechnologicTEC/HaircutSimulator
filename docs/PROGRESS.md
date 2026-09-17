@@ -21,7 +21,7 @@ section below.
 **Where it stopped:** SPEC §8 fix, **step 2 done, step 3 next.** Step 2 (2026-09-18) moved the
 shader onto the smoothed raw window and `windowFit` onto raw samples; results in SPEC §8 under
 "Step 2 result". No preset value changed, so the realised slope sits about 5% high until step 4.
-The soak growth that followed it is confirmed and not fixed (below).
+The soak growth that followed it is fixed, and the suite now runs in two phases (below).
 
 Before that: step 1
 (`rendered.spec.ts`) showed the shader's on-screen output matching `rampSample` within 1 sRGB code,
@@ -50,6 +50,52 @@ silver's width is recomputed from the re-read number, not held at 0.2086. One ed
 step 4: (b) was allowed because its floor stays above silver's 0.52 bound, which holds only while
 the re-read anchor is at most 0.368. A re-read above 0.368 puts the floor below 0.52 and goes back
 to the reporter before anything is applied.
+
+**The suite runs in two phases now (2026-09-18), and a full run is 26 minutes instead of 48.**
+`@serial` marks the tests that measure time — both frame-rate gates, the per-phase timing table,
+the landmark cadence sweep — and they run on one worker, because parallel browsers share one GPU
+and would measure the contention. Everything else asserts values and runs three-wide.
+
+| Phase | Command | Tests | Time |
+|---|---|---|---|
+| serial | `npm run test:cam:serial` | 43 passed, 5 skipped | 11.2 min |
+| parallel | `npm run test:cam:parallel` | 126 passed | 14.4 min |
+| both | `npm run test:cam` | 174 | **25.6 min** (was 48.3) |
+
+**Same results either way, measured rather than assumed.** The same 126 value tests were run
+serially (33.9 min) and three-wide (14.4 min): **126 passed in both**, no test changed outcome.
+The rendered check's largest mismatch moved between 0 and 1 code on three fixtures, inside the
+±1 it has always shown. **One thing did move: the identity statistic is noisier in parallel.**
+On `blonde` the toggle difference read 3.15e-4 on `windowOffsetLow` and 6.27e-4 on
+`windowOffsetHigh` against serial maxima of 1.66e-4 and 4.77e-4 from 96 unplanted cycles. It
+still passed, because its limit is relative — but **the absolute limits proposed below were
+sized in the serial phase and must be re-measured in the phase the check will run in**, or
+`displayIdentity` moved to `@serial`. Each phase prints its own coverage line; the full run's
+count is the two added.
+
+**Fixed waits are mostly not slack.** The 14s and 8s settles in the diagnostic specs are the
+sample window — they exist so a whole clip loop is in the average — and cannot become condition
+waits without changing what is measured. Two can: the 20s frozen settle needs a measured
+4.7-5.9s, and the 800ms wait after picking a preset needs 256-505ms. Replacing both, plus an
+early exit in the freeze confirmation, is worth about **3.2 minutes off a full run**; not
+applied. Full table in the `camera-testing` skill.
+
+**The diagnostics panel's growth is fixed (2026-09-18).** `Distribution` now keeps its values
+sorted on insert, so a percentile is an index read rather than a copy-and-sort of up to 20,000
+values per row per render. Same five-minute soak: React commits **95.3, 46.4, 36.9, 40.9, 44.5
+ms/s** by minute, against **95.7 -> 148.9** before, so the growth is gone; script outside rAF
+113 -> 56 ms/s. `tests/distribution.test.ts` pins the percentiles against sorting on read.
+**Why this rather than hiding the panel in production:** the panel renders in development too,
+which is where every measurement in this project is taken, so hiding it would have left our own
+instruments paying a cost that grows with session length. **Still open as a product call: the
+panel ships.** It renders whenever the camera is running, with no build or flag gating.
+
+**The slow state finally appeared under instrumentation, and it is the models.** Minutes 4-5 of
+that soak dropped to 24fps (minimum 15.0) with the loop body at 21.5 and 26.9ms. Per stage, per
+frame: **landmarks 3.97-4.17ms in minutes 1-3 -> 14.87 -> 19.92ms**, and GPU inference
+15.6 -> 26.4 -> 30.5ms. Everything else held: reduce 4.3-4.8ms, readback 4.6-4.9ms, our own
+render passes 0.2ms of GPU. So the 22fps readings are the two MediaPipe models slowing down —
+the landmarker call blocks the loop — and not the pipeline around them. Not acted on.
 
 **Known gaps, stated so a pass is not over-read:**
 
@@ -119,6 +165,8 @@ to the reporter before anything is applied.
     for the left/right swap (0.055, 22x the proposed `clampedSides` limit). Measured before §8
     step 2. **After step 2 the clamp rows read bit-identical on a frozen frame** (~1e-17), so the
     clamp limits above were sized on noise that no longer exists; re-measure before applying.
+    The offset limits need re-measuring too: they were sized in the serial phase, and the
+    parallel phase is noisier (`blonde`, one run, 3.15e-4 against a serial maximum of 1.66e-4).
 - **The rendered check covers chestnut and jet, on 15 greys and 15 coloured patches.** Other
   presets are still unchecked. Coloured input arrives exactly as painted (sd 0.0). Under
   `coverall` the output depends on input only through its L, so the coloured row tests the
@@ -252,8 +300,10 @@ file's own size.
   (the D12 display-only check, a 20s frozen frame per fixture) runs in the full suite only, and
   the gate's summary line names it as not run. Same for `rendered.spec.ts` (§8 step 1: the
   shader's on-screen output against `rampSample`).
-- `npm run test:cam` — full run, ~48min. Also regenerates the SPEC §4 diagnostic tables. Run
-  only when a step is about to be marked done, and announced first.
+- `npm run test:cam` — full run, **two phases, ~26min** (serial 11.2 + parallel 14.4). Also
+  regenerates the SPEC §4 diagnostic tables, in the parallel phase. Run only when a step is about
+  to be marked done, and announced first. `npm run test:cam:serial` and `npm run test:cam:parallel`
+  run one phase each.
 - `npm run test:cam:noise` — **not a gate.** The D12 identity statistic with nothing planted, 4
   frozen frames x 4 toggle cycles per fixture, ~70 min. Sizes that check's limit.
 - `npm run test:cam:soak` — **not a gate.** Five minutes of chestnut on the baseline fixture,
@@ -581,21 +631,22 @@ is kept because it records why two of them sit where they do.
 **Nothing here is blocking.** The black blocks were accepted by eye. Decisions are in the
 handoff at the top.
 
-1. **Decide the soak-growth fix** (cause confirmed: the diagnostics statistics table, shown in
-   production). Not started.
-2. **Step 3: measure, and stop.** `rendered.spec.ts` again, the six fixtures and both local clips.
+1. **Step 3: measure, and stop.** `rendered.spec.ts` again, the six fixtures and both local clips.
    **Re-read the anchor number** from the smoothed raw span step 2 produces, and check
    `curly-blonde`'s clamp tracking.
-3. **Step 4: re-derive the envelopes, and stop.** The five presets at the anchor move to the
+2. **Step 4: re-derive the envelopes, and stop.** The five presets at the anchor move to the
    re-read number. jet and darkbrown go back through the §4.9 display bound, with depth in raw
    window widths. Silver takes option (b), 0.220 × anchor/0.368 holding 0.74, as decided in
    the handoff (width follows the re-read anchor). Report every floor against the values approved on 2026-09-16.
-4. **Step 5: judge by eye.** Silver is pass/fail only.
-5. **Not scheduled, measured 2026-09-17:** readback is ~3.8ms of an ~8.5ms loop body. It does
-   not cost frames at 30fps today.
-6. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
+3. **Step 5: judge by eye.** Silver is pass/fail only.
+4. **Not scheduled, measured 2026-09-18:** the proposed identity limits need re-measuring in the
+   parallel phase before they can be applied; the two condition waits are worth ~3.2 min of a
+   full run; readback is ~4ms of an ~8.5ms loop body; the landmarker is what grows in the slow
+   state (~4ms to ~20ms per frame); and the diagnostics panel still ships to production, which
+   is a product call rather than a performance one now that its growth is fixed.
+5. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
-7. **Start Studio.** Nothing exists yet; `src/studio/` and `server/` are empty. Read the
+6. **Start Studio.** Nothing exists yet; `src/studio/` and `server/` are empty. Read the
    `gpu-budget` and `privacy-boundary` skills first.
 
 **Parked or dropped, so they are not picked up by accident:** the extension bound is dropped.

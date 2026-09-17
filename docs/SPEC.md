@@ -1390,6 +1390,11 @@ and 4.77e-4 on `windowOffsetHigh`, both `dark-blonde`, and never exceeded the cu
 2.5e-3, 3.5e-3) and skipping the first sample after a toggle; the skin plant then clears the
 limit by 5.2x (`dark-blonde`) to 128x (`curly-blonde`). Table in PROGRESS.
 
+**Noisier in parallel (2026-09-18).** The suite's value phase runs three-wide; on `blonde` the
+unplanted toggle difference then read 3.15e-4 (`windowOffsetLow`) against a serial maximum of
+1.66e-4 over 96 cycles. The check still passed — its limit is relative — but any absolute limit
+has to be measured in the phase the check runs in.
+
 **Detection limit:** an effect below roughly 4 SE — about 1e-4 of offset on the jittery
 fixtures, anything at all on the bit-identical ones — would pass, and so would any effect on a
 code path that the frozen frame does not exercise.

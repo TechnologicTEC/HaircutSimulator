@@ -33,7 +33,9 @@ async function hitRate(page: Page, hz: string, thresh: string): Promise<string> 
   return value ?? 'absent';
 }
 
-test('face detection rate by cadence and confidence', async ({ page }, testInfo) => {
+// @serial: it sweeps landmark cadence, and the achieved cadence depends on how
+// busy the machine is, so contention would move the independent variable.
+test('face detection rate by cadence and confidence', { tag: '@serial' }, async ({ page }, testInfo) => {
   test.setTimeout(300_000);
 
   const lines = [`--- ${testInfo.project.name} ---`];

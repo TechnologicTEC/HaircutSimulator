@@ -439,7 +439,9 @@ test('a restart opens on the mask view and mirrored, whatever was picked before'
  * docs/decisions/0005-no-colour-verdict-is-claimed.md.
  */
 
-test('recolours without dropping the frame rate', async ({ page }) => {
+// @serial: a frame rate measured while other browsers share the GPU is not the
+// frame rate this asserts about. See playwright.config.ts.
+test('recolours without dropping the frame rate', { tag: '@serial' }, async ({ page }) => {
   await runMirror(page, 3000);
 
   // The recolour needs a measured lightness window before it can map anything,
