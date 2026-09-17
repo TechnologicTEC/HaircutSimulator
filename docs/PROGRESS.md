@@ -20,9 +20,10 @@ section below.
 
 **Where it stopped:** SPEC §8 fix, **step 1 done and hardened, step 2 next.** Step 1
 (`rendered.spec.ts`) showed the shader's on-screen output matching `rampSample` within 1 sRGB code,
-both extensions included. Before step 2, three checks were tightened (2026-09-17): the identity
-spec fails without a face, the rendered spec covers coloured input and jet, and `?coverall=1` is dev
-only. Step 2 is the fix itself: feed the shader a smoothed *raw* window. The plan is in SPEC §8
+both extensions included. Before step 2, checks were tightened (2026-09-17): the identity spec
+freezes only on a frame with a face and fails clearly if none appears, the rendered spec covers
+coloured input and jet, and `?coverall=1` is dev only. **Open before step 2: the absolute 24fps
+gate fails on `thick-straight-dark` on unchanged code** (below). Step 2 is the fix itself: feed the shader a smoothed *raw* window. The plan is in SPEC §8
 under "The fix: plan". Each step is its own commit and its own stop.
 
 **Decisions in force, all made by the reporter on a real head or on the numbers:**
@@ -46,13 +47,18 @@ to the reporter before anything is applied.
 
 **Known gaps, stated so a pass is not over-read:**
 
-- **The D12 skin-path check fails rather than passes blind without a face.** `displayIdentity.spec.ts`
-  now fails any sampling block with no face present, because the D6 skin sample only runs then.
-  Shown with a no-face plant (`?landmarks=off`): 6 of 6 fixtures failed. **Expect it to fail some
-  full runs on its own:** whether a frozen frame has a face depends on when it froze. In the
-  2026-09-17 baseline, `dark-blonde`, `curly-blonde` and `long-brown` had 0 of 48, and in the
-  next run all six had 48 of 48. A failure with "no face in block" is that, not a D12 regression.
-  Freezing only once a face is found would close most of it; not built.
+- **The D12 skin-path check now freezes on a face.** `displayIdentity.spec.ts` was flaky by
+  construction: whether the frozen frame had a face depended on when it froze (3 of 6 fixtures in
+  the 2026-09-17 baseline, 6 of 6 in the next run, same code). `freezeOnFace` in
+  `displayHarness.ts` freezes after a live face, waits out the 2s face hold, requires the face on
+  4 consecutive readouts of the frozen frame, and otherwise resumes and retries; after 60s it
+  fails with a message naming the cause. Any sampling block with no face still fails too.
+  **Three consecutive six-fixture runs: 18/18 passed, a face at 48 of 48 samples every time, and
+  every fixture froze on its first attempt** - so the retry path has never actually run. No-face
+  plant (`?landmarks=off`): 6/6 failed at the 60s timeout, "the landmarker never reported a face
+  on the live stream". **Not shown:** that a face on the frozen frame now lets the D6 skin plant
+  be caught on `curly-blonde` and `long-brown`, which were never caught because they never had a
+  face when it was planted.
 - **The rendered check covers chestnut and jet, on 15 greys and 15 coloured patches.** Other
   presets are still unchecked. Coloured input arrives exactly as painted (sd 0.0). Under
   `coverall` the output depends on input only through its L, so the coloured row tests the
@@ -60,15 +66,34 @@ to the reporter before anything is applied.
 - **The "after the fix" slope column in SPEC §8 used per-reading raw width** as a stand-in for the
   smoothed raw span the fix will produce. The same gap is why the 0.349 anchor is provisional.
 
-**Suite state.** Full `test:cam` baseline at bfbb0df (before these changes), 2026-09-17: 6/6
-fixtures, **168 passed, 5 skipped, 1 failed**, 48.3 min. The failure is the *absolute* 24fps gate
-on `thick-straight-dark`, **22.1fps**; its relative gate in the same run passed at ratio 1.030
-(`gpuInference` 24.3ms, below the 30ms throttle cut-off, so the absolute gate was evaluated). That
-run was **not** screensaver-guarded: the stop-and-hold step in the `camera-testing` skill was
-refused by the session's permission check, so the failure is unattributed, not a regression
-finding. Also in that run: `dark-blonde`'s rendered window drift was 0.418 of the 0.5-code limit.
-After the changes: `rendered.spec.ts` + `displayIdentity.spec.ts` on all six, 12 passed; with a
-hard-clamp plant and a no-face plant, 12 failed. Unit tests 52 passed.
+**The absolute 24fps gate fails on `thick-straight-dark`, on unchanged code, with the
+screensaver off.** The same test, three conditions:
+
+| Where it ran | fps | `gpuInference` |
+|---|---|---|
+| full `test:cam`, 25th test on that fixture (screensaver not guarded) | **22.1** | 24.3ms (relative test just before) |
+| alone, first page load in a fresh browser | 26.2 | 24.1ms |
+| fast-gate order (`display` + `mirror` on that fixture), 14th test | **22.0** | 26.3ms |
+
+It passes only when it runs first, which is trap 6: the gate is measured late in a browser, where
+the GPU has been under load. In the fast-gate order the mask-only view measured 21.2fps on the same
+page, so the whole pipeline is slow there, not the recolour. The dev-path `src/` is unchanged since
+833c6c2, when the fast gate passed 79/79, so this points at machine state, not code. **It is not
+caught by the throttle skip:** that fires at `gpuInference` >= 30ms, and here 24-26ms already
+gives 22fps. Consequence: `test:cam:fast`, now the default check, fails on this fixture as things
+stand. The gate prints `[fps-gate]` on pass as well as failure since 2026-09-17, so a new threshold
+can be calibrated from its own output. Nothing changed; a decision is needed.
+
+**`rendered.spec.ts` window drift limit (0.5 codes): chosen, not calibrated.** It was set in
+833c6c2 before any drift had been measured (that commit then measured at most 0.052), as half an
+8-bit step, so window movement alone cannot account for a whole-code disagreement. 66 readings
+since: median 0.003, p95 0.059, max 0.418 - the only one above 0.1, `dark-blonde` in the baseline.
+SPEC §8 step 1 has the per-fixture table and why the brightest patches amplify it.
+
+**Suite state.** Full `test:cam` at bfbb0df, 2026-09-17: 6/6, 168 passed, 5 skipped, 1 failed (the
+fps gate above), 48.3 min. After the changes, targeted runs only: `displayIdentity.spec.ts` +
+`rendered.spec.ts` 3x on all six, 36/36; `display.spec.ts` 6/6; fast-gate specs on
+`thick-straight-dark` 13 passed, 1 failed (the fps gate). Unit tests 52 passed.
 
 ---
 
@@ -432,6 +457,9 @@ is kept because it records why two of them sit where they do.
 **Nothing here is blocking.** The black blocks were accepted by eye. Decisions are in the
 handoff at the top.
 
+0. **Decide on the absolute 24fps gate** (handoff, above). It fails on `thick-straight-dark` in
+   the fast gate on unchanged code, so the default check is red until it is recalibrated,
+   re-scoped, or the machine state is explained.
 1. **SPEC §8 step 2: the fix.** Approach A: smooth `rawWindow` with the same `RANGE_SMOOTHING` and
    `usableRange`, and feed it to `uRange`. Move `windowFit` onto raw samples against the raw
    window. No preset value changes in this step, so the realised slope sits about 5% high until

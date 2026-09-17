@@ -1345,9 +1345,14 @@ without one could not have**. Whether a frozen frame has a face depends on the m
 Without the plant, the spec passes on all six.
 
 **What that leaves uncovered:** a skin-path bug is caught only on runs where the frozen frame has
-a face. Freezing only after a face is found would close most of that, but not all: the landmarker
-can still lose a face on a frame it has already found one in. Not done here; the face count is
-printed so a pass says whether that path was exercised.
+a face. **Closed 2026-09-17 by freezing only on a face** (`freezeOnFace`, `displayHarness.ts`):
+the face must be reported on four consecutive readouts after the 2s hold has run out, so it was
+found on the frozen frame itself; otherwise the stream resumes and it retries, failing after 60s
+with the cause named. Every sampling block must still have a face, for the case the landmarker
+loses one on a frame it found one in. Three consecutive six-fixture runs: 18/18 with a face at 48
+of 48 samples, each fixture on its first freeze. A no-face plant fails 6/6 at the timeout. The
+skin plant has not been re-run under it, so `curly-blonde` and `long-brown` have still never been
+shown to catch it.
 
 **Detection limit:** an effect below roughly 4 SE — about 1e-4 of offset on the jittery
 fixtures, anything at all on the bit-identical ones — would pass, and so would any effect on a
@@ -1758,6 +1763,16 @@ part of what the project demonstrates.
     patches), then confirmed by two more runs (maximum 1). The window-stability check bounds
     the change in the *expected output* between the window read before and after the
     screenshot, ≤ 0.5 codes. Measured: at most 0.052 codes.
+  - **The 0.5-code drift limit is chosen, not calibrated.** It predates the measurement above. It
+    is half an 8-bit step: window movement alone then cannot explain a whole-code disagreement.
+    Readings since (2026-09-17, 66 of them, chestnut and jet), maximum per fixture:
+    `thick-straight-dark` 0.050, `thin-receding-grey` 0.016, `dark-blonde` **0.418**, `blonde`
+    0.099, `curly-blonde` 0.048, `long-brown` 0.026; median 0.003, p95 0.059, one reading above
+    0.1. The 0.418 came from a window move of 0.0002 (low) and 0.0007 (high). The sensitivity
+    of the expected output to the window grows with |t|, so the brightest patches (t = 2.1 on
+    `dark-blonde`) amplify a tiny move the most. Why the window moved on that frozen frame is
+    not established; the rendered spec does not freeze on a face, and that frame's face state
+    was not recorded.
   - **Scope.** One preset (chestnut), neutral inputs only, and 8-bit screenshots. A chroma bug
     that only shows on coloured input would not be caught.
   - **Widened before step 2 (2026-09-17): jet, and coloured input.** The strip is now two

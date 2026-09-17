@@ -717,6 +717,13 @@ test('holds the frame rate gate on the baseline fixture', async ({ page }) => {
   const inferenceRaw = await diag(page, 'gpuInference');
   const inference = Number.parseFloat(inferenceRaw);
   const throttled = !Number.isFinite(inference) || inference >= THROTTLED_INFERENCE_MS;
+  // Printed on pass as well as failure, so the gate emits its own calibration
+  // data (camera-testing skill: calibrate a gate from what the gate emits).
+  // eslint-disable-next-line no-console
+  console.log(
+    `[fps-gate] ${fixture.name} fps ${fps.toFixed(1)} inference ${inferenceRaw} ` +
+      `${throttled ? 'throttled: 24fps not evaluated' : 'evaluated against 24'}`,
+  );
 
   // Thresholds from the camera-testing skill, measured at 640x480.
   //

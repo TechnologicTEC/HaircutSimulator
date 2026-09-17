@@ -49,6 +49,7 @@ export const AFTER_CLICK_MS = 800;
 declare global {
   interface Window {
     __freezeCamera?: () => void;
+    __unfreezeCamera?: () => void;
   }
 }
 
@@ -92,6 +93,11 @@ export async function installCameraOverlay(page: Page, overlay: CameraOverlay): 
       window.__freezeCamera = () => {
         frozen = true;
       };
+      window.__unfreezeCamera = () => {
+        if (!frozen) return;
+        frozen = false;
+        paint();
+      };
       // No frame rate: a canvas capture with none emits only when the canvas
       // is painted, so freezing the painter freezes the stream.
       return canvas.captureStream();
@@ -122,6 +128,69 @@ export async function freezeCamera(page: Page): Promise<void> {
       }),
   );
   expect(framesAfterFreeze, 'the camera stream did not freeze').toBeLessThanOrEqual(1);
+}
+
+/** The app's default face hold, `?facehold` unset: see readHold in src/mirror/devFlags.ts. */
+const FACE_HOLD_MS = 2000;
+
+/** The app's state publish interval, READOUT_INTERVAL_MS in src/mirror/useMirror.ts. */
+const READOUT_MS = 250;
+
+/** Consecutive readouts a face must be present at, on the frozen frame, to count as found. */
+const FACE_CONFIRM_READOUTS = 4;
+
+/** Time given to the clip to move on after a frozen frame turned out to have no face. */
+const RESUME_MS = 1500;
+
+/** How long to keep trying before failing. Each attempt costs about 6s. */
+export const FACE_TIMEOUT_MS = 60_000;
+
+/**
+ * Freeze the stream on a frame the landmarker finds a face in, or fail saying
+ * that it could not.
+ *
+ * Whether a frozen frame has a face depended on the moment it froze: the D12
+ * identity check had one on 3 of 6 fixtures in one run and 6 of 6 in the next,
+ * same code. Without a face the D6 skin sample never runs, so the check cannot
+ * see a skin-path bug.
+ *
+ * A face on the live stream is only a hint -- the frame that freezes is a few
+ * frames later, and `faceAreaPx` is held for FACE_HOLD_MS after the detector
+ * loses a face. So the face is confirmed after the freeze, once the hold has
+ * run out: anything reported then was found on the frozen frame itself. If it
+ * was not, the stream is resumed and the next face is tried.
+ *
+ * Returns how many freezes it took.
+ */
+export async function freezeOnFace(page: Page, timeoutMs = FACE_TIMEOUT_MS): Promise<number> {
+  const deadline = Date.now() + timeoutMs;
+  let attempts = 0;
+  let seenLive = false;
+  while (Date.now() < deadline) {
+    if ((await diag(page, 'faceAreaPx')) === '') {
+      await page.waitForTimeout(READOUT_MS);
+      continue;
+    }
+    seenLive = true;
+    attempts += 1;
+    await freezeCamera(page);
+    await page.waitForTimeout(FACE_HOLD_MS + 2 * READOUT_MS);
+    let confirmed = 0;
+    while (confirmed < FACE_CONFIRM_READOUTS && (await diag(page, 'faceAreaPx')) !== '') {
+      confirmed += 1;
+      await page.waitForTimeout(READOUT_MS);
+    }
+    if (confirmed === FACE_CONFIRM_READOUTS) return attempts;
+    await page.evaluate(() => window.__unfreezeCamera?.());
+    await page.waitForTimeout(RESUME_MS);
+  }
+  throw new Error(
+    `No face on a frozen frame within ${timeoutMs / 1000}s: ` +
+      (seenLive
+        ? `${attempts} freeze(s) tried, and the face was lost on every frozen frame.`
+        : 'the landmarker never reported a face on the live stream.') +
+      ' The D6 skin sample runs only with a face, so this check cannot run.',
+  );
 }
 
 export async function diag(page: Page, name: string): Promise<string> {

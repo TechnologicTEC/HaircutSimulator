@@ -4,7 +4,8 @@ import {
   MARKER,
   diag,
   diagNumber,
-  freezeCamera,
+  FACE_TIMEOUT_MS,
+  freezeOnFace,
   installCameraOverlay,
   setTarget,
   setView,
@@ -125,14 +126,15 @@ function compare(
 }
 
 test('the toggle changes nothing that is measured', async ({ page }, testInfo) => {
-  test.setTimeout(150_000);
+  test.setTimeout(150_000 + FACE_TIMEOUT_MS);
   await installCameraOverlay(page, { marker: MARKER });
   // Unguarded: the loop keeps segmenting and measuring the last frame after
   // the stream freezes, so readings keep landing. colour=10 only so the range
   // EMA settles inside the test; the flag under test does not touch cadence.
   await startCamera(page, '?clock=unguarded&colour=10');
   await setTarget(page, 'Chestnut');
-  await freezeCamera(page);
+  // Only a frame with a face exercises the D6 skin path; see freezeOnFace.
+  const freezes = await freezeOnFace(page);
   await page.waitForTimeout(FROZEN_SETTLE_MS);
 
   // Control: two blocks, no toggle between them.
@@ -150,6 +152,7 @@ test('the toggle changes nothing that is measured', async ({ page }, testInfo) =
   const rows: string[] = [
     `--- ${testInfo.project.name} ---`,
     `  readings during the check: ${countAfter - countBefore}`,
+    `  froze on a face after ${freezes} freeze(s)`,
     `  face present at ${Object.values(blocks).reduce((n, block) => n + block.face, 0)} of ` +
       `${4 * SAMPLES} samples (the D6 skin sample runs only then); per block ` +
       Object.entries(blocks)
@@ -174,9 +177,9 @@ test('the toggle changes nothing that is measured', async ({ page }, testInfo) =
   await testInfo.attach('display-identity', { body: report });
 
   // A pass is only a statement about the skin path if that path ran on both
-  // sides of the toggle. Whether a frozen frame has a face depends on the
-  // moment it froze, so this fails some runs on the long-hair fixtures: that
-  // is the check reporting that it could not see, rather than passing blind.
+  // sides of the toggle. freezeOnFace confirmed a face on the frozen frame, but
+  // the landmarker can still lose it later on the same frame, and then this
+  // fails rather than passing blind.
   for (const [name, block] of Object.entries(blocks)) {
     expect(
       block.face,
