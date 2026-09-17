@@ -1034,7 +1034,8 @@ head. Seven now span **0.368**, widened downward with the highlight held. Silver
 notes and it is an appeal to a measurement in the wrong space. The window width enters the
 argument as the **denominator of the slope**, not as a fact about hair.
 
-**0.368 is the normalised column of §4.8, and that is the column the shader divides by.**
+**0.368 is the normalised column of §4.8, and that was the column the shader divided by** until
+§8 step 2 (2026-09-18) moved the shader onto the raw window; step 4 re-derives from it.
 `uRange` comes from `hair.lightnessLow/High`, percentiles of the D6-normalised samples, whose
 mean across the four sound pigmented fixtures is 0.368 — grey excluded as sparse,
 `curly-blonde` as defective. The raw mean is 0.349. Since the shader computes
@@ -1638,6 +1639,8 @@ part of what the project demonstrates.
   *produced compensates for the tracking defect and is bound to it.*
 
 - **THE RECOLOUR SHADER COMPARES A RAW PIXEL LIGHTNESS AGAINST A D6-NORMALISED WINDOW.**
+  **FIXED by step 2 (2026-09-18): the window is now the smoothed raw one. The envelopes are owed
+  their re-derivation (steps 3-5). What follows is the record of the defect.**
   *Still a correctness defect and still owed a fix. **It is no longer the candidate for the***
   ***black-block fault — that was measured and it is not.** §4.10, on the reporter's own*
   *camera and hair: the displacement is 0.0143 (3.3% of window width) on the static clip and*
@@ -1726,7 +1729,7 @@ part of what the project demonstrates.
 
   **THE FIX: PLAN (2026-09-16).**
 
-  **APPROVED (2026-09-16). State at handoff (2026-09-17): step 1 done, step 2 next.**
+  **APPROVED (2026-09-16). State at handoff (2026-09-18): steps 1 and 2 done, step 3 next.**
 
   **Decisions:** D9 unit slope is **frame space**. The anchor **0.349 raw is provisional**: re-read
   the number in step 3 from the smoothed raw span step 2 produces (reason below). Silver takes
@@ -1832,6 +1835,35 @@ part of what the project demonstrates.
     37–159 codes on greys and 37–156 on colours, jet by 17–98 and 17–90.
   - **`?coverall=1` is dev-server only.** It is parsed behind `import.meta.env.DEV`, so a
     production build carries the constant `coverAll:!1` and nothing sets the uniform to 1.
+
+  **Step 2 result (2026-09-18): the shader's window is the smoothed raw one.** `useMirror.ts`
+  feeds `usableRange(rawWindow)` through the same `RANGE_SMOOTHING` into `uRange`, and
+  `windowFit` measures raw samples against it. `recolour.frag` and `rampSample` are unchanged.
+  `window offset` rows stay, now a diagnostic of D6's residual rather than of the render. No
+  preset value moved, so the realised slope is `envelope / raw span`, about 5% above unit until
+  step 4. `tests/measure.test.ts` pins the window fit: the same hair against the same raw window
+  clamps identically whatever skin it is divided by (it failed on the old code, 0.009 against
+  0.092 below the window).
+
+  - **Rendered check, six fixtures: 6/6**, largest mismatch 1 code, chestnut and jet, greys and
+    colours. **Window drift 0.000 codes on all 12 readings**, against a median of 0.007 and a
+    maximum of 0.218 before. The raw window does not move on a frozen frame, because nothing in
+    it depends on the skin reference or the landmarks; the old drift was skin-reference jitter
+    reaching the render, the "new flicker source" row of the table below in reverse.
+  - **Fast gate: 6/6, 79 passed, 5 skipped**, 9.9 min; fixed gate 30.2fps; relative ratios
+    0.999-1.012.
+  - **Identity check, six fixtures: 6/6**, face 48/48 on each. The clamp rows are now
+    bit-identical from reading to reading on a frozen frame (differences ~1e-17, float
+    rounding), because raw samples against a raw window depend on neither the skin reference
+    nor the landmarks. The clamp limits proposed from the pre-step-2 noise (2.5e-3, 3.5e-3)
+    were sized on jitter this step removed; the offset rows still carry D6 noise (toggle |d|
+    5.1e-6 to 7.2e-5 here).
+  - **Frozen-frame window widths moved as §4.8 predicts in direction, and not yet in size.**
+    One frozen frame per fixture, so not the step 3 measurement: `curly-blonde` 0.638 -> 0.414
+    (its inflated normalised width drops out), `thick-straight-dark` 0.428 -> 0.314,
+    `thin-receding-grey` 0.262 -> 0.220, `long-brown` 0.475 -> 0.404, `dark-blonde` 0.346 ->
+    0.368, `blonde` 0.356 -> 0.375. Before and after are different frames; step 3 re-reads the
+    anchor from session distributions.
 
   *No preset value moves before step 4, and none is kept unless step 5 approves it.*
 

@@ -16,16 +16,21 @@ section below.
 
 ---
 
-## Handoff (2026-09-17)
+## Handoff (2026-09-18)
 
-**Where it stopped:** SPEC §8 fix, **step 1 done and hardened, step 2 next.** Step 1
+**Where it stopped:** SPEC §8 fix, **step 2 done, step 3 next.** Step 2 (2026-09-18) moved the
+shader onto the smoothed raw window and `windowFit` onto raw samples; results in SPEC §8 under
+"Step 2 result". No preset value changed, so the realised slope sits about 5% high until step 4.
+Item 3 of the reporter's list (the soak growth) follows step 2 and is recorded below when run.
+
+Before that: step 1
 (`rendered.spec.ts`) showed the shader's on-screen output matching `rampSample` within 1 sRGB code,
 both extensions included. Before step 2, the checks around it were tightened (2026-09-17): the
 identity and rendered specs freeze only on a frame with a face, the rendered spec covers coloured
 input and jet, `?coverall=1` is dev only, the fixed 24fps gate runs first in a fresh browser, and a
 frame-time breakdown and a sustained run exist. Step 2 is the fix itself: feed the shader a
-smoothed *raw* window. The plan is in SPEC §8 under "The fix: plan". Each step is its own commit
-and its own stop.
+smoothed *raw* window, now done. The plan is in SPEC §8 under "The fix: plan". Each step is its
+own commit and its own stop.
 
 **Decisions in force, all made by the reporter on a real head or on the numbers:**
 
@@ -112,7 +117,8 @@ to the reporter before anything is applied.
     5.2x, `blonde` 59x, `curly-blonde` 128x, `long-brown` 15x. The offsets carry that; the clamp
     rows reach at most 1.0x on four fixtures, so they are not the skin detector. They are there
     for the left/right swap (0.055, 22x the proposed `clampedSides` limit). Measured before §8
-    step 2; the clamp rows change space with it, so re-measure before applying.
+    step 2. **After step 2 the clamp rows read bit-identical on a frozen frame** (~1e-17), so the
+    clamp limits above were sized on noise that no longer exists; re-measure before applying.
 - **The rendered check covers chestnut and jet, on 15 greys and 15 coloured patches.** Other
   presets are still unchecked. Coloured input arrives exactly as painted (sd 0.0). Under
   `coverall` the output depends on input only through its L, so the coloured row tests the
@@ -174,7 +180,9 @@ not readable from a page; the texture figure is an estimate from texImage2D/texS
 one): median 0.007, p95 0.080, max 0.218 (`blonde`); final helper alone max 0.136. Per fixture in
 SPEC §8 step 1. **Proposed, not applied: keep 0.5, as a calibrated value rather than a chosen
 one.** It is 2.3x the largest face-frozen reading and above all 150 readings, while an 8-bit step
-is still twice it.
+is still twice it. **Since §8 step 2 the drift reads 0.000 on all 12 readings** (the raw window does
+not move on a frozen frame), so the tail this limit was sized against came from the normalised
+window and may be gone; re-read it in step 3 before deciding.
 
 **Suite state.** Full `test:cam` at bfbb0df: 6/6, 168 passed, 5 skipped, 1 failed (the fixed fps
 gate, 22.1fps), 48.3 min. Since then, targeted runs only (no full run, per the testing rule): fast
@@ -195,8 +203,8 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | Feathering | Done | Mandatory, not optional — raw mask edge softness measures 0.0% (D3) |
 | Face landmarks | Done | 10Hz, 8.93ms per call; per-frame was measured and rejected (§4.3) |
 | Colour measurement | Done | Skin-relative in LMS before the cube root (D6), adaptive sampling (D8) |
-| Recolour | Done | Multi-tone ramp, chroma from the target, ramp extended past the window (D9) |
-| Preset envelopes | **Approved by eye** | Anchor 0.368; jet and darkbrown bounded below by 8-bit sRGB (D9, §4.9). All eight judged on a real head; §8 will force one re-derivation |
+| Recolour | Done | Multi-tone ramp, chroma from the target, ramp extended past the window (D9). Window in raw space since §8 step 2 |
+| Preset envelopes | **Approved by eye** | Anchor 0.368; jet and darkbrown bounded below by 8-bit sRGB (D9, §4.9). All eight judged on a real head. §8 step 2 has landed, so they are owed one re-derivation (step 4); slope ~5% high until then |
 | Colour picker | Done | Opens unselected. No suggestion, no ordering, no verdict (D7, ADR 0005) |
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
@@ -549,10 +557,8 @@ is kept because it records why two of them sit where they do.
 **Nothing here is blocking.** The black blocks were accepted by eye. Decisions are in the
 handoff at the top.
 
-1. **SPEC §8 step 2: the fix.** Approach A: smooth `rawWindow` with the same `RANGE_SMOOTHING` and
-   `usableRange`, and feed it to `uRange`. Move `windowFit` onto raw samples against the raw
-   window. No preset value changes in this step, so the realised slope sits about 5% high until
-   step 4. Then stop.
+1. **Soak growth, confirm the cause** (reporter's item 3, after step 2): re-run the soak with the
+   session statistics table not rendered. Report only; no fix yet.
 2. **Step 3: measure, and stop.** `rendered.spec.ts` again, the six fixtures and both local clips.
    **Re-read the anchor number** from the smoothed raw span step 2 produces, and check
    `curly-blonde`'s clamp tracking.

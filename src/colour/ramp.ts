@@ -150,8 +150,16 @@ export interface HairTarget {
  * an envelope that a measurement can fix. Silver is exempt at 0.22; its reason
  * is beside the preset.
  *
- * 0.368 IS THE NORMALISED COLUMN OF SPEC SECTION 4.8, AND THAT IS THE ONE THE
- * SHADER DIVIDES BY.
+ * SINCE SECTION 8 STEP 2 (2026-09-17) THE SHADER DIVIDES BY THE RAW WINDOW.
+ *
+ * `uRange` is now the smoothed raw p5-p95, so the realised slope is
+ * `envelope width / raw window width`, and 0.368 renders at about 1.05 until
+ * step 4 re-derives the envelopes from the re-read raw anchor. D9's unit slope
+ * is decided as FRAME space. The paragraphs below are the state before step 2,
+ * kept because they are why the re-derivation is owed.
+ *
+ * 0.368 IS THE NORMALISED COLUMN OF SPEC SECTION 4.8, AND THAT WAS THE ONE THE
+ * SHADER DIVIDED BY.
  *
  * `uRange` comes from `hair.lightnessLow/High`, which are percentiles of the
  * D6-NORMALISED samples. Their mean across the four sound pigmented fixtures --
@@ -378,14 +386,14 @@ export interface HairTarget {
  * that lands on the same code is a flat block on screen and a pass in a float
  * test.
  *
- * THE ANCHOR IS CONDITIONAL ON THE SECTION 8 SPACE MISMATCH.
+ * THE ANCHOR WAS CONDITIONAL ON THE SECTION 8 SPACE MISMATCH, WHICH IS NOW FIXED.
  *
- * The shader compares a RAW pixel lightness against a NORMALISED window, so the
- * slope it realises is `envelope / normalised window` and 0.368 is that
- * normalised width. If section 8 is fixed the denominator becomes the raw width,
- * so these envelopes have to be re-derived -- by up to 11% on five fixtures and
- * 34% on curly-blonde. Fixing that item means redoing this one, and the widths
- * are not to be treated as settled until it is.
+ * The shader compared a RAW pixel lightness against a NORMALISED window, so the
+ * slope it realised was `envelope / normalised window` and 0.368 is that
+ * normalised width. Section 8 step 2 made the denominator the raw width, so
+ * these envelopes have to be re-derived -- by up to 11% on five fixtures and
+ * 34% on curly-blonde. That is step 4, and the widths are not settled until
+ * it lands.
  *
  * HUE CEILING TIGHTENS AS CHROMA RISES.
  *

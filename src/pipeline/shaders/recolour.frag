@@ -29,7 +29,9 @@ uniform sampler2D uMask;
 uniform sampler2D uRamp;
 
 // Lightness window the hair actually occupies: [p5, p95] of the measured
-// samples, widened if too narrow. See usableRange in src/colour/ramp.ts.
+// samples, widened if too narrow, smoothed. RAW lightness, the same space as
+// lab.x below (SPEC section 8 step 2); it was the D6-normalised window until
+// 2026-09-17. See usableRange in src/colour/ramp.ts.
 uniform vec2 uRange;
 // The ramp's slopes at its two ends: [dL/dt low, dC/dt low, dL/dt high, dC/dt high].
 // Uploaded with the ramp, on user input. See rampEndSlopes in src/colour/ramp.ts.

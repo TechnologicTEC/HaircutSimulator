@@ -275,11 +275,11 @@ export interface ColourStability {
   /**
    * Where the normalised window sits relative to the raw pixels, per edge.
    *
-   * `normalised edge - raw edge`. This is the SPEC section 8 mismatch as a
-   * number: the shader compares a raw pixel lightness against a window whose
-   * percentiles are normalised, so any gap between the two is the window sitting
-   * off the pixels. Positive means the window sits ABOVE them, which puts pixels
-   * low in the window and clamps the dark end harder than the bright one.
+   * `normalised edge - raw edge`: D6's skin residual as a distance. Until SPEC
+   * section 8 step 2 (2026-09-17) the shader compared a raw pixel against the
+   * normalised window, so this was also the window sitting off the pixels, and
+   * positive meant pixels sat low in the window. The render now uses the raw
+   * window, so this row describes the measurement and no longer the picture.
    *
    * Measured rather than derived from the width ratio. The ratio plus an assumed
    * window position would give this to within a few thousandths, and an estimate
@@ -1071,10 +1071,11 @@ export function useMirror(): {
                 // ratio of zero; averaging one in would drag the mean.
                 if (normWidth > 1e-4) widthRatioDist.push(rawWidth / normWidth);
 
-                // Each edge on its own, which is the section 8 mismatch stated
-                // as a distance: the shader compares a raw pixel against these
-                // normalised edges, so this is how far the window sits off the
-                // pixels it is being applied to.
+                // Each edge on its own: how far the normalised edges sit from
+                // the raw ones, which is D6's skin residual stated as a
+                // distance. Until section 8 step 2 this was also how far the
+                // render window sat off the pixels; the render now uses the raw
+                // edges, so it describes the measurement, not the picture.
                 offsetLowDist.push(colour.hair.lightnessLow - colour.rawWindow.low);
                 offsetHighDist.push(colour.hair.lightnessHigh - colour.rawWindow.high);
               }
@@ -1136,8 +1137,18 @@ export function useMirror(): {
 
             // The lightness window D9 maps from, smoothed. Widened first if the
             // hair has too little tonal variation to stretch a ramp across.
+            //
+            // RAW p5-p95, not the D6-normalised one (SPEC section 8, step 2).
+            // The shader compares each pixel's lightness straight off the frame
+            // against this window, so the window has to be in that space too.
+            // It was the normalised window until 2026-09-17, which put it off
+            // the pixels by the subject's skin residual (0.5-21.5% of its width
+            // on the six). The normalised percentiles are still measured and
+            // still drive the colour reading; they no longer reach the render.
+            // `hair != null` still gates it: an insufficient reading has no
+            // raw window either.
             if (colour?.hair != null) {
-              const measured = usableRange(colour.hair.lightnessLow, colour.hair.lightnessHigh);
+              const measured = usableRange(colour.rawWindow.low, colour.rawWindow.high);
               range =
                 range === null
                   ? measured

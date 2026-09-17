@@ -57,10 +57,15 @@ export interface ColourReading {
    * Present only when a render window is supplied. The window is smoothed and
    * therefore lags the hair, so the fraction clamped is not the 10% that p5-p95
    * implies by construction — it is whatever the lag makes it.
+   *
+   * RAW samples against the raw render window, the comparison the shader makes
+   * (SPEC section 8 step 2). Before that it compared normalised samples against
+   * the normalised window, which was internally consistent and blind to the
+   * space mismatch the render actually had.
    */
   readonly window: WindowFit | null;
   /**
-   * p5 and p95 of hair lightness WITHOUT the D6 division. Diagnostic only.
+   * p5 and p95 of hair lightness WITHOUT the D6 division.
    *
    * `hair.lightnessLow/High` are relative to the subject's own skin, which is
    * what D6 is for and what makes them incomparable between subjects as levels:
@@ -68,9 +73,9 @@ export interface ColourReading {
    * blonde's 0.213. This is the same percentiles off the raw frame, which is
    * the only form in which "how light is hair of this shade" has an answer.
    *
-   * Nothing renders from this and nothing thresholds on it. It is here to
-   * anchor preset lightness envelopes, the way §4.4 chroma anchored their
-   * chroma.
+   * SINCE SPEC SECTION 8 STEP 2 THE RENDER WINDOW IS BUILT FROM THIS, smoothed,
+   * because the shader compares raw pixel lightness against it. It is also the
+   * space the preset width anchor is stated in. Nothing thresholds on it.
    */
   readonly rawWindow: { low: number; high: number };
 }
@@ -102,8 +107,9 @@ export interface WindowFit {
    * only the p5 tails differing is an ordinary shaded side. The two need
    * separating before anything is built to fix either.
    *
-   * Normalised lightness, the same space as `low` and `high` below, so the
-   * three are directly comparable and there is no sign convention to misread.
+   * Raw lightness, the same space as `low` and `high` below and as the pixels
+   * the shader maps, so the three are directly comparable and there is no sign
+   * convention to misread.
    */
   readonly leftP5: number;
   readonly leftP50: number;
@@ -326,13 +332,12 @@ export function readColour(
   const normalised = normalisedSamples(hairSet, reference ?? skin.lms);
   const hair = clusterHair(normalised);
 
-  // The same window without the D6 division. Diagnostic only: nothing thresholds
-  // on it and nothing renders from it. It exists because "how light is real hair
-  // of this shade" is a question about absolute level, and the normalised window
-  // cannot answer it — see rawSamples.
-  const rawWindow = lightnessWindow(rawSamples(hairSet));
+  // The same window without the D6 division: what the render window is built
+  // from (smoothed, by the caller), because the shader compares raw pixels.
+  const raw = rawSamples(hairSet);
+  const rawWindow = lightnessWindow(raw);
 
-  // Sample positions, recovered in the same order normalisedSamples produced.
+  // Sample positions, recovered in the same slot order rawSamples produced.
   let fit: WindowFit | null = null;
   if (renderWindow !== undefined) {
     const lightness: number[] = [];
@@ -341,7 +346,7 @@ export function readColour(
       if (hairSet.data[slot * 4 + 3] <= 0.5) continue;
       us.push(slotUv(hairSet, slot).u);
     }
-    for (const sample of normalised) lightness.push(sample.L);
+    for (const sample of raw) lightness.push(sample.L);
     fit = windowFit(hairSet, lightness, us, renderWindow.low, renderWindow.high);
   }
 
