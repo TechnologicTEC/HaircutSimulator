@@ -21,7 +21,7 @@ section below.
 **Where it stopped:** SPEC §8 fix, **step 2 done, step 3 next.** Step 2 (2026-09-18) moved the
 shader onto the smoothed raw window and `windowFit` onto raw samples; results in SPEC §8 under
 "Step 2 result". No preset value changed, so the realised slope sits about 5% high until step 4.
-Item 3 of the reporter's list (the soak growth) follows step 2 and is recorded below when run.
+The soak growth that followed it is confirmed and not fixed (below).
 
 Before that: step 1
 (`rendered.spec.ts`) showed the shader's on-screen output matching `rampSample` within 1 sRGB code,
@@ -169,9 +169,33 @@ the gate first at 30.0fps.
 fps median 30.0-30.2 each minute (minimum 27.6, minute 5). **GL objects flat** (1,118 textures,
 ~30.9 MB estimated, 26 buffers, 27 framebuffers, 131 programs), so no GL leak. **React commit cost
 grows: 94.6, 71.0, 86.4, 110.9, 141.9 ms/s** by minute, and the trace agrees (script outside rAF
-118 -> 175 ms/s); JS heap 15.0 -> 46.7 MB. Candidate, not confirmed: `Distribution.percentile`
-copies and sorts every retained value, the view reads p50/p95 of many session distributions on
-every commit, and those grow for the whole session (to 20,000 values). Not fixed. GPU memory is
+118 -> 175 ms/s); JS heap 15.0 -> 46.7 MB.
+
+**Cause confirmed (2026-09-18): the session statistics table in the diagnostics panel.** Same
+soak, after §8 step 2, a control and then a run with only that table not rendered (a temporary
+edit, reverted):
+
+| Minute | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| React commits ms/s, control | 95.7 | 72.9 | 90.6 | 116.7 | **148.9** |
+| React commits ms/s, table off | 32.1 | 20.0 | 16.8 | 15.8 | **16.0** |
+| script outside rAF ms/s, control | 123 | 100 | 121 | 147 | 181 |
+| script outside rAF ms/s, table off | 45 | 30 | 30 | 30 | 25 |
+| heap MB (one reading each), control | 26.7 | 22.8 | 29.5 | 21.5 | 41.6 |
+| heap MB, table off | 31.2 | 21.1 | 13.9 | 23.6 | 24.9 |
+
+With the table off the React cost is a third of the control's at minute 1 and does not grow;
+the control reproduced the growth. The mechanism is the one suspected: each row's p50 and p95
+call `Distribution.percentile`, which copies and sorts every retained value (up to 20,000), for
+~33 rows, on every commit (3.6/s). fps held 29.6-30.3 median in both runs; the control's
+minute-5 minimum was 27.4. Heap readings are single points between GCs and do not settle the
+heap question alone. One instrument outlier: the table-off run's minute-1 GPU inference mean
+read 682ms, from one sample; every other minute read 14-18ms.
+
+**The table is shown in production.** The diagnostics panel, this table included, renders
+whenever the camera is running, with no build or flag gating; only the React Profiler numbers
+are development-only. So a real session pays this, and it grows for as long as the session
+runs. **Not fixed**, by instruction. GPU memory is
 not readable from a page; the texture figure is an estimate from texImage2D/texStorage2D sizes.
 
 **`rendered.spec.ts` window drift limit (0.5 codes).** Set before any drift was measured, as half an
@@ -557,8 +581,8 @@ is kept because it records why two of them sit where they do.
 **Nothing here is blocking.** The black blocks were accepted by eye. Decisions are in the
 handoff at the top.
 
-1. **Soak growth, confirm the cause** (reporter's item 3, after step 2): re-run the soak with the
-   session statistics table not rendered. Report only; no fix yet.
+1. **Decide the soak-growth fix** (cause confirmed: the diagnostics statistics table, shown in
+   production). Not started.
 2. **Step 3: measure, and stop.** `rendered.spec.ts` again, the six fixtures and both local clips.
    **Re-read the anchor number** from the smoothed raw span step 2 produces, and check
    `curly-blonde`'s clamp tracking.
@@ -567,8 +591,8 @@ handoff at the top.
    window widths. Silver takes option (b), 0.220 × anchor/0.368 holding 0.74, as decided in
    the handoff (width follows the re-read anchor). Report every floor against the values approved on 2026-09-16.
 4. **Step 5: judge by eye.** Silver is pass/fail only.
-5. **Not scheduled, measured 2026-09-17:** React commit cost grows with session length (sustained
-   run), and readback is ~3.8ms of an ~8.5ms loop body. Neither costs frames at 30fps today.
+5. **Not scheduled, measured 2026-09-17:** readback is ~3.8ms of an ~8.5ms loop body. It does
+   not cost frames at 30fps today.
 6. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
 7. **Start Studio.** Nothing exists yet; `src/studio/` and `server/` are empty. Read the
