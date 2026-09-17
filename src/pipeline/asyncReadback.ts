@@ -20,6 +20,24 @@
  * exactly the stall this exists to avoid.
  */
 
+/**
+ * Time spent inside `poll()` across every AsyncReadback on the page: the
+ * zero-timeout fence checks and the getBufferSubData copies. A frame-time
+ * instrument, read and reset by the render loop. It is already inside the
+ * `reduce`, `gather` and `colour` phases, so it is reported as a part of them,
+ * not beside them.
+ */
+let pollMs = 0;
+let copies = 0;
+
+/** Readback time and completed copies since the last call. */
+export function takeReadbackCost(): { ms: number; copies: number } {
+  const out = { ms: pollMs, copies };
+  pollMs = 0;
+  copies = 0;
+  return out;
+}
+
 interface Pending<M> {
   buffer: WebGLBuffer;
   fence: WebGLSync;
@@ -90,6 +108,7 @@ export class AsyncReadback<M> {
   poll(): ReadbackResult<M> | null {
     const { gl } = this;
     let updated = false;
+    const started = performance.now();
 
     while (this.pending.length > 0) {
       const head = this.pending[0];
@@ -106,6 +125,7 @@ export class AsyncReadback<M> {
 
         this.result = { data: this.scratch.subarray(0, head.floats), meta: head.meta };
         updated = true;
+        copies += 1;
 
         gl.deleteSync(head.fence);
         this.free.push(head.buffer);
@@ -119,6 +139,7 @@ export class AsyncReadback<M> {
       }
     }
 
+    pollMs += performance.now() - started;
     return updated ? this.result : null;
   }
 

@@ -57,11 +57,12 @@ happened, and it redirected the whole change.
 
 ## Two scopes: assertions, and the diagnostics
 
-**The gate is `mirror.spec.ts` and `display.spec.ts`. Two more specs assert but run in the full
-suite only: `displayIdentity.spec.ts` and `rendered.spec.ts`,** which hold a frozen frame for
-20s per fixture. The second compares on-screen output against `rampSample` on grey patches,
-and it is the instrument to reach for before believing any claim about what the recolour looks
-like. Every other spec contains zero `expect()` calls — they are diagnostic
+**The gate is `baselineFrameRate.spec.ts`, `mirror.spec.ts` and `display.spec.ts`. Two more
+specs assert but run in the full suite only: `displayIdentity.spec.ts` and `rendered.spec.ts`,**
+which hold a frozen frame for 20s per fixture, frozen on a frame with a face (`freezeOnFace`).
+The second compares on-screen output against `rampSample` on grey and coloured patches for
+chestnut and jet, and it is the instrument to reach for before believing any claim about what
+the recolour looks like. Every other spec contains zero `expect()` calls — they are diagnostic
 printers that generate the tables in `docs/SPEC.md` §4. `fullRunReporter.ts` names both lists,
 and a gate run prints which full-only assertions it skipped. **A new spec with an `expect()` goes
 on one of those two lists in the same change** — the gate list and `test:cam:fast` together, or
@@ -78,8 +79,9 @@ startup warmup call and proved nothing.
 
 | | Command | Covers | Time |
 |---|---|---|---|
-| Gate | `npm run test:cam:fast` | `mirror.spec.ts` + `display.spec.ts`, six fixtures | ~9 min |
-| Full | `npm run test:cam` | everything | ~39 min |
+| Gate | `npm run test:cam:fast` | `baselineFrameRate` + `display` + `mirror`, six fixtures | ~10 min |
+| Full | `npm run test:cam` | everything | ~48 min |
+| Sustained | `npm run test:cam:soak` | five minutes of chestnut, baseline fixture, report-only | ~6 min |
 
 `test:cam` keeps meaning the full run and the number that goes in commit messages. Renaming it
 to the fast subset would re-introduce exactly the drift the section below exists to stop.
@@ -512,6 +514,28 @@ against 29-31ms under load on the same fixture.
 
 Re-running the single failing test in isolation is weaker evidence than it looks: two tests are
 a lighter load than sixty-seven, so it can pass for a reason unrelated to the fix.
+
+### Where a frame's time goes: read the frame budget, not only `gpuInference`
+
+**GPU inference does not predict the frame rate on its own.** The fixed 24fps gate read 26.2fps
+at 24.1ms of inference and 22.1fps at 24.3ms; later the same test read 29.8fps at 26.6ms. So
+"the GPU is downclocked" is not an explanation until the rest of the frame has been looked at.
+
+`frameBudget` (src/mirror/frameBudget.ts, published as the `frameBudget` diagnostic) splits each
+loop interval into the loop body and the gap before the next iteration, the body into CPU stages
+(landmarks, inference, upload, pass1-3, reduce, gather, colour, and readback inside them), and
+reports GPU time per span and React commit cost beside it. The gap is where GC, React commits and
+style/layout land, and a page cannot time GC, so `tests/camera/frameBudget.ts` also takes a
+short Chrome trace and summarises the renderer main thread, the GPU process main thread and the
+compositors. The fixed gate prints both on every run, pass or fail, after it has measured.
+
+Baseline, idle machine, 30fps: interval 33.4ms = body ~8.5 + gap ~25. Of the body, readback is
+~4ms (inside `reduce`), landmarks ~3ms amortised. React commits ~90ms per second. GL object
+counts are flat over five minutes; React commit cost is not (95 -> 142ms/s), see PROGRESS.
+
+**The fixed gate runs first, in its own browser** (`baselineFrameRate.spec.ts`): the file name
+sorts first and the test launches a browser rather than using the worker's. That controls
+position; it does not control the machine.
 
 ### Never edit source while a run is in flight
 

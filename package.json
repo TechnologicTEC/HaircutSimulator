@@ -11,8 +11,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:cam": "playwright test",
-    "test:cam:fast": "playwright test mirror.spec.ts display.spec.ts",
+    "test:cam:fast": "playwright test baselineFrameRate.spec.ts display.spec.ts mirror.spec.ts",
     "test:cam:local": "playwright test -c playwright.local.config.ts",
+    "test:cam:soak": "playwright test -c playwright.soak.config.ts",
     "vendor": "node scripts/vendor-mediapipe.mjs"
   },
   "dependencies": {

@@ -20,11 +20,12 @@ section below.
 
 **Where it stopped:** SPEC §8 fix, **step 1 done and hardened, step 2 next.** Step 1
 (`rendered.spec.ts`) showed the shader's on-screen output matching `rampSample` within 1 sRGB code,
-both extensions included. Before step 2, checks were tightened (2026-09-17): the identity spec
-freezes only on a frame with a face and fails clearly if none appears, the rendered spec covers
-coloured input and jet, and `?coverall=1` is dev only. **Open before step 2: the absolute 24fps
-gate fails on `thick-straight-dark` on unchanged code** (below). Step 2 is the fix itself: feed the shader a smoothed *raw* window. The plan is in SPEC §8
-under "The fix: plan". Each step is its own commit and its own stop.
+both extensions included. Before step 2, the checks around it were tightened (2026-09-17): the
+identity and rendered specs freeze only on a frame with a face, the rendered spec covers coloured
+input and jet, `?coverall=1` is dev only, the fixed 24fps gate runs first in a fresh browser, and a
+frame-time breakdown and a sustained run exist. Step 2 is the fix itself: feed the shader a
+smoothed *raw* window. The plan is in SPEC §8 under "The fix: plan". Each step is its own commit
+and its own stop.
 
 **Decisions in force, all made by the reporter on a real head or on the numbers:**
 
@@ -47,18 +48,37 @@ to the reporter before anything is applied.
 
 **Known gaps, stated so a pass is not over-read:**
 
-- **The D12 skin-path check now freezes on a face.** `displayIdentity.spec.ts` was flaky by
-  construction: whether the frozen frame had a face depended on when it froze (3 of 6 fixtures in
-  the 2026-09-17 baseline, 6 of 6 in the next run, same code). `freezeOnFace` in
-  `displayHarness.ts` freezes after a live face, waits out the 2s face hold, requires the face on
-  4 consecutive readouts of the frozen frame, and otherwise resumes and retries; after 60s it
-  fails with a message naming the cause. Any sampling block with no face still fails too.
-  **Three consecutive six-fixture runs: 18/18 passed, a face at 48 of 48 samples every time, and
-  every fixture froze on its first attempt** - so the retry path has never actually run. No-face
-  plant (`?landmarks=off`): 6/6 failed at the 60s timeout, "the landmarker never reported a face
-  on the live stream". **Not shown:** that a face on the frozen frame now lets the D6 skin plant
-  be caught on `curly-blonde` and `long-brown`, which were never caught because they never had a
-  face when it was planted.
+- **The D12 skin-path check freezes on a face, and now catches the skin plant on all six.**
+  `freezeOnFace` (`displayHarness.ts`) waits until the face is tracked live (a new face area on 3
+  consecutive readouts), freezes, waits out the 2s face hold, requires the face on 4 consecutive
+  readouts of the frozen frame, runs the caller's settle, and requires the face again on 11
+  readouts (longer than the hold). Any miss resumes the stream and retries; after 90s it fails
+  naming the cause. Any sampling block with no face still fails too.
+  - **Final helper, three consecutive six-fixture runs of the identity and rendered specs: 36/36**,
+    face 48/48 in every identity run; 2 of 36 freezes needed a retry, both natural.
+  - The settle re-check exists because an intermediate version confirmed a face on `dark-blonde`
+    and then had none at 48 of 48 samples after the settle: the landmarker can drop a face on a
+    frozen frame it has already found one in.
+  - **Skin-reference plant (skin mask flipped whenever the view is unmirrored, `oval` branch):
+    caught 6/6**, face 48/48 on every fixture. `windowOffsetLow` shift / SE: `thick-straight-dark`
+    6.59e-3 / 7.0e-4, `thin-receding-grey` 1.85e-3 / 2.0e-4, `dark-blonde` 1.83e-3 / 2.0e-4,
+    `blonde` 2.08e-2 / 2.2e-3, **`curly-blonde` 4.47e-2 / 4.7e-3, `long-brown` 5.24e-3 / 5.6e-4**
+    - the two that had never been caught, because they never had a face when it was planted.
+  - **No face on the first freeze only (plant: the first freeze paints one plain grey frame):**
+    the retry recovers on all six, each on the 2nd or 3rd freeze, face 48/48 afterwards. With the
+    final helper, 5 passed and `thick-straight-dark` failed the identity comparison itself, not the
+    freeze: `windowOffsetLow` toggle |d| 2.29e-5 against a limit of 2.10e-5 (4 SE), control 7.3e-7.
+    That is noise at 4.4 SE, 300x below the skin plant's 6.59e-3 on that fixture, and it is the
+    autocorrelation weakness SPEC D12 already records; the tolerance is unchanged. Before the
+    tracked-live condition, the same plant left `long-brown` failing after ten freezes.
+  - No-face plant (`?landmarks=off`): 6/6 failed at the then 60s timeout, "the landmarker never
+    reported a face on the live stream". Not re-run with the final helper; that path never sees
+    a face, so the changed lines are not reached, and it now fails at 90s instead.
+  - **A plant that did not run, caught by a probe.** The first "blank first freeze" plant filled
+    the canvas outside its animation-frame painter, and the fill never reached the stream: the
+    frozen frame's screen centre read 153,146,136 (sd 33), not grey. That run's retries were
+    natural ones. The plant now paints inside the painter, and the probe read 128,128,128 (sd 0.0)
+    with no face. A plant proves nothing until something shows it executed.
 - **The rendered check covers chestnut and jet, on 15 greys and 15 coloured patches.** Other
   presets are still unchecked. Coloured input arrives exactly as painted (sd 0.0). Under
   `coverall` the output depends on input only through its L, so the coloured row tests the
@@ -66,34 +86,66 @@ to the reporter before anything is applied.
 - **The "after the fix" slope column in SPEC §8 used per-reading raw width** as a stand-in for the
   smoothed raw span the fix will produce. The same gap is why the 0.349 anchor is provisional.
 
-**The absolute 24fps gate fails on `thick-straight-dark`, on unchanged code, with the
-screensaver off.** The same test, three conditions:
+**The fixed 24fps gate: the slow state did not recur, so which stage grows in it is still
+unmeasured.** The 22fps readings (22.1 in the full run, 22.0 in fast-gate order) came with 24-26ms
+of GPU inference, but so did a 26.2fps fresh reading, so inference alone does not explain them.
+A frame budget was added (`src/mirror/frameBudget.ts`, report-only): each loop interval =
+previous loop body + gap before the next iteration, the body split into CPU stages, GPU time per
+span (inference, upload, pass1-3, reduce, gather), readback inside the body, React commit cost,
+and a 4s Chrome trace of the renderer main thread, GPU main thread and compositors for GC and the
+rest. Ten instrumented runs on `thick-straight-dark`, five fresh and five as the 14th test in
+fast-gate order, one pair of them straight after a five-minute sustained run:
 
-| Where it ran | fps | `gpuInference` |
+| Mean [range] | fresh (5) | 14th (5) |
 |---|---|---|
-| full `test:cam`, 25th test on that fixture (screensaver not guarded) | **22.1** | 24.3ms (relative test just before) |
-| alone, first page load in a fresh browser | 26.2 | 24.1ms |
-| fast-gate order (`display` + `mirror` on that fixture), 14th test | **22.0** | 26.3ms |
+| fps | 30.00 [29.7-30.2] | 30.08 [29.8-30.3] |
+| GPU inference ms | 13.6 [11.8-15.6] | 17.0 [13.7-**26.6**] |
+| interval ms = body + gap | 33.36 = 8.51 + 24.85 | 33.58 = 9.22 + 24.37 |
+| landmarks (CPU, amortised) | 3.14 [2.97-3.31] | 3.89 [3.24-6.25] |
+| reduce, of which readback | 3.73, 3.81 | 3.72, 3.84 |
+| React commits ms/s | 87.6 | 89.7 |
+| renderer main busy ms/s (rAF / script outside rAF) | 385 (261 / 97) | 394 (270 / 99) |
+| GC ms/s | 2.5 | 1.8 |
+| GPU process main busy ms/s | 233 | 252 [239-291] |
 
-It passes only when it runs first, which is trap 6: the gate is measured late in a browser, where
-the GPU has been under load. In the fast-gate order the mask-only view measured 21.2fps on the same
-page, so the whole pipeline is slow there, not the recolour. The dev-path `src/` is unchanged since
-833c6c2, when the fast gate passed 79/79, so this points at machine state, not code. **It is not
-caught by the throttle skip:** that fires at `gpuInference` >= 30ms, and here 24-26ms already
-gives 22fps. Consequence: `test:cam:fast`, now the default check, fails on this fixture as things
-stand. The gate prints `[fps-gate]` on pass as well as failure since 2026-09-17, so a new threshold
-can be calibrated from its own output. Nothing changed; a decision is needed.
+Every run passed at 29.7-30.3fps. **One 14th-position run had 26.6ms inference and held
+29.8fps**, so inference is not what sets the frame rate. The control, the committed code at the
+14th position, read 30.0fps too: the earlier 22fps was the machine's state at that time, not the
+code and not the instrument. No stage grows between fresh and 14th in this state beyond
+run-to-run spread. The gate prints the budget and trace on every run now, so the next slow
+occurrence will say where the time went.
 
-**`rendered.spec.ts` window drift limit (0.5 codes): chosen, not calibrated.** It was set in
-833c6c2 before any drift had been measured (that commit then measured at most 0.052), as half an
-8-bit step, so window movement alone cannot account for a whole-code disagreement. 66 readings
-since: median 0.003, p95 0.059, max 0.418 - the only one above 0.1, `dark-blonde` in the baseline.
-SPEC §8 step 1 has the per-fixture table and why the brightest patches amplify it.
+What the budget shows regardless: at 30fps the loop body is ~8.5ms and the rest of the 33.3ms is
+waiting for the next camera frame. **Readback is ~3.8ms per frame, nearly half the body**, inside
+`reduce`: the per-frame 1x1 MaskStats readback's `getBufferSubData`, 45 copies/s. React commits
+cost ~90ms per second.
 
-**Suite state.** Full `test:cam` at bfbb0df, 2026-09-17: 6/6, 168 passed, 5 skipped, 1 failed (the
-fps gate above), 48.3 min. After the changes, targeted runs only: `displayIdentity.spec.ts` +
-`rendered.spec.ts` 3x on all six, 36/36; `display.spec.ts` 6/6; fast-gate specs on
-`thick-straight-dark` 13 passed, 1 failed (the fps gate). Unit tests 52 passed.
+**The fixed gate now runs first, in a fresh browser** (`baselineFrameRate.spec.ts`, moved out of
+`mirror.spec.ts`, unchanged apart from where it runs): the file sorts first and the test launches
+its own browser. Threshold unchanged. Fast gate after the move: 6/6, 79 passed, 5 skipped, 9.9 min,
+the gate first at 30.0fps.
+
+**Sustained run, report-only** (`npm run test:cam:soak`, five minutes of chestnut on the baseline):
+fps median 30.0-30.2 each minute (minimum 27.6, minute 5). **GL objects flat** (1,118 textures,
+~30.9 MB estimated, 26 buffers, 27 framebuffers, 131 programs), so no GL leak. **React commit cost
+grows: 94.6, 71.0, 86.4, 110.9, 141.9 ms/s** by minute, and the trace agrees (script outside rAF
+118 -> 175 ms/s); JS heap 15.0 -> 46.7 MB. Candidate, not confirmed: `Distribution.percentile`
+copies and sorts every retained value, the view reads p50/p95 of many session distributions on
+every commit, and those grow for the whole session (to 20,000 values). Not fixed. GPU memory is
+not readable from a page; the texture figure is an estimate from texImage2D/texStorage2D sizes.
+
+**`rendered.spec.ts` window drift limit (0.5 codes).** Set before any drift was measured, as half an
+8-bit step. Readings before freezing on a face (66): median 0.003, p95 0.059, max 0.418
+(`dark-blonde`). Freezing on a face (84 readings across the helper versions, 36 with the final
+one): median 0.007, p95 0.080, max 0.218 (`blonde`); final helper alone max 0.136. Per fixture in
+SPEC §8 step 1. **Proposed, not applied: keep 0.5, as a calibrated value rather than a chosen
+one.** It is 2.3x the largest face-frozen reading and above all 150 readings, while an 8-bit step
+is still twice it.
+
+**Suite state.** Full `test:cam` at bfbb0df: 6/6, 168 passed, 5 skipped, 1 failed (the fixed fps
+gate, 22.1fps), 48.3 min. Since then, targeted runs only (no full run, per the testing rule): fast
+gate 6/6, 79 passed, 5 skipped; `displayIdentity.spec.ts` + `rendered.spec.ts` with the final
+helper, 3 x 6, 36/36; plant runs as listed above. Unit tests 52 passed.
 
 ---
 
@@ -128,12 +180,16 @@ file's own size.
 **Test suites.**
 
 - `npm test` — 52 unit tests, ~2s. Colour maths, ramp construction, mask handling, fps meter.
-- `npm run test:cam:fast` — the gate. 6 fixtures, `mirror.spec.ts` and `display.spec.ts` (D12
-  handedness), ~10min, 79 passed / 5 skipped. **Not every assertion:** `displayIdentity.spec.ts`
+- `npm run test:cam:fast` — the gate, and the default check. 6 fixtures,
+  `baselineFrameRate.spec.ts` (the fixed 24fps gate, first, in its own browser), `display.spec.ts`
+  (D12 handedness) and `mirror.spec.ts`, ~10min, 79 passed / 5 skipped. **Not every assertion:** `displayIdentity.spec.ts`
   (the D12 display-only check, a 20s frozen frame per fixture) runs in the full suite only, and
   the gate's summary line names it as not run. Same for `rendered.spec.ts` (§8 step 1: the
   shader's on-screen output against `rampSample`).
-- `npm run test:cam` — full run, ~39min. Also regenerates the SPEC §4 diagnostic tables.
+- `npm run test:cam` — full run, ~48min. Also regenerates the SPEC §4 diagnostic tables. Run
+  only when a step is about to be marked done, and announced first.
+- `npm run test:cam:soak` — **not a gate.** Five minutes of chestnut on the baseline fixture,
+  printing fps, the frame budget, GL object counts, the JS heap and a trace every minute.
 - `npm run test:cam:local` — **not a gate.** Two clips from the developer's own 1080p webcam,
   run on demand *after* the six pass. `-- --project=static` or `--project=motion` for one.
   Prints session distributions with p50/p95 and per-side window percentiles; the latest-reading
@@ -457,9 +513,6 @@ is kept because it records why two of them sit where they do.
 **Nothing here is blocking.** The black blocks were accepted by eye. Decisions are in the
 handoff at the top.
 
-0. **Decide on the absolute 24fps gate** (handoff, above). It fails on `thick-straight-dark` in
-   the fast gate on unchanged code, so the default check is red until it is recalibrated,
-   re-scoped, or the machine state is explained.
 1. **SPEC §8 step 2: the fix.** Approach A: smooth `rawWindow` with the same `RANGE_SMOOTHING` and
    `usableRange`, and feed it to `uRange`. Move `windowFit` onto raw samples against the raw
    window. No preset value changes in this step, so the realised slope sits about 5% high until
@@ -472,9 +525,11 @@ handoff at the top.
    window widths. Silver takes option (b), 0.220 × anchor/0.368 holding 0.74, as decided in
    the handoff (width follows the re-read anchor). Report every floor against the values approved on 2026-09-16.
 4. **Step 5: judge by eye.** Silver is pass/fail only.
-5. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
+5. **Not scheduled, measured 2026-09-17:** React commit cost grows with session length (sustained
+   run), and readback is ~3.8ms of an ~8.5ms loop body. Neither costs frames at 30fps today.
+6. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
-6. **Start Studio.** Nothing exists yet; `src/studio/` and `server/` are empty. Read the
+7. **Start Studio.** Nothing exists yet; `src/studio/` and `server/` are empty. Read the
    `gpu-budget` and `privacy-boundary` skills first.
 
 **Parked or dropped, so they are not picked up by accident:** the extension bound is dropped.

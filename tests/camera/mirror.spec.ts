@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { FIXTURES, actualBytes, expectedBytes, fixtureExists } from './fixtures';
 import type { Fixture } from './fixtures';
+import { THROTTLED_INFERENCE_MS, medianFps } from './frameRate';
 
 /**
  * Mirror mode against the camera fixtures.
@@ -72,10 +73,6 @@ async function diagNumber(page: Page, name: string): Promise<number> {
  * position both cancel.
  */
 
-/** One 1s window can catch a stall; the median of five will not. Measured: */
-const FPS_SAMPLES = 5;
-const FPS_SAMPLE_GAP_MS = 600;
-
 /** Past the switch transient. FpsMeter's window is 1000ms. */
 const SETTLE_BEFORE_SAMPLE_MS = 2500;
 
@@ -102,15 +99,6 @@ const FPS_RATIO_FLOOR = 0.9;
 const FPS_RATIO_FLOOR_THROTTLED = 0.75;
 
 /**
- * Inference time above which the machine is treated as downclocked.
- *
- * Clean readings measured 12.2-20.9ms and degraded ones 33-37ms, with well
- * behaved ratios still at 26.4 and 26.9ms. 30 sits in the gap. Timer queries
- * being unavailable counts as throttled: unknown is not the same as fine.
- */
-const THROTTLED_INFERENCE_MS = 30;
-
-/**
  * How far the two mask readings may disagree before the ratio is not trusted.
  *
  * The bracket exists to cancel a linear drift, and it can only do that while
@@ -124,24 +112,6 @@ const THROTTLED_INFERENCE_MS = 30;
  * defect. Every settled reading was within 3%.
  */
 const BRACKET_SPREAD_MAX = 0.1;
-
-/**
- * Median of several frame-rate readings.
- *
- * The readout is a 1s rolling window, so a single read is one window and a
- * single GC pause inside it moves the number several fps. Mask-view readings of
- * 16.1, 17.6 and 18.4fps appeared among otherwise clean 30fps runs before this
- * was added; the median removes them without hiding a sustained drop.
- */
-async function medianFps(page: Page): Promise<number> {
-  const samples: number[] = [];
-  for (let i = 0; i < FPS_SAMPLES; i++) {
-    samples.push(await diagNumber(page, 'fps'));
-    if (i < FPS_SAMPLES - 1) await page.waitForTimeout(FPS_SAMPLE_GAP_MS);
-  }
-  samples.sort((a, b) => a - b);
-  return samples[Math.floor(samples.length / 2)];
-}
 
 /**
  * Poll a diagnostic until it reports a usable value, and say what was seen.
@@ -698,54 +668,4 @@ test('the measurement describes the person, not the result', async ({ page }) =>
     `measured chroma differs by ${chromaGap.toFixed(3)} between the most and least saturated ` +
       'targets. The sampler is reading the recoloured output.',
   ).toBeLessThan(0.05);
-});
-
-test('holds the frame rate gate on the baseline fixture', async ({ page }) => {
-  const fixture = currentFixture();
-  test.skip(fixture.baseline !== true, 'The frame-rate gate is stated against the baseline clip.');
-
-  await runMirror(page, 5000);
-
-  const delegate = await diag(page, 'delegate');
-  test.skip(
-    delegate !== 'GPU',
-    `Delegate fell back to ${delegate}. The frame-rate gate is meaningless under a software ` +
-      'rasteriser — it would report a failure about the environment rather than the code.',
-  );
-
-  const fps = await medianFps(page);
-  const inferenceRaw = await diag(page, 'gpuInference');
-  const inference = Number.parseFloat(inferenceRaw);
-  const throttled = !Number.isFinite(inference) || inference >= THROTTLED_INFERENCE_MS;
-  // Printed on pass as well as failure, so the gate emits its own calibration
-  // data (camera-testing skill: calibrate a gate from what the gate emits).
-  // eslint-disable-next-line no-console
-  console.log(
-    `[fps-gate] ${fixture.name} fps ${fps.toFixed(1)} inference ${inferenceRaw} ` +
-      `${throttled ? 'throttled: 24fps not evaluated' : 'evaluated against 24'}`,
-  );
-
-  // Thresholds from the camera-testing skill, measured at 640x480.
-  //
-  // This one is genuinely absolute — it is the claim that the pipeline runs at
-  // camera rate at all, which no relative measurement can make. So it is the
-  // assertion most exposed to a downclocked GPU, and the 24fps half is stated
-  // only when the environment can deliver it. The hard floor always applies:
-  // a collapse to single figures is a real fault in any environment.
-  expect(fps, `${fps.toFixed(1)}fps is below the hard failure threshold`).toBeGreaterThan(15);
-
-  if (throttled) {
-    // Visible rather than silent. A skipped assertion that nobody is told about
-    // is how a gate quietly stops protecting anything.
-    // eslint-disable-next-line no-console
-    console.log(
-      `[${currentFixture().name}] absolute 24fps gate NOT evaluated: GPU inference ` +
-        `${Number.isFinite(inference) ? `${inference.toFixed(1)}ms` : 'unavailable'} ` +
-        `(>= ${THROTTLED_INFERENCE_MS}ms means downclocked). Measured ${fps.toFixed(1)}fps. ` +
-        'The relative per-fixture gate still ran.',
-    );
-    return;
-  }
-
-  expect(fps, `${fps.toFixed(1)}fps is below the 24fps gate`).toBeGreaterThanOrEqual(24);
 });

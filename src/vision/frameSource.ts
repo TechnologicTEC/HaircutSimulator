@@ -42,6 +42,12 @@ export type FrameTiming = 'video-frame' | 'animation-frame' | 'animation-frame-u
 
 export interface FrameSource {
   readonly timing: FrameTiming;
+  /**
+   * Clock callbacks so far, including the ones a guarded clock skipped because
+   * the video had not moved. Against the loop's own count this separates "the
+   * page is waiting for camera frames" from "the page is not getting ticks".
+   */
+  readonly ticks: number;
   stop(): void;
 }
 
@@ -51,16 +57,21 @@ export function onEachVideoFrame(
   clock: FrameClock = DEFAULT_CLOCK,
 ): FrameSource {
   let stopped = false;
+  let ticks = 0;
 
   if (clock === 'video' && hasVideoFrameCallback(video)) {
     let handle = video.requestVideoFrameCallback(function tick(): void {
       if (stopped) return;
+      ticks += 1;
       handle = video.requestVideoFrameCallback(tick);
       onFrame();
     });
 
     return {
       timing: 'video-frame',
+      get ticks() {
+        return ticks;
+      },
       stop: () => {
         stopped = true;
         video.cancelVideoFrameCallback(handle);
@@ -74,6 +85,7 @@ export function onEachVideoFrame(
 
   const tick = (): void => {
     if (stopped) return;
+    ticks += 1;
     handle = requestAnimationFrame(tick);
     if (guarded) {
       if (video.currentTime === lastVideoTime) return;
@@ -86,6 +98,9 @@ export function onEachVideoFrame(
 
   return {
     timing: guarded ? 'animation-frame' : 'animation-frame-unguarded',
+    get ticks() {
+      return ticks;
+    },
     stop: () => {
       stopped = true;
       cancelAnimationFrame(handle);

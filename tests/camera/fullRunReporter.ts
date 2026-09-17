@@ -46,9 +46,11 @@ const ALL_SPECS = readdirSync(dirname(fileURLToPath(import.meta.url)))
 /**
  * The gate: exactly what `test:cam:fast` runs. Sorted.
  *
- * `display.spec.ts` (D12 handedness) joined `mirror.spec.ts` here.
+ * `display.spec.ts` (D12 handedness) joined `mirror.spec.ts` here, and
+ * `baselineFrameRate.spec.ts` (the fixed 24fps gate, moved out of
+ * mirror.spec.ts to run first in a fresh browser) joined after.
  */
-const GATE_SPECS = ['display.spec.ts', 'mirror.spec.ts'];
+const GATE_SPECS = ['baselineFrameRate.spec.ts', 'display.spec.ts', 'mirror.spec.ts'];
 
 /**
  * Spec files that ASSERT but run in the full suite only, because they are slow.

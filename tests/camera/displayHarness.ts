@@ -139,15 +139,38 @@ const READOUT_MS = 250;
 /** Consecutive readouts a face must be present at, on the frozen frame, to count as found. */
 const FACE_CONFIRM_READOUTS = 4;
 
+/** Consecutive readouts with a new face area, on the live stream, before freezing. */
+const LIVE_FACE_READOUTS = 3;
+
 /** Time given to the clip to move on after a frozen frame turned out to have no face. */
 const RESUME_MS = 1500;
 
-/** How long to keep trying before failing. Each attempt costs about 6s. */
-export const FACE_TIMEOUT_MS = 60_000;
+/**
+ * Readouts the face must survive after the settle. Longer than the face hold,
+ * so a face lost just before the check cannot read as present.
+ */
+const FACE_RECHECK_READOUTS = Math.ceil(FACE_HOLD_MS / READOUT_MS) + 3;
 
 /**
- * Freeze the stream on a frame the landmarker finds a face in, or fail saying
- * that it could not.
+ * How long to keep trying before failing. An attempt costs about 6s, plus the
+ * caller's settle when the face survives the first check, so this allows at
+ * least two settled attempts at the specs' 20s settle.
+ */
+export const FACE_TIMEOUT_MS = 90_000;
+
+/** True if a face is reported on `readouts` consecutive readouts. */
+async function faceThroughout(page: Page, readouts: number): Promise<boolean> {
+  for (let i = 0; i < readouts; i++) {
+    if ((await diag(page, 'faceAreaPx')) === '') return false;
+    await page.waitForTimeout(READOUT_MS);
+  }
+  return true;
+}
+
+/**
+ * Freeze the stream on a frame the landmarker finds a face in, let the
+ * measurements settle on it, and confirm the face is still there -- or fail
+ * saying why not.
  *
  * Whether a frozen frame has a face depended on the moment it froze: the D12
  * identity check had one on 3 of 6 fixtures in one run and 6 of 6 in the next,
@@ -156,38 +179,59 @@ export const FACE_TIMEOUT_MS = 60_000;
  *
  * A face on the live stream is only a hint -- the frame that freezes is a few
  * frames later, and `faceAreaPx` is held for FACE_HOLD_MS after the detector
- * loses a face. So the face is confirmed after the freeze, once the hold has
- * run out: anything reported then was found on the frozen frame itself. If it
- * was not, the stream is resumed and the next face is tried.
+ * loses a face. So it waits for the face to be tracked live (a new area on
+ * consecutive readouts), freezes, and confirms the face after the hold has
+ * run out: anything reported then was found on the frozen frame itself.
+ *
+ * The landmarker can also lose a face on a frozen frame it found one in,
+ * seconds later: `dark-blonde` confirmed a face, then had none at 48 of 48
+ * samples after the settle. So the settle happens here, and the face is
+ * checked again after it, over longer than the hold. Either miss resumes the
+ * stream and tries the next face.
  *
  * Returns how many freezes it took.
  */
-export async function freezeOnFace(page: Page, timeoutMs = FACE_TIMEOUT_MS): Promise<number> {
+export async function freezeOnFace(
+  page: Page,
+  settleMs: number,
+  timeoutMs = FACE_TIMEOUT_MS,
+): Promise<number> {
   const deadline = Date.now() + timeoutMs;
   let attempts = 0;
   let seenLive = false;
+  let lostAfterSettle = 0;
+  let previous = '';
+  let fresh = 0;
   while (Date.now() < deadline) {
-    if ((await diag(page, 'faceAreaPx')) === '') {
+    // Freeze only while the face is being tracked, not on one detection: a
+    // held face repeats its last area, a tracked one reports a new area each
+    // readout. After tracking was lost, freezing on the first new detection
+    // failed ten times running on long-brown.
+    const area = await diag(page, 'faceAreaPx');
+    fresh = area !== '' && area !== previous ? fresh + 1 : 0;
+    previous = area;
+    if (fresh < LIVE_FACE_READOUTS) {
       await page.waitForTimeout(READOUT_MS);
       continue;
     }
     seenLive = true;
     attempts += 1;
+    fresh = 0;
     await freezeCamera(page);
     await page.waitForTimeout(FACE_HOLD_MS + 2 * READOUT_MS);
-    let confirmed = 0;
-    while (confirmed < FACE_CONFIRM_READOUTS && (await diag(page, 'faceAreaPx')) !== '') {
-      confirmed += 1;
-      await page.waitForTimeout(READOUT_MS);
+    if (await faceThroughout(page, FACE_CONFIRM_READOUTS)) {
+      await page.waitForTimeout(settleMs);
+      if (await faceThroughout(page, FACE_RECHECK_READOUTS)) return attempts;
+      lostAfterSettle += 1;
     }
-    if (confirmed === FACE_CONFIRM_READOUTS) return attempts;
     await page.evaluate(() => window.__unfreezeCamera?.());
     await page.waitForTimeout(RESUME_MS);
   }
   throw new Error(
     `No face on a frozen frame within ${timeoutMs / 1000}s: ` +
       (seenLive
-        ? `${attempts} freeze(s) tried, and the face was lost on every frozen frame.`
+        ? `${attempts} freeze(s) tried, ${lostAfterSettle} of them lost the face during the settle, ` +
+          'the rest on freezing.'
         : 'the landmarker never reported a face on the live stream.') +
       ' The D6 skin sample runs only with a face, so this check cannot run.',
   );

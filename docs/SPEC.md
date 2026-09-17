@@ -1346,13 +1346,37 @@ Without the plant, the spec passes on all six.
 
 **What that leaves uncovered:** a skin-path bug is caught only on runs where the frozen frame has
 a face. **Closed 2026-09-17 by freezing only on a face** (`freezeOnFace`, `displayHarness.ts`):
-the face must be reported on four consecutive readouts after the 2s hold has run out, so it was
-found on the frozen frame itself; otherwise the stream resumes and it retries, failing after 60s
-with the cause named. Every sampling block must still have a face, for the case the landmarker
-loses one on a frame it found one in. Three consecutive six-fixture runs: 18/18 with a face at 48
-of 48 samples, each fixture on its first freeze. A no-face plant fails 6/6 at the timeout. The
-skin plant has not been re-run under it, so `curly-blonde` and `long-brown` have still never been
-shown to catch it.
+it freezes only while the face is tracked live (a new face area on three consecutive readouts),
+and the face must then be reported on four consecutive readouts after the 2s hold has run out, so
+it was found on the frozen frame itself. The settle happens inside it, and the face is checked
+again afterwards over longer than the hold, because the landmarker can drop a face on a frozen
+frame it has already found one in (`dark-blonde`, 0 of 48 samples after a confirmed face). Any
+miss resumes the stream and retries, failing after 90s with the cause named. Every sampling block must still have a face, for the case the
+landmarker loses one on a frame it found one in. A no-face plant fails 6/6 at the timeout.
+
+**The skin plant, re-run under it: caught on all six** (2026-09-17), face 48/48 on each.
+`windowOffsetLow` shift and SE:
+
+| Fixture | shift | SE | result |
+|---|---|---|---|
+| `thick-straight-dark` | 6.59e-3 | 7.0e-4 | caught |
+| `thin-receding-grey` | 1.85e-3 | 2.0e-4 | caught |
+| `dark-blonde` | 1.83e-3 | 2.0e-4 | caught |
+| `blonde` | 2.08e-2 | 2.2e-3 | caught |
+| `curly-blonde` | 4.47e-2 | 4.7e-3 | **caught**, first time |
+| `long-brown` | 5.24e-3 | 5.6e-4 | **caught**, first time |
+
+The retry was shown by planting one plain grey frame on the first freeze: all six recovered on
+the 2nd or 3rd freeze with a face at 48 of 48 samples. (A first version of that plant filled the
+canvas outside its painter and never reached the stream; a screenshot probe showed the frozen
+frame was not grey, and the plant was moved into the painter.) With the final helper,
+`thick-straight-dark` then failed the comparison on noise, 2.29e-5 against a 4 SE limit of
+2.10e-5 with a control of 7.3e-7: the autocorrelation weakness described above, at 4.4 SE and
+300x below the skin plant on that fixture. Final helper, unplanted, three six-fixture runs: 18/18
+identity checks with a face at 48 of 48 samples. Before the
+tracked-live condition existed, the same plant left `long-brown` failing after ten freezes: once
+the grey frame had reset tracking, freezing on the first new detection landed on frames where the
+face was not tracked.
 
 **Detection limit:** an effect below roughly 4 SE — about 1e-4 of offset on the jittery
 fixtures, anything at all on the bit-identical ones — would pass, and so would any effect on a
@@ -1763,16 +1787,27 @@ part of what the project demonstrates.
     patches), then confirmed by two more runs (maximum 1). The window-stability check bounds
     the change in the *expected output* between the window read before and after the
     screenshot, ≤ 0.5 codes. Measured: at most 0.052 codes.
-  - **The 0.5-code drift limit is chosen, not calibrated.** It predates the measurement above. It
+  - **The 0.5-code drift limit was chosen, not calibrated.** It predates the measurement above. It
     is half an 8-bit step: window movement alone then cannot explain a whole-code disagreement.
-    Readings since (2026-09-17, 66 of them, chestnut and jet), maximum per fixture:
-    `thick-straight-dark` 0.050, `thin-receding-grey` 0.016, `dark-blonde` **0.418**, `blonde`
-    0.099, `curly-blonde` 0.048, `long-brown` 0.026; median 0.003, p95 0.059, one reading above
-    0.1. The 0.418 came from a window move of 0.0002 (low) and 0.0007 (high). The sensitivity
-    of the expected output to the window grows with |t|, so the brightest patches (t = 2.1 on
-    `dark-blonde`) amplify a tiny move the most. Why the window moved on that frozen frame is
-    not established; the rendered spec does not freeze on a face, and that frame's face state
-    was not recorded.
+    The sensitivity of the expected output to the window grows with |t|, so the brightest patches
+    (t = 2.1 on `dark-blonde`) amplify a tiny move the most: the largest reading came from a
+    window move of 0.0002 (low) and 0.0007 (high). Maximum drift per fixture, codes:
+
+    | Fixture | not frozen on a face (66) | on a face, first helper (36) | intermediate (12) | final helper (36) |
+    |---|---|---|---|---|
+    | `thick-straight-dark` | 0.050 | 0.015 | 0.023 | 0.041 |
+    | `thin-receding-grey` | 0.016 | 0.011 | 0.001 | 0.078 |
+    | `dark-blonde` | **0.418** | **0.153** | 0.004 | **0.136** |
+    | `blonde` | 0.099 | 0.021 | **0.218** | 0.081 |
+    | `curly-blonde` | 0.048 | 0.011 | 0.003 | 0.024 |
+    | `long-brown` | 0.026 | 0.053 | 0.031 | 0.052 |
+
+    Not frozen on a face: median 0.003, p95 0.059, max 0.418. On a face, all 84: median 0.007,
+    p95 0.080, max 0.218. The rendered spec freezes on a face since 2026-09-17, so every run
+    measures the same kind of frame; that did not remove the tail. **Proposed, not applied: keep
+    0.5 as a calibrated value.** It is 2.3x the largest face-frozen reading and above all 150,
+    and still half an 8-bit step. The largest mismatch in every face-frozen run was 1 code, so the
+    2-code tolerance keeps its margin.
   - **Scope.** One preset (chestnut), neutral inputs only, and 8-bit screenshots. A chroma bug
     that only shows on coloured input would not be caught.
   - **Widened before step 2 (2026-09-17): jet, and coloured input.** The strip is now two

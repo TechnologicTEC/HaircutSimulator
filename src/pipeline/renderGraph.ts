@@ -14,6 +14,7 @@ import {
 } from './gl';
 import type { RenderTarget, UniformMap } from './gl';
 import { FenceTracker } from './gpuProbe';
+import type { GpuSpans } from './gpuProbe';
 
 /**
  * The Mirror render graph. Three passes, no CPU round-trip.
@@ -76,7 +77,13 @@ export interface RecolourOptions {
 }
 
 export interface RenderTiming {
+  /** The camera frame's texImage2D. Submission, like the rest. */
+  uploadMs: number;
+  /** pass1Ms + pass2Ms. */
   featherMs: number;
+  pass1Ms: number;
+  pass2Ms: number;
+  /** Pass 3. */
   compositeMs: number;
   syncMs: number;
   /** GPU commands submitted but not yet completed, from the fence tracker. */
@@ -255,6 +262,7 @@ export class RenderGraph {
     maskHeight: number,
     targetClass: number,
     options: RenderOptions,
+    spans?: GpuSpans,
   ): RenderTiming {
     if (this.disposed) {
       throw new Error('RenderGraph used after dispose().');
@@ -264,9 +272,13 @@ export class RenderGraph {
     const { ping, pong } = this.ensureTargets(maskWidth, maskHeight);
 
     this.resetState();
+    const uploadStart = performance.now();
+    spans?.begin('upload');
     this.uploadFrame(frame);
+    spans?.end();
 
     const featherStart = performance.now();
+    spans?.begin('pass1');
 
     // Pass 1 — classify and blur horizontally.
     gl.bindFramebuffer(gl.FRAMEBUFFER, ping.framebuffer);
@@ -290,8 +302,11 @@ export class RenderGraph {
       options.flipMaskY ? 1 : 0,
     );
     drawFullscreen(gl);
+    spans?.end();
+    const pass1End = performance.now();
 
     // Pass 2 — blur vertically.
+    spans?.begin('pass2');
     gl.bindFramebuffer(gl.FRAMEBUFFER, pong.framebuffer);
     gl.viewport(0, 0, maskWidth, maskHeight);
     gl.useProgram(this.blurProgram);
@@ -301,8 +316,10 @@ export class RenderGraph {
     gl.uniform2f(this.blurUniforms.uTexel ?? null, 1 / maskWidth, 1 / maskHeight);
     gl.uniform1f(this.blurUniforms.uRadius ?? null, options.featherRadius);
     drawFullscreen(gl);
+    spans?.end();
 
     const featherEnd = performance.now();
+    spans?.begin('pass3');
 
     // Pass 3 — to the screen. Either the D9 recolour or the diagnostic tint;
     // both read the same two textures and differ only in what they do with them.
@@ -341,6 +358,7 @@ export class RenderGraph {
       options.recolour !== null ? this.recolourUniforms : this.compositeUniforms;
     gl.uniform1f(displayUniforms.uMirror ?? null, options.mirror ? 1 : 0);
     drawFullscreen(gl);
+    spans?.end();
 
     const compositeEnd = performance.now();
 
@@ -362,7 +380,10 @@ export class RenderGraph {
     gl.bindVertexArray(null);
 
     return {
+      uploadMs: featherStart - uploadStart,
       featherMs: featherEnd - featherStart,
+      pass1Ms: pass1End - featherStart,
+      pass2Ms: featherEnd - pass1End,
       compositeMs: compositeEnd - featherEnd,
       syncMs,
       framesInFlight,

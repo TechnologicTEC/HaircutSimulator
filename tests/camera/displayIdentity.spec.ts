@@ -134,8 +134,7 @@ test('the toggle changes nothing that is measured', async ({ page }, testInfo) =
   await startCamera(page, '?clock=unguarded&colour=10');
   await setTarget(page, 'Chestnut');
   // Only a frame with a face exercises the D6 skin path; see freezeOnFace.
-  const freezes = await freezeOnFace(page);
-  await page.waitForTimeout(FROZEN_SETTLE_MS);
+  const freezes = await freezeOnFace(page, FROZEN_SETTLE_MS);
 
   // Control: two blocks, no toggle between them.
   const countBefore = Number(await diag(page, 'readingCount'));

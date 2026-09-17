@@ -19,6 +19,7 @@ import { SelfieClass } from '../vision/classes';
 import { acquireGl } from '../pipeline/gl';
 import { RenderGraph, liveRenderGraphCount } from '../pipeline/renderGraph';
 import { GpuTimer } from '../pipeline/gpuProbe';
+import { takeReadbackCost } from '../pipeline/asyncReadback';
 import { MaskStats } from '../pipeline/maskStats';
 import { createFaceLandmarker, liveLandmarkerCount } from '../vision/faceLandmarker';
 import type { FaceLandmarks } from '../vision/faceLandmarker';
@@ -38,6 +39,8 @@ import { Distribution } from '../shared/distribution';
 import { Correlation } from '../shared/correlation';
 import { chroma as chromaOf, hueDegrees } from '../colour/lms';
 import { PhaseTimer } from './phases';
+import { FrameBudget, emptyStages } from './frameBudget';
+import type { FrameBudgetReport } from './frameBudget';
 import type { PhaseReport } from './phases';
 import { readDevFlags } from './devFlags';
 
@@ -81,6 +84,8 @@ export interface MirrorState {
   gpuTimingAvailable: boolean;
   gpuInferenceMs: { mean: number; worst: number };
   gpuRenderMs: { mean: number; worst: number };
+  /** Where a frame's wall time goes, including between loop iterations. Report-only. */
+  frameBudget: FrameBudgetReport | null;
   /** Landmarker rate in Hz, 0 when disabled. */
   landmarkHz: number;
   landmarkers: number;
@@ -331,6 +336,7 @@ const INITIAL: MirrorState = {
   gpuTimingAvailable: false,
   gpuInferenceMs: NO_STAT,
   gpuRenderMs: NO_STAT,
+  frameBudget: null,
   landmarkHz: 0,
   landmarkers: 0,
   faceAreaPx: null,
@@ -645,6 +651,9 @@ export function useMirror(): {
     const timer = new PhaseTimer();
     const gpuTimer = new GpuTimer(gl);
     gpuTimerRef.current = gpuTimer;
+    const budget = new FrameBudget();
+    // Assigned once the loop starts; read by the loop for its tick count.
+    let clock: FrameSource | null = null;
 
     const wobble = new WobbleMeter();
     /** Per-invocation costs, separate from the amortised phase means. */
@@ -740,6 +749,8 @@ export function useMirror(): {
 
     const onFrame = (): void => {
       const tStart = performance.now();
+      const stages = emptyStages();
+      let tCallbackEnd = -1;
 
       if (video.currentTime !== lastVideoTime) {
         lastVideoTime = video.currentTime;
@@ -790,6 +801,7 @@ export function useMirror(): {
         const cost = performance.now() - tStart;
         landmarkCost.push(cost);
         timer.record('landmarks', cost);
+        stages.landmarks = cost;
       } else {
         // Recorded as zero on frames it does not run, so the phase mean is the
         // amortised per-frame cost rather than the per-invocation cost. Mixing
@@ -809,6 +821,7 @@ export function useMirror(): {
         const tCallback = performance.now();
         gpuTimer.end();
         timer.record('inference', tCallback - tInferenceStart);
+        stages.inference = tCallback - tInferenceStart;
 
         try {
           const categoryMask = result.categoryMask;
@@ -827,6 +840,7 @@ export function useMirror(): {
           const tTexture = performance.now();
           const maskTexture = categoryMask.getAsWebGLTexture();
           timer.record('texture', performance.now() - tTexture);
+          stages.texture = performance.now() - tTexture;
 
           // Uploaded here rather than from the picker's click handler, so the
           // only code writing GL state is the code that owns the loop.
@@ -844,23 +858,34 @@ export function useMirror(): {
               : { rangeLow: range.low, rangeHigh: range.high, amount: 1, coverAll: flags.coverAll };
           drawnTargetId = recolour === null || target === null ? '' : target.id;
 
-          gpuTimer.begin('render');
-          const drawn = graph.render(video, maskTexture, width, height, SelfieClass.Hair, {
-            featherRadius: flags.featherRadius,
-            showMask: flags.overlay,
-            sync: flags.sync,
-            flipMaskX: flags.flipMaskX,
-            flipMaskY: flags.flipMaskY,
-            // Recolour needs a measured lightness window to map from, so it
-            // waits for the first colour reading rather than guessing one.
-            recolour,
-            mirror: mirroredRef.current,
-          });
-          gpuTimer.end();
+          const drawn = graph.render(
+            video,
+            maskTexture,
+            width,
+            height,
+            SelfieClass.Hair,
+            {
+              featherRadius: flags.featherRadius,
+              showMask: flags.overlay,
+              sync: flags.sync,
+              flipMaskX: flags.flipMaskX,
+              flipMaskY: flags.flipMaskY,
+              // Recolour needs a measured lightness window to map from, so it
+              // waits for the first colour reading rather than guessing one.
+              recolour,
+              mirror: mirroredRef.current,
+            },
+            // Per-pass GPU spans (upload, pass1-3), sequential with the rest.
+            gpuTimer,
+          );
 
           timer.record('feather', drawn.featherMs);
           timer.record('composite', drawn.compositeMs);
           timer.record('sync', drawn.syncMs);
+          stages.upload = drawn.uploadMs;
+          stages.pass1 = drawn.pass1Ms;
+          stages.pass2 = drawn.pass2Ms;
+          stages.pass3 = drawn.compositeMs;
           framesInFlight = drawn.framesInFlight;
 
           // Sum the mask on the GPU and queue an async readback. The count
@@ -869,8 +894,11 @@ export function useMirror(): {
           const feathered = graph.featheredMask;
           if (feathered !== null) {
             const tReduce = performance.now();
+            gpuTimer.begin('reduce');
             stats.measure(feathered, width, height);
+            gpuTimer.end();
             timer.record('reduce', performance.now() - tReduce);
+            stages.reduce = performance.now() - tReduce;
           }
 
           const counted = stats.hairPixels;
@@ -888,6 +916,7 @@ export function useMirror(): {
           if (flags.colourHz > 0 && feathered !== null && tGather - lastColourAt >= colourIntervalMs) {
             lastColourAt = tGather;
             gathered = true;
+            gpuTimer.begin('gather');
 
             // Queue the next box, then sample inside the previous one. A box is
             // a frame or two stale; a head does not move far in 60ms, and the
@@ -981,9 +1010,11 @@ export function useMirror(): {
                 faceMap,
               );
             }
+            gpuTimer.end();
           }
 
           const gatherMs = gathered ? performance.now() - tGather : 0;
+          stages.gather = gatherMs;
           if (gathered) gatherCost.push(gatherMs);
           // Recorded on every frame, zero on the ones it did not run: the phase
           // mean has to share `iteration`'s per-frame denominator.
@@ -1119,12 +1150,16 @@ export function useMirror(): {
           const colourMs = performance.now() - tColour;
           if (landed) colourCost.push(colourMs);
           timer.record('colour', colourMs);
+          stages.colour = colourMs;
         } finally {
           // Unconditional, and after every use of the texture: close() releases
           // the mask's GPU resources.
           result.close();
+          tCallbackEnd = performance.now();
         }
       });
+      // What segmentForVideo does after our callback returns.
+      if (tCallbackEnd >= 0) stages.afterCallback = performance.now() - tCallbackEnd;
 
       // Only fires if the callback never ran; leaving a query open would block
       // every later begin() and silently stop all GPU timing.
@@ -1133,6 +1168,7 @@ export function useMirror(): {
       const now = performance.now();
       timer.record('iteration', now - tStart);
       meter.tick(now);
+      budget.record(tStart, now - tStart, clock?.ticks ?? 0, stages, takeReadbackCost());
 
       if (now - lastReadout > READOUT_INTERVAL_MS) {
         lastReadout = now;
@@ -1157,6 +1193,7 @@ export function useMirror(): {
                 gpuTimingAvailable: gpuTimer.available,
                 gpuInferenceMs: gpu.inference,
                 gpuRenderMs: gpu.render,
+                frameBudget: budget.report(gpuTimer.available ? gpu : null),
                 faceAreaPx,
                 faceHitRate: faceAttempts === 0 ? 0 : faceFound / faceAttempts,
                 faceSkinPx: skinStats.hairPixels,
@@ -1284,6 +1321,7 @@ export function useMirror(): {
     if (superseded()) return;
 
     const source = onEachVideoFrame(video, onFrame, flags.clock);
+    clock = source;
     sourceRef.current = source;
 
     setState((prev) => ({

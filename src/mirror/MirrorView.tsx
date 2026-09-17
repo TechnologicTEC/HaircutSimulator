@@ -334,6 +334,17 @@ export function MirrorView() {
               raw={state.gpuTimingAvailable ? state.gpuRenderMs.mean : ''}
             />
             <Diag
+              label="Frame budget (5s)"
+              name="frameBudget"
+              value={
+                state.frameBudget === null || state.frameBudget.frames === 0
+                  ? 'waiting'
+                  : `${state.frameBudget.interval.mean.toFixed(1)} ms = body ` +
+                    `${state.frameBudget.body.mean.toFixed(1)} + gap ${state.frameBudget.gap.mean.toFixed(1)}`
+              }
+              raw={state.frameBudget === null ? '' : JSON.stringify(state.frameBudget)}
+            />
+            <Diag
               label="Face area (landmarks)"
               name="faceAreaPx"
               value={

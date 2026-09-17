@@ -86,8 +86,29 @@ export class FenceTracker {
   }
 }
 
-/** The two spans we time on the GPU. They are measured sequentially, never nested. */
-export type GpuSlot = 'inference' | 'render';
+/**
+ * The spans we time on the GPU. They are measured sequentially, never nested:
+ * the extension allows one active query at a time.
+ *
+ *   inference  segmentForVideo, entry to callback
+ *   upload     the camera frame's texImage2D
+ *   pass1      classify + horizontal blur
+ *   pass2      vertical blur
+ *   pass3      composite or recolour, to the screen
+ *   reduce     the hair-count reduction (MaskStats)
+ *   gather     the colour work at its own cadence: bounds, class 3, samplers
+ *
+ * `render` is not a span. It is upload + pass1 + pass2 + pass3, the span the
+ * `gpuRender` diagnostic measured when it was one query.
+ */
+export const GPU_SLOTS = ['inference', 'upload', 'pass1', 'pass2', 'pass3', 'reduce', 'gather'] as const;
+export type GpuSlot = (typeof GPU_SLOTS)[number];
+
+/** What a render pass needs to open and close its own GPU span. */
+export interface GpuSpans {
+  begin(slot: GpuSlot): void;
+  end(): void;
+}
 
 interface TimerExtension {
   readonly TIME_ELAPSED_EXT: GLenum;
@@ -118,18 +139,22 @@ function readTimerExtension(gl: WebGL2RenderingContext): TimerExtension | null {
  * The extension is frequently unavailable — browsers disable it for timing
  * side-channel reasons — so `available` is reported rather than assumed.
  */
-export class GpuTimer {
+export class GpuTimer implements GpuSpans {
   private readonly ext: TimerExtension | null;
   private readonly pending: { slot: GpuSlot; query: WebGLQuery }[] = [];
-  private readonly stats: Record<GpuSlot, Stat> = {
-    inference: new Stat(),
-    render: new Stat(),
-  };
+  private readonly stats = Object.fromEntries(GPU_SLOTS.map((slot) => [slot, new Stat()])) as Record<
+    GpuSlot,
+    Stat
+  >;
   private active = false;
 
+  /**
+   * Seven spans a frame, and results land a few frames late. 32 was sized for
+   * two spans; at seven it would start refusing spans mid-frame.
+   */
   constructor(
     private readonly gl: WebGL2RenderingContext,
-    private readonly maxPending = 32,
+    private readonly maxPending = 96,
   ) {
     this.ext = readTimerExtension(gl);
   }
@@ -183,11 +208,19 @@ export class GpuTimer {
     }
   }
 
-  snapshot(): Record<GpuSlot, { mean: number; worst: number }> {
-    return {
-      inference: { mean: this.stats.inference.mean, worst: this.stats.inference.worst },
-      render: { mean: this.stats.render.mean, worst: this.stats.render.worst },
+  snapshot(): Record<GpuSlot | 'render', { mean: number; worst: number }> {
+    const out = {} as Record<GpuSlot | 'render', { mean: number; worst: number }>;
+    for (const slot of GPU_SLOTS) {
+      out[slot] = { mean: this.stats[slot].mean, worst: this.stats[slot].worst };
+    }
+    // Sum of means is the mean of sums. The worst is an upper bound, since the
+    // four worst cases need not come from one frame.
+    const parts = [out.upload, out.pass1, out.pass2, out.pass3];
+    out.render = {
+      mean: parts.reduce((total, part) => total + part.mean, 0),
+      worst: parts.reduce((total, part) => total + part.worst, 0),
     };
+    return out;
   }
 
   dispose(): void {

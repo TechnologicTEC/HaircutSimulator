@@ -4,8 +4,9 @@ import { HAIR_TARGETS, rampOverflow, rampPosition, rampSample } from '../../src/
 import { linearToSrgb, okLabToLinearRgb, srgbToOkLab } from '../../src/colour/lms';
 import {
   boxColours,
+  FACE_TIMEOUT_MS,
   diagNumber,
-  freezeCamera,
+  freezeOnFace,
   installCameraOverlay,
   setTarget,
   setView,
@@ -37,6 +38,9 @@ import type { BoxColour, FrameRect, Patch, Rgb, TargetButton } from './displayHa
  *
  * The stream is frozen, so every screenshot is of one frame, and the lightness
  * window is read before and after each recolour screenshot and must not move.
+ * It freezes on a frame with a face (freezeOnFace), so every run measures the
+ * same kind of frame: without a face the D6 skin reference is not refreshed,
+ * and whether one was present used to depend on the moment the stream froze.
  * Expected output is `rampSample(target, L_in, window)` encoded to 8-bit sRGB;
  * observed is the recolour screenshot over the same patch.
  *
@@ -158,21 +162,23 @@ async function windowNow(page: Page): Promise<{ low: number; high: number }> {
 const label = (rgb: Rgb): string => (rgb[0] === rgb[1] && rgb[1] === rgb[2] ? String(rgb[0]) : rgb.join(','));
 
 test('the recolour on screen matches rampSample', async ({ page }, testInfo) => {
-  test.setTimeout(150_000);
+  test.setTimeout(150_000 + FACE_TIMEOUT_MS);
 
   await installCameraOverlay(page, { patches: PATCHES });
   await startCamera(page, '?clock=unguarded&colour=10&overlay=off&coverall=1');
   // Unmirrored, so a patch's screen position is its frame position.
   // Handedness is display.spec.ts's job.
   await setView(page, false);
-  await freezeCamera(page);
-  await page.waitForTimeout(FROZEN_SETTLE_MS);
+  const freezes = await freezeOnFace(page, FROZEN_SETTLE_MS);
 
   await setTarget(page, 'Mask');
   const input: BoxColour[] = await boxColours(page, BOXES);
   const inputL = input.map((inp) => srgbToOkLab(inp.r / 255, inp.g / 255, inp.b / 255).L);
 
-  const rows: string[] = [`--- ${testInfo.project.name} ---`];
+  const rows: string[] = [
+    `--- ${testInfo.project.name} ---`,
+    `  froze on a face after ${freezes} freeze(s)`,
+  ];
   const results: { name: string; grey: number; colour: number; drift: number }[] = [];
 
   for (const button of TARGETS) {
