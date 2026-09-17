@@ -1,9 +1,7 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
 import {
   MARKER,
   diag,
-  diagNumber,
   FACE_TIMEOUT_MS,
   freezeOnFace,
   installCameraOverlay,
@@ -11,6 +9,7 @@ import {
   setView,
   startCamera,
 } from './displayHarness';
+import { MEASURED, SAMPLES, checkMetric, compare, moments, sample } from './identityStats';
 
 /**
  * D12: the display toggle is display only. FULL SUITE ONLY, and it asserts.
@@ -35,95 +34,6 @@ import {
 
 /** The range EMA is 0.1 per reading; at ?colour=10 this is ~200 readings, 0.9^200 ~ 1e-9. */
 const FROZEN_SETTLE_MS = 20_000;
-
-/** Latest-reading samples per phase, spaced past the state publish interval. */
-const SAMPLES = 12;
-const SAMPLE_GAP_MS = 600;
-
-/**
- * Floor on the tolerance, for fixtures where the frozen frame measures
- * bit-identically every reading and the standard error is exactly zero.
- * A measurement that read the display flag would swap the halves:
- * `clampedLeft` and `clampedRight` differ by 0.08-0.11 on the fixtures checked.
- * 1e-6 is five orders below that.
- */
-const IDENTITY_FLOOR = 1e-6;
-
-/**
- * Standard errors allowed between the mirrored and unmirrored means.
- *
- * NOT a range comparison, which is what this first shipped as and why it failed
- * on `thick-straight-dark` with no effect present: readings jitter slightly
- * even on a frozen frame there (the landmarker and the sample grid are not
- * bit-stable), and the range of 24 samples is larger than the range of 16 by
- * construction. A tolerance goes against the sd of the statistic being compared
- * -- here a difference of two means -- not against a spread of its inputs.
- */
-const MAX_SE = 4;
-
-/**
- * Multiple of the no-toggle control difference also allowed.
- *
- * Readings on a frozen frame are autocorrelated -- the landmark path and the
- * face hold carry state from one reading to the next -- so a standard error
- * computed as if they were independent understates the real noise. Measured on
- * `thick-straight-dark`: a no-toggle control of 4.5 SE on `windowOffsetLow`.
- * The control is the noise as it actually is, so the bound takes whichever is
- * larger. A planted left/right swap still cleared it by an order of magnitude
- * (offset 1.66e-3 against a control of 5.9e-5; left clamp 0.055 against 6.3e-4).
- */
-const MAX_CONTROL = 3;
-
-const MEASURED = ['windowOffsetLow', 'windowOffsetHigh', 'clampedSides', 'clampedRight'] as const;
-type Reading = Record<(typeof MEASURED)[number], number>;
-
-async function readLatest(page: Page): Promise<Reading> {
-  const out = {} as Reading;
-  for (const name of MEASURED) out[name] = await diagNumber(page, name);
-  return out;
-}
-
-interface Block {
-  readonly readings: Reading[];
-  /**
-   * Samples at which a face was present. The D6 skin sample runs only when
-   * there is one (`?skinregion=oval`, the default), so a block with no face
-   * never exercises that path -- and a skin-path bug cannot move a reading
-   * that path never produced. That is how a planted skin bug went unseen on
-   * `curly-blonde`; see SPEC D12.
-   */
-  readonly face: number;
-}
-
-async function sample(page: Page): Promise<Block> {
-  const readings: Reading[] = [];
-  let face = 0;
-  for (let i = 0; i < SAMPLES; i++) {
-    readings.push(await readLatest(page));
-    if ((await diag(page, 'faceAreaPx')) !== '') face += 1;
-    await page.waitForTimeout(SAMPLE_GAP_MS);
-  }
-  return { readings, face };
-}
-
-function moments(name: keyof Reading, ...sets: Reading[][]): { mean: number; variance: number; n: number } {
-  const values = sets.flat().map((r) => r[name]);
-  const n = values.length;
-  const mean = values.reduce((a, b) => a + b, 0) / n;
-  const variance = values.reduce((a, b) => a + (b - mean) * (b - mean), 0) / Math.max(1, n - 1);
-  return { mean, variance, n };
-}
-
-/** Difference of two means and its standard error. */
-function compare(
-  name: keyof Reading,
-  left: Reading[][],
-  right: Reading[][],
-): { diff: number; se: number } {
-  const a = moments(name, ...left);
-  const b = moments(name, ...right);
-  return { diff: Math.abs(a.mean - b.mean), se: Math.sqrt(a.variance / a.n + b.variance / b.n) };
-}
 
 test('the toggle changes nothing that is measured', async ({ page }, testInfo) => {
   test.setTimeout(150_000 + FACE_TIMEOUT_MS);
@@ -183,8 +93,7 @@ test('the toggle changes nothing that is measured', async ({ page }, testInfo) =
     expect(
       block.face,
       `no face in block ${name} on the frozen frame, so the D6 skin sample never ran and a ` +
-        `skin-path bug could not be seen
-${report}`,
+        `skin-path bug could not be seen\n${report}`,
     ).toBeGreaterThan(0);
   }
 
@@ -192,10 +101,7 @@ ${report}`,
   // of ~7s at 10Hz should land well over a hundred readings.
   expect(countAfter - countBefore, `readings stopped on the frozen frame\n${report}`).toBeGreaterThan(50);
   for (const name of MEASURED) {
-    const { diff, se } = compare(name, [a2, c], [b]);
-    const control = compare(name, [a1], [a2]).diff;
-    expect(diff, `${name} moved with the display toggle\n${report}`).toBeLessThanOrEqual(
-      Math.max(MAX_SE * se, MAX_CONTROL * control, IDENTITY_FLOOR),
-    );
+    const { toggle, limit } = checkMetric(name, blocks);
+    expect(toggle, `${name} moved with the display toggle\n${report}`).toBeLessThanOrEqual(limit);
   }
 });

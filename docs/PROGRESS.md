@@ -79,6 +79,40 @@ to the reporter before anything is applied.
     frozen frame's screen centre read 153,146,136 (sd 33), not grey. That run's retries were
     natural ones. The plant now paints inside the painter, and the probe read 128,128,128 (sd 0.0)
     with no face. A plant proves nothing until something shows it executed.
+- **The identity check's statistic, measured with nothing planted, and why its SE count is not a
+  margin** (2026-09-18, `npm run test:cam:noise`: 6 fixtures x 4 frozen frames x 4 toggle cycles,
+  96 cycles, a face in every sample).
+  - **The 9.3-9.5 SE on every fixture is set by n and a stale sample, not by noise.** The first
+    sample after each toggle still describes the state before it. Shown with the skin plant on
+    `long-brown`: the first sample of the unmirrored block sat -5.64e-3 from the rest of that
+    block and the first sample of the next mirrored block +5.64e-3, the whole shift both times.
+    One stale sample in each of those 12-sample blocks gives toggle / SE = 9.39 for any shift
+    size, because both the difference and the SE are then proportional to the shift. Dropping
+    that sample: SE 5.0e-6 and the plant at ~1,100 SE. So margin is reported as **shift / noise
+    limit** below.
+  - **Unplanted toggle |d|, maximum per fixture (16 cycles each):**
+
+    | Fixture | `windowOffsetLow` | `windowOffsetHigh` | `clampedSides` | `clampedRight` |
+    |---|---|---|---|---|
+    | `thick-straight-dark` | 2.25e-5 | 3.93e-5 | 1.15e-3 | 1.01e-3 |
+    | `thin-receding-grey` | 2.70e-5 | 4.49e-5 | 9.41e-4 | 8.64e-4 |
+    | `dark-blonde` | **1.66e-4** | **4.77e-4** | 8.93e-4 | **1.76e-3** |
+    | `blonde` | 7.91e-5 | 1.14e-4 | 5.53e-4 | 9.82e-4 |
+    | `curly-blonde` | 2.95e-5 | 1.00e-4 | 7.89e-4 | 6.94e-4 |
+    | `long-brown` | 1.25e-4 | 2.60e-4 | 4.86e-4 | 8.03e-4 |
+    | all 96: median / p95 | 1.17e-5 / 1.03e-4 | 2.58e-5 / 2.60e-4 | 2.26e-4 / 7.96e-4 | 2.26e-4 / 9.82e-4 |
+
+    The current relative limit was exceeded 0 times in 96 cycles x 4 metrics. The tail is
+    frame-driven (`dark-blonde`'s 1.66e-4 is one of its four frozen frames; the others read
+    1.3e-5 to 4.2e-5), so four frames per fixture sizes it only roughly.
+  - **Proposed, not applied:** absolute limits at about 2x the unplanted maximum,
+    `windowOffsetLow` 3.5e-4, `windowOffsetHigh` 1.0e-3, `clampedSides` 2.5e-3, `clampedRight`
+    3.5e-3, and skip the first sample after each toggle. **Margin of the skin plant (shift /
+    limit, best metric):** `thick-straight-dark` 18.8x, `thin-receding-grey` 5.3x, `dark-blonde`
+    5.2x, `blonde` 59x, `curly-blonde` 128x, `long-brown` 15x. The offsets carry that; the clamp
+    rows reach at most 1.0x on four fixtures, so they are not the skin detector. They are there
+    for the left/right swap (0.055, 22x the proposed `clampedSides` limit). Measured before §8
+    step 2; the clamp rows change space with it, so re-measure before applying.
 - **The rendered check covers chestnut and jet, on 15 greys and 15 coloured patches.** Other
   presets are still unchecked. Coloured input arrives exactly as painted (sd 0.0). Under
   `coverall` the output depends on input only through its L, so the coloured row tests the
@@ -188,6 +222,8 @@ file's own size.
   shader's on-screen output against `rampSample`).
 - `npm run test:cam` — full run, ~48min. Also regenerates the SPEC §4 diagnostic tables. Run
   only when a step is about to be marked done, and announced first.
+- `npm run test:cam:noise` — **not a gate.** The D12 identity statistic with nothing planted, 4
+  frozen frames x 4 toggle cycles per fixture, ~70 min. Sizes that check's limit.
 - `npm run test:cam:soak` — **not a gate.** Five minutes of chestnut on the baseline fixture,
   printing fps, the frame budget, GL object counts, the JS heap and a trace every minute.
 - `npm run test:cam:local` — **not a gate.** Two clips from the developer's own 1080p webcam,

@@ -14,6 +14,7 @@
     "test:cam:fast": "playwright test baselineFrameRate.spec.ts display.spec.ts mirror.spec.ts",
     "test:cam:local": "playwright test -c playwright.local.config.ts",
     "test:cam:soak": "playwright test -c playwright.soak.config.ts",
+    "test:cam:noise": "playwright test -c playwright.noise.config.ts",
     "vendor": "node scripts/vendor-mediapipe.mjs"
   },
   "dependencies": {

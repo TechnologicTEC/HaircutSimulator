@@ -82,6 +82,7 @@ startup warmup call and proved nothing.
 | Gate | `npm run test:cam:fast` | `baselineFrameRate` + `display` + `mirror`, six fixtures | ~10 min |
 | Full | `npm run test:cam` | everything | ~48 min |
 | Sustained | `npm run test:cam:soak` | five minutes of chestnut, baseline fixture, report-only | ~6 min |
+| Identity noise | `npm run test:cam:noise` | the D12 statistic unplanted, 4 frames x 4 cycles x 6, report-only | ~70 min |
 
 `test:cam` keeps meaning the full run and the number that goes in commit messages. Renaming it
 to the fast subset would re-introduce exactly the drift the section below exists to stop.

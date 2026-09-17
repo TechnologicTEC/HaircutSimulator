@@ -1378,6 +1378,17 @@ tracked-live condition existed, the same plant left `long-brown` failing after t
 the grey frame had reset tracking, freezing on the first new detection landed on frames where the
 face was not tracked.
 
+**The SE count is not a margin (2026-09-18).** Every fixture scored 9.3-9.5 SE under the skin
+plant while the shift varied 25x. The first sample after each toggle still describes the state
+before it (confirmed on `long-brown`: those samples sit a whole shift, 5.64e-3, from the rest of
+their blocks), and one such sample in each 12-sample block gives toggle / SE = 9.39 whatever the
+shift. With it dropped the SE is 5.0e-6 and the plant ~1,100 SE. Unplanted, over 96 cycles on
+the six (`npm run test:cam:noise`), the toggle difference peaks at 1.66e-4 on `windowOffsetLow`
+and 4.77e-4 on `windowOffsetHigh`, both `dark-blonde`, and never exceeded the current limit.
+**Proposed, not applied:** absolute limits at about twice those maxima (3.5e-4, 1.0e-3; clamps
+2.5e-3, 3.5e-3) and skipping the first sample after a toggle; the skin plant then clears the
+limit by 5.2x (`dark-blonde`) to 128x (`curly-blonde`). Table in PROGRESS.
+
 **Detection limit:** an effect below roughly 4 SE — about 1e-4 of offset on the jittery
 fixtures, anything at all on the bit-identical ones — would pass, and so would any effect on a
 code path that the frozen frame does not exercise.
