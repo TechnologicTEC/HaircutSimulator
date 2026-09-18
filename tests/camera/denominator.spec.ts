@@ -26,7 +26,7 @@ const SETTLE_MS = 14_000;
 test('face-skin area against the landmark polygon', async ({ page }, testInfo) => {
   test.setTimeout(200_000);
 
-  await page.goto('/?colour=6');
+  await page.goto('/?diag=1&colour=6');
   await page.getByRole('button', { name: 'Turn on camera' }).click();
   await page.waitForSelector('[data-mirror-phase="running"]', { timeout: 60_000 });
   await page.waitForTimeout(SETTLE_MS);

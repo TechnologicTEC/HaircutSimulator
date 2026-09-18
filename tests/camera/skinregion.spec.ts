@@ -37,7 +37,7 @@ async function measure(page: Page, config: string): Promise<string[]> {
   const region = config;
   // facehold=0 so the landmark path is measured fresh. With the hold on, a
   // frozen polygon has no variance and the comparison is not fair.
-  await page.goto(`/?colour=6&facehold=0&${config}`);
+  await page.goto(`/?diag=1&colour=6&facehold=0&${config}`);
   await page.getByRole('button', { name: 'Turn on camera' }).click();
   await page.waitForSelector('[data-mirror-phase="running"]', { timeout: 60_000 });
   await page.waitForTimeout(SETTLE_MS);

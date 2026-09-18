@@ -215,7 +215,7 @@ test('five minutes of chestnut on the baseline fixture', async ({ page }, testIn
       .map(([kind, n]) => `${kind} ${n}`)
       .join(', ')}; textures ~${counts.textureMB.toFixed(1)} MB (estimate)`;
 
-  await page.goto('/');
+  await page.goto('/?diag=1');
   await page.getByRole('button', { name: 'Turn on camera' }).click();
   await page.waitForSelector('[data-mirror-phase="running"]', { timeout: 60_000 });
   await expect.poll(async () => diag(page, 'recolourRange'), { timeout: 30_000 }).not.toBe('');

@@ -35,6 +35,13 @@ import type { CameraResolution } from '../vision/camera';
  *                                    DEV SERVER ONLY: a production build
  *                                    ignores it, because it recolours the
  *                                    whole picture.
+ *   ?diag=1                          show the diagnostics panel: the readouts,
+ *                                    the phase table and the session statistics.
+ *                                    Every camera test reads its numbers from
+ *                                    the panel's data-diag cells, so every test
+ *                                    URL passes it. DEV SERVER ONLY, like
+ *                                    coverall: a production build never renders
+ *                                    the panel.
  *   ?res=WxH|max|any                 what resolution to ask the camera for.
  *                                    `max` asks for 4K, which any sane camera
  *                                    answers with its own ceiling; `any` sends
@@ -79,6 +86,8 @@ export interface DevFlags {
   skinRegion: 'oval' | 'frame' | 'bbox';
   /** Recolour pass treats every pixel as hair. Instrument only; see the list above. */
   coverAll: boolean;
+  /** Render the diagnostics panel. Dev server only; see the list above. */
+  showDiagnostics: boolean;
   /**
    * How long a missing face is held, in ms. 0 disables the hold.
    *
@@ -178,6 +187,8 @@ export function readDevFlags(search: string): DevFlags {
     // Dev server only. Vite replaces DEV with false in a production build, so
     // the parse below is dead code there and the flag cannot be switched on.
     coverAll: import.meta.env.DEV && params.get('coverall') === '1',
+    // Same gate as coverAll: dead code in a production build.
+    showDiagnostics: import.meta.env.DEV && params.get('diag') === '1',
     faceHoldMs: readHold(params.get('facehold')),
     skinSmoothing: readSmoothing(params.get('skinsmooth')),
     resolution: readResolution(params.get('res')),

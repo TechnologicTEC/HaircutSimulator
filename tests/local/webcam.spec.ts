@@ -80,7 +80,7 @@ test('runs the pipeline and reports the setup', async ({ page }, testInfo) => {
     }
   });
 
-  await page.goto('/');
+  await page.goto('/?diag=1');
   await page.getByRole('button', { name: 'Turn on camera' }).click();
   await page.waitForSelector('[data-mirror-phase="running"]', { timeout: 90_000 });
 

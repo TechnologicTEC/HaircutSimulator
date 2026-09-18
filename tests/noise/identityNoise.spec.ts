@@ -7,6 +7,7 @@ import {
   setTarget,
   setView,
   startCamera,
+  FROZEN_SETTLE_MS,
 } from '../camera/displayHarness';
 import { MEASURED, SAMPLES, checkMetric, compare, moments, sample } from '../camera/identityStats';
 import type { Block, Blocks } from '../camera/identityStats';
@@ -37,7 +38,6 @@ import type { Block, Blocks } from '../camera/identityStats';
 
 const PAGES = Number(process.env.NOISE_PAGES ?? 4);
 const CYCLES = Number(process.env.NOISE_CYCLES ?? 4);
-const FROZEN_SETTLE_MS = 20_000;
 
 const skipFirst = (block: Block): Block => ({ readings: block.readings.slice(1), face: block.face });
 

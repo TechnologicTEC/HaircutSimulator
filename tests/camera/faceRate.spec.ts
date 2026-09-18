@@ -24,7 +24,7 @@ const THRESHOLDS = ['0.5', '0.3', '0.15'];
 const SETTLE_MS = 8000;
 
 async function hitRate(page: Page, hz: string, thresh: string): Promise<string> {
-  await page.goto(`/?landmarks=${hz}&facethresh=${thresh}&colour=off`);
+  await page.goto(`/?diag=1&landmarks=${hz}&facethresh=${thresh}&colour=off`);
   await page.getByRole('button', { name: 'Turn on camera' }).click();
   await page.waitForSelector('[data-mirror-phase="running"]', { timeout: 60_000 });
   await page.waitForTimeout(SETTLE_MS);

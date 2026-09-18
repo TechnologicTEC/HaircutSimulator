@@ -152,7 +152,7 @@ async function pollForReading(
 
 /** Start the mirror and wait until it is actually producing frames. */
 async function runMirror(page: Page, settleMs = 3000): Promise<void> {
-  await page.goto('/');
+  await page.goto('/?diag=1');
   await page.getByRole('button', { name: 'Turn on camera' }).click();
   await page.waitForSelector('[data-mirror-phase="running"]', { timeout: 60_000 });
   // The readouts are rolling windows, so reading them immediately would sample

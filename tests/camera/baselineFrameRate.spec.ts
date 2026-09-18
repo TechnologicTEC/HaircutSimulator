@@ -49,7 +49,7 @@ test('holds the fixed 24fps gate on the baseline fixture, first and in a fresh b
     const context = await browser.newContext({ baseURL });
     const page = await context.newPage();
 
-    await page.goto('/');
+    await page.goto('/?diag=1');
     await page.getByRole('button', { name: 'Turn on camera' }).click();
     await page.waitForSelector('[data-mirror-phase="running"]', { timeout: 60_000 });
     await page.waitForTimeout(SETTLE_MS);

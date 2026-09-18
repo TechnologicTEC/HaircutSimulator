@@ -46,7 +46,7 @@ for (const hz of ['30', '15', '10', '5', 'off']) {
   test(`diagnostics at landmarks=${hz}`, { tag: '@serial' }, async ({ page }, testInfo) => {
     test.setTimeout(120_000);
 
-    await page.goto(`/?landmarks=${hz}`);
+    await page.goto(`/?diag=1&landmarks=${hz}`);
     await page.getByRole('button', { name: 'Turn on camera' }).click();
     await page.waitForSelector('[data-mirror-phase="running"]', { timeout: 60_000 });
     // Well inside the shortest clip. Chrome loops a fake-capture file, and the

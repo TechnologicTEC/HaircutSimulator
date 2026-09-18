@@ -11,6 +11,7 @@ import {
   setTarget,
   setView,
   startCamera,
+  FROZEN_SETTLE_MS,
 } from './displayHarness';
 import type { BoxColour, FrameRect, Patch, Rgb, TargetButton } from './displayHarness';
 
@@ -119,9 +120,6 @@ const BOXES: FrameRect[] = PATCHES.map((p) => ({
   w: p.w * (1 - 2 * INSET),
   h: p.h * (1 - 2 * INSET),
 }));
-
-/** Same settle as displayIdentity: the range EMA converges on the frozen frame at ?colour=10. */
-const FROZEN_SETTLE_MS = 20_000;
 
 /**
  * Largest per-channel disagreement allowed, in 8-bit codes.

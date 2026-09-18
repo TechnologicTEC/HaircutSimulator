@@ -40,7 +40,7 @@ const POINT_KEYS = [
 test('lightness window fit', async ({ page }, testInfo) => {
   test.setTimeout(200_000);
 
-  await page.goto('/');
+  await page.goto('/?diag=1');
   await page.getByRole('button', { name: 'Turn on camera' }).click();
   await page.waitForSelector('[data-mirror-phase="running"]', { timeout: 60_000 });
   await page.getByRole('button', { name: 'Chestnut', exact: true }).click();

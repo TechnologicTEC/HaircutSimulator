@@ -88,7 +88,7 @@ function stat(values: readonly number[]): string {
 test('does the preset change what counts as hair', async ({ page }, testInfo) => {
   test.setTimeout(240_000);
 
-  await page.goto('/');
+  await page.goto('/?diag=1');
   await page.getByRole('button', { name: 'Turn on camera' }).click();
   await page.waitForSelector('[data-mirror-phase="running"]', { timeout: 60_000 });
   await page.waitForTimeout(SETTLE_MS);

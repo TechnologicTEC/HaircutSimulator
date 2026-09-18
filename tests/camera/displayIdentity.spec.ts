@@ -8,6 +8,7 @@ import {
   setTarget,
   setView,
   startCamera,
+  FROZEN_SETTLE_MS,
 } from './displayHarness';
 import { MEASURED, SAMPLES, checkMetric, compare, moments, sample } from './identityStats';
 
@@ -16,7 +17,7 @@ import { MEASURED, SAMPLES, checkMetric, compare, moments, sample } from './iden
  *
  *   npx playwright test displayIdentity
  *
- * Kept out of `test:cam:fast` because it holds a frozen frame for 20s per
+ * Kept out of `test:cam:fast` because it holds a frozen frame for 13s per
  * fixture, which was most of the gate's time. `fullRunReporter` names it as a
  * full-only assertion spec, so a gate run says it did not run.
  *
@@ -31,9 +32,6 @@ import { MEASURED, SAMPLES, checkMetric, compare, moments, sample } from './iden
  * that reads the flag, planted in the render loop's default `oval` branch, is
  * recorded there with its per-fixture result.
  */
-
-/** The range EMA is 0.1 per reading; at ?colour=10 this is ~200 readings, 0.9^200 ~ 1e-9. */
-const FROZEN_SETTLE_MS = 20_000;
 
 test('the toggle changes nothing that is measured', async ({ page }, testInfo) => {
   test.setTimeout(150_000 + FACE_TIMEOUT_MS);

@@ -555,9 +555,9 @@ can become a condition wait. Most of this suite's runtime is the second kind.
 
 | Wait | Where | Length | Why that length | Replaceable? |
 |---|---|---|---|---|
-| `FROZEN_SETTLE_MS` | `displayIdentity`, `rendered`, `identityNoise` | 20s | the range EMA is 0.1 per reading, so `?colour=10` gives ~200 readings and 0.9^200 ~ 1e-9 | **Yes.** Poll until the window stops moving (<1e-5 over 2s), cap at 20s. Measured need: **4.7-5.9s** |
-| `AFTER_CLICK_MS` | `setTarget` | 800ms | one readout interval plus one pass-3 redraw | **Yes.** Poll `drawnTargetId`. Measured: **256-505ms** |
-| freeze confirmation | `freezeCamera` | 500ms + 1500ms | count frames after the stream stops; 1.5s is several frame intervals | **Partly.** Exit as soon as an interval passes with no frame; saves up to ~1s per freeze |
+| `FROZEN_SETTLE_MS` | `displayIdentity`, `rendered`, `identityNoise` | **13s** (was 20s) | range EMA within 1e-5 of the frozen frame's window: **4.4-8.8s** measured in the parallel phase, plus one decade of convergence at the slowest cadence (3.7s) | **Applied 2026-09-18.** Colour cadence there is 5.9-7.2 readings/s, not 10, so the serial audit's 4.7-5.9s did not hold |
+| `AFTER_DRAWN_MS` | `setTarget` | poll `drawnTargetId`, then **250ms** (was a fixed 800ms after `targetId`) | the draw landed 470-2007ms after the click in the parallel phase, up to 432ms after `targetId`; 250ms is one readout for the drawn frame to reach the screen | **Applied 2026-09-18** |
+| freeze confirmation | `freezeCamera` | returns after **1000ms with no frame** (was a fixed 500ms + 1500ms) | live streams in the parallel phase gap up to 467ms (18-44 frames in 4s at the element), so 1000ms is ~2x that; the in-flight frame lands 22-274ms after the freeze | **Applied 2026-09-18.** Fails if frames still arrive at 3s |
 | `RESUME_MS` | `freezeOnFace` retry | 1.5s | let the clip advance before trying the next face | **Partly.** The tracked-face condition already gates the next freeze; only rare retries pay it |
 | face hold + 2 readouts | `freezeOnFace` | 2.5s | must outlast the app's own 2s face hold, or a held face reads as a live one | **No.** It is the hold, not slack |
 | `FACE_RECHECK_READOUTS` | `freezeOnFace` | 2.75s | same, after the settle | **No** |
@@ -570,10 +570,12 @@ can become a condition wait. Most of this suite's runtime is the second kind.
 | 3s settle | `colour`, `measure`, `feedback`, `runMirror` | 3s | the readouts are rolling windows; reading at once samples the startup transient | **Partly**, and worth little: the rolling windows are 1s (fps) and ~4s (phase `Stat`) |
 | `TRACE_MS` | frame-rate gate, soak | 3-4s | trace length, not a wait | **No** |
 
-**What replacing the two clear ones would save**, from the measured numbers: ~14s per fixture on
-`displayIdentity` and on `rendered` (84s each across six), ~0.4s per `setTarget` call, ~1s per
-freeze. About **3.2 minutes off a full run**, and about 1.5 minutes off the identity + rendered
-pair. Not applied.
+**Applied (2026-09-18)**, sized from a probe run three-wide, because both frozen-frame specs run
+in the parallel phase and the serial numbers did not transfer there. Saving: 7s of settle and
+~0.7s of freeze confirmation per freeze, so about 1.6 minutes of worker time across
+`displayIdentity` and `rendered` on six fixtures. `setTarget` saves little and in the worst case
+waits longer, because it now waits for the draw rather than a guess at it. The three-wide
+identity + rendered + display run after the change: 18 passed, 5.0 min.
 
 **The large settles are not slack**, so the way to make the suite faster is to run the specs that
 do not measure time in parallel, which is what the two phases above do.

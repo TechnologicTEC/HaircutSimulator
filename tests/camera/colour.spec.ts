@@ -48,7 +48,7 @@ async function readAll(page: Page): Promise<Record<string, string>> {
 test('colour diagnostics', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
 
-  await page.goto('/');
+  await page.goto('/?diag=1');
   await page.getByRole('button', { name: 'Turn on camera' }).click();
   await page.waitForSelector('[data-mirror-phase="running"]', { timeout: 60_000 });
   // 3s for the same reason as measure.spec.ts — Chrome loops the fake-capture

@@ -43,8 +43,29 @@ export interface CameraOverlay {
 /** The display specs' marker: top-left, where hair is least likely. */
 export const MARKER: FrameRect = { x: 0.02, y: 0.03, w: 0.07, h: 0.09 };
 
-/** Past one READOUT_INTERVAL_MS and one pass-3 redraw after a click. */
-export const AFTER_CLICK_MS = 800;
+/**
+ * After `drawnTargetId` reports the new target, time for the drawn frame to
+ * reach the screen before a screenshot. One READOUT_MS: the id is published up
+ * to one readout after the draw, and this is several frame intervals at any
+ * rate measured here. It replaced a fixed 800ms after the click; measured in
+ * the parallel phase, the draw landed 470-2007ms after the click, up to 432ms
+ * after `targetId` changed (12 runs, 60 clicks).
+ */
+export const AFTER_DRAWN_MS = 250;
+
+/**
+ * How long the frozen frame is held before sampling, after the face is
+ * confirmed on it. The range EMA is 0.1 per reading, and on a frozen frame
+ * converges to that frame's window.
+ *
+ * Measured in the parallel phase (12 runs, six fixtures, 2026-09-18): the
+ * window reached 1e-5 of its final value 4.4-8.8s into the settle (31-58
+ * readings), at 5.9-7.2 readings/s -- not 10, which is what the earlier
+ * serial audit's 4.7-5.9s assumed. 13s is the 8.8s maximum plus one decade of
+ * convergence (22 readings, 0.9^22 ~ 0.1) at the slowest cadence measured,
+ * 3.7s, rounded up. It was 20s.
+ */
+export const FROZEN_SETTLE_MS = 13_000;
 
 declare global {
   interface Window {
@@ -106,28 +127,47 @@ export async function installCameraOverlay(page: Page, overlay: CameraOverlay): 
 }
 
 /**
- * Stop the stream, and confirm it stopped rather than assume it: no new frames
- * reach the app's video element over 1.5s. Pair with `?clock=unguarded`, which
+ * No frame at the app's video element for this long counts as frozen. About
+ * twice the longest gap a LIVE stream showed, 467ms, measured in the parallel
+ * phase, where the element sees only 18-44 frames in 4s (12 runs). The last
+ * in-flight frame after a freeze landed 22-274ms in.
+ */
+export const FREEZE_QUIET_MS = 1000;
+
+/** Frames still arriving after this long fail the freeze. */
+const FREEZE_CONFIRM_MS = 3000;
+
+/**
+ * Stop the stream, and confirm it stopped rather than assume it: no new frame
+ * reaches the app's video element for FREEZE_QUIET_MS. Returns as soon as that
+ * holds, rather than after a fixed 2s. Pair with `?clock=unguarded`, which
  * keeps the loop segmenting, measuring and drawing the last frame.
  */
 export async function freezeCamera(page: Page): Promise<void> {
   await page.evaluate(() => window.__freezeCamera?.());
-  const framesAfterFreeze = await page.evaluate(
-    () =>
-      new Promise<number>((resolve) => {
+  const quiet = await page.evaluate(
+    ({ quietMs, confirmMs }) =>
+      new Promise<boolean>((resolve) => {
         const video = document.querySelector('video.stage__source') as HTMLVideoElement;
-        let n = 0;
+        const start = performance.now();
+        // A frame already in flight when the painter stopped can still land.
+        let lastFrame = start;
         const tick = (): void => {
-          n += 1;
+          lastFrame = performance.now();
           video.requestVideoFrameCallback(tick);
         };
-        setTimeout(() => {
-          video.requestVideoFrameCallback(tick);
-          setTimeout(() => resolve(n), 1500);
-        }, 500);
+        video.requestVideoFrameCallback(tick);
+        const check = (): void => {
+          const now = performance.now();
+          if (now - lastFrame >= quietMs) resolve(true);
+          else if (now - start >= confirmMs) resolve(false);
+          else setTimeout(check, 50);
+        };
+        setTimeout(check, 50);
       }),
+    { quietMs: FREEZE_QUIET_MS, confirmMs: FREEZE_CONFIRM_MS },
   );
-  expect(framesAfterFreeze, 'the camera stream did not freeze').toBeLessThanOrEqual(1);
+  expect(quiet, 'the camera stream did not freeze').toBe(true);
 }
 
 /** The app's default face hold, `?facehold` unset: see readHold in src/mirror/devFlags.ts. */
@@ -154,7 +194,7 @@ const FACE_RECHECK_READOUTS = Math.ceil(FACE_HOLD_MS / READOUT_MS) + 3;
 /**
  * How long to keep trying before failing. An attempt costs about 6s, plus the
  * caller's settle when the face survives the first check, so this allows at
- * least two settled attempts at the specs' 20s settle.
+ * least two settled attempts at FROZEN_SETTLE_MS.
  */
 export const FACE_TIMEOUT_MS = 90_000;
 
@@ -251,7 +291,9 @@ export async function diagNumber(page: Page, name: string): Promise<number> {
 }
 
 export async function startCamera(page: Page, query: string): Promise<void> {
-  await page.goto(`/${query}`);
+  // diag=1: every diagnostic read below lives in the panel, which is dev-only
+  // and off unless asked for.
+  await page.goto(`/${query}${query === '' ? '?' : '&'}diag=1`);
   await page.getByRole('button', { name: 'Turn on camera' }).click();
   await page.waitForSelector('[data-mirror-phase="running"]', { timeout: 60_000 });
   // Recolour draws the mask view until a window exists, which would let a
@@ -278,7 +320,10 @@ export type TargetButton = keyof typeof TARGET_IDS;
 export async function setTarget(page: Page, name: TargetButton): Promise<void> {
   await page.getByRole('button', { name, exact: true }).click();
   await expect.poll(async () => diag(page, 'targetId')).toBe(TARGET_IDS[name]);
-  await page.waitForTimeout(AFTER_CLICK_MS);
+  // What the loop actually drew, not what was picked: the draw can trail the
+  // pick by several hundred ms under load.
+  await expect.poll(async () => diag(page, 'drawnTargetId')).toBe(TARGET_IDS[name]);
+  await page.waitForTimeout(AFTER_DRAWN_MS);
 }
 
 /**

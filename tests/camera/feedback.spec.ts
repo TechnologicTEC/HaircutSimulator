@@ -19,7 +19,7 @@ async function read(page: Page): Promise<string> {
 test('measured colour with and without a target applied', async ({ page }, testInfo) => {
   test.setTimeout(200_000);
 
-  await page.goto('/');
+  await page.goto('/?diag=1');
   await page.getByRole('button', { name: 'Turn on camera' }).click();
   await page.waitForSelector('[data-mirror-phase="running"]', { timeout: 60_000 });
   await page.waitForTimeout(3000);

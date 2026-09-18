@@ -75,10 +75,15 @@ count is the two added.
 
 **Fixed waits are mostly not slack.** The 14s and 8s settles in the diagnostic specs are the
 sample window — they exist so a whole clip loop is in the average — and cannot become condition
-waits without changing what is measured. Two can: the 20s frozen settle needs a measured
-4.7-5.9s, and the 800ms wait after picking a preset needs 256-505ms. Replacing both, plus an
-early exit in the freeze confirmation, is worth about **3.2 minutes off a full run**; not
-applied. Full table in the `camera-testing` skill.
+waits without changing what is measured. **The three slack ones were cut (2026-09-18)**, sized
+from a probe run three-wide, because both frozen-frame specs now run in the parallel phase and
+the earlier serial numbers did not transfer: colour cadence there is 5.9-7.2 readings/s, not 10.
+Frozen settle **20s -> 13s** (need 4.4-8.8s to 1e-5, plus one decade of the EMA at the slowest
+cadence, 3.7s). Preset click: **poll `drawnTargetId`, then 250ms**, instead of 800ms after the
+pick (the draw landed up to 2007ms after the click, 432ms after `targetId`). Freeze
+confirmation: **returns after 1000ms with no frame** instead of a fixed 2s (live gaps reach
+467ms). Identity + rendered + display three-wide afterwards: 18 passed, rendered max 1 code,
+drift 0.000, clamp rows still bit-identical. Full table in the `camera-testing` skill.
 
 **The diagnostics panel's growth is fixed (2026-09-18).** `Distribution` now keeps its values
 sorted on insert, so a percentile is an index read rather than a copy-and-sort of up to 20,000
@@ -87,8 +92,10 @@ ms/s** by minute, against **95.7 -> 148.9** before, so the growth is gone; scrip
 113 -> 56 ms/s. `tests/distribution.test.ts` pins the percentiles against sorting on read.
 **Why this rather than hiding the panel in production:** the panel renders in development too,
 which is where every measurement in this project is taken, so hiding it would have left our own
-instruments paying a cost that grows with session length. **Still open as a product call: the
-panel ships.** It renders whenever the camera is running, with no build or flag gating.
+instruments paying a cost that grows with session length. **Since 2026-09-18 the panel is also
+dev-only, behind `?diag=1`** (same gate as `?coverall=1`: parsed behind `import.meta.env.DEV`,
+so a production build carries none of it; checked by grepping the bundle). Every camera test
+URL passes `diag=1`, so every instrument sees the page it saw before.
 
 **The slow state finally appeared under instrumentation, and it is the models.** Minutes 4-5 of
 that soak dropped to 24fps (minimum 15.0) with the loop body at 21.5 and 26.9ms. Per stage, per
@@ -240,10 +247,8 @@ minute-5 minimum was 27.4. Heap readings are single points between GCs and do no
 heap question alone. One instrument outlier: the table-off run's minute-1 GPU inference mean
 read 682ms, from one sample; every other minute read 14-18ms.
 
-**The table is shown in production.** The diagnostics panel, this table included, renders
-whenever the camera is running, with no build or flag gating; only the React Profiler numbers
-are development-only. So a real session pays this, and it grows for as long as the session
-runs. **Not fixed**, by instruction. GPU memory is
+**The table no longer ships.** The diagnostics panel, this table included, renders only on the
+dev server with `?diag=1` (2026-09-18). GPU memory is
 not readable from a page; the texture figure is an estimate from texImage2D/texStorage2D sizes.
 
 **`rendered.spec.ts` window drift limit (0.5 codes).** Set before any drift was measured, as half an
@@ -256,7 +261,8 @@ is still twice it. **Since §8 step 2 the drift reads 0.000 on all 12 readings**
 not move on a frozen frame), so the tail this limit was sized against came from the normalised
 window and may be gone; re-read it in step 3 before deciding.
 
-**Suite state.** Full `test:cam` at bfbb0df: 6/6, 168 passed, 5 skipped, 1 failed (the fixed fps
+**Suite state.** Wait cuts and `?diag=1` (2026-09-18): fast gate 6/6, 79 passed, 5 skipped,
+9.7 min, fixed gate 30.1fps; identity + rendered + display three-wide 18 passed. Full `test:cam` at bfbb0df: 6/6, 168 passed, 5 skipped, 1 failed (the fixed fps
 gate, 22.1fps), 48.3 min. Since then, targeted runs only (no full run, per the testing rule): fast
 gate 6/6, 79 passed, 5 skipped; `displayIdentity.spec.ts` + `rendered.spec.ts` with the final
 helper, 3 x 6, 36/36; plant runs as listed above. Unit tests 52 passed.
@@ -297,7 +303,7 @@ file's own size.
 - `npm run test:cam:fast` — the gate, and the default check. 6 fixtures,
   `baselineFrameRate.spec.ts` (the fixed 24fps gate, first, in its own browser), `display.spec.ts`
   (D12 handedness) and `mirror.spec.ts`, ~10min, 79 passed / 5 skipped. **Not every assertion:** `displayIdentity.spec.ts`
-  (the D12 display-only check, a 20s frozen frame per fixture) runs in the full suite only, and
+  (the D12 display-only check, a 13s frozen settle per fixture) runs in the full suite only, and
   the gate's summary line names it as not run. Same for `rendered.spec.ts` (§8 step 1: the
   shader's on-screen output against `rampSample`).
 - `npm run test:cam` — full run, **two phases, ~26min** (serial 11.2 + parallel 14.4). Also
@@ -640,10 +646,9 @@ handoff at the top.
    the handoff (width follows the re-read anchor). Report every floor against the values approved on 2026-09-16.
 3. **Step 5: judge by eye.** Silver is pass/fail only.
 4. **Not scheduled, measured 2026-09-18:** the proposed identity limits need re-measuring in the
-   parallel phase before they can be applied; the two condition waits are worth ~3.2 min of a
-   full run; readback is ~4ms of an ~8.5ms loop body; the landmarker is what grows in the slow
-   state (~4ms to ~20ms per frame); and the diagnostics panel still ships to production, which
-   is a product call rather than a performance one now that its growth is fixed.
+   parallel phase before they can be applied (step 3 below re-measures them); readback is ~4ms
+   of an ~8.5ms loop body; the landmarker is what grows in the slow state (~4ms to ~20ms per
+   frame).
 5. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
 6. **Start Studio.** Nothing exists yet; `src/studio/` and `server/` are empty. Read the
