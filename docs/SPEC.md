@@ -1734,7 +1734,7 @@ part of what the project demonstrates.
 
   **THE FIX: PLAN (2026-09-16).**
 
-  **APPROVED (2026-09-16). State at handoff (2026-09-18): steps 1 and 2 done, step 3 next.**
+  **APPROVED (2026-09-16). State at handoff (2026-09-18): steps 1-3 done, step 4 next. Re-read anchor: 0.354.**
 
   **Decisions:** D9 unit slope is **frame space**. The anchor **0.349 raw is provisional**: re-read
   the number in step 3 from the smoothed raw span step 2 produces (reason below). Silver takes
@@ -1869,6 +1869,78 @@ part of what the project demonstrates.
     `thin-receding-grey` 0.262 -> 0.220, `long-brown` 0.475 -> 0.404, `dark-blonde` 0.346 ->
     0.368, `blonde` 0.356 -> 0.375. Before and after are different frames; step 3 re-reads the
     anchor from session distributions.
+
+  **Step 3 result (2026-09-18): the anchor re-reads at 0.354.** Measurement only; nothing in
+  `src/` changed and no preset moved.
+
+  *How it was read, and exactly how far it is like-for-like with 0.368.* Same instrument
+  (`window.spec.ts`), same flags (defaults, 3Hz colour), same sessions (chestnut, 14s, ~45
+  readings per fixture), run serially as §4.8 was, twice, as §4.8 was. Same reduction: a session
+  mean per fixture, then the plain mean over the same four sound fixtures (`thick-straight-dark`,
+  `dark-blonde`, `blonde`, `long-brown`; grey excluded as sparse, `curly-blonde` as defective).
+  **The quantity is deliberately not the same.** 0.368 is the mean of the *per-reading,
+  normalised* p5-p95 width. The re-read is the mean of the *smoothed raw* span, `mean(window
+  high) - mean(window low)` (the same reduction as the span table above), because since step 2
+  that span is what the shader divides by. The same run reproduces both of 0.368's inputs as a
+  control: per-reading raw width **0.3491** (§4.8: 0.349) and normalised **0.3716** (0.368), and
+  the raw/normalised ratio per fixture within 0.001-0.02 of §4.8.
+
+  | Fixture | smoothed raw span, runs 1 / 2 | per-reading raw width | realised slope at 0.368 today | at 0.354 |
+  |---|---|---|---|---|
+  | `thick-straight-dark` | 0.3458 / 0.3478 | 0.3520 | 1.061 | 1.021 |
+  | `thin-receding-grey` | 0.2387 / 0.2396 | 0.2344 | 1.539 | 1.480 |
+  | `dark-blonde` | 0.3659 / 0.3711 | 0.3625 | 0.999 | 0.961 |
+  | `blonde` | 0.3597 / 0.3588 | 0.3456 | 1.024 | 0.985 |
+  | `curly-blonde` | 0.3863 / 0.3857 | 0.3672 | 0.953 | 0.917 |
+  | `long-brown` | 0.3416 / 0.3429 | 0.3363 | 1.075 | 1.034 |
+  | **sound four** | **0.3533 / 0.3552, mean 0.3542** | 0.3491 | 1.039 | 0.999 |
+
+  - **0.354, not 0.349.** The smoothed span runs above the per-reading width on `dark-blonde`,
+    `blonde` and `long-brown` and below it on `thick-straight-dark`, so the provisional number was
+    0.005 low: exactly the gap between a per-reading mean and the smoothed span that made it
+    provisional. The realised slope today is **1.039** on the four, the "about 5% high" measured.
+  - **Below 0.368, so silver's option (b) stands.** Width 0.220 x 0.354/0.368 = **0.2116**,
+    floor 0.74 - 0.2116 = **0.5284**, above the 0.52 bound. Computed for step 4, not applied.
+  - **`curly-blonde` after the space fix: the standing offset is gone and the intermittent
+    clamping is not.** Its smoothed raw span (0.386) is now ordinary for the set, against 0.554
+    normalised before. But `clamped low` is p50 0.013 / 0.049 against p95 0.417 / 0.481 (max
+    0.503), and `clamped left` reaches 0.745 / 0.772 while `clamped right` stays at 0.12. Means
+    0.106 / 0.157 against §4.6's 0.186, which is an older code state and not a controlled
+    comparison. So the part of its clamp behaviour a space bug could explain was a standing
+    offset, and what remains is episodic and one-sided: tracking, as ADR 0004 reads it. The §8
+    candidate that ADR 0004 is narrower than it reads is **not supported**.
+  - Not run in this step: the local clips. The rendered check was run after step 2's wait cuts
+    (6/6, max 1 code, drift 0.000 on all 12 reads) and nothing it measures has changed since.
+
+  **The D12 identity limits, re-measured in the parallel phase (2026-09-18).** `test:cam:noise`
+  three-wide: the same 6 fixtures x 4 frozen frames x 4 cycles, 96 cycles, face in every sample,
+  27.3 min. Unplanted toggle |d|:
+
+  | | `windowOffsetLow` | `windowOffsetHigh` | `clampedSides` | `clampedRight` |
+  |---|---|---|---|---|
+  | parallel, median / p95 / max | 2.38e-5 / 7.75e-5 / **1.10e-4** | 3.94e-5 / 1.69e-4 / **2.20e-4** | max 5.6e-17 | max 1.4e-16 |
+  | serial (before step 2), median / p95 / max | 1.17e-5 / 1.03e-4 / 1.66e-4 | 2.58e-5 / 2.60e-4 / 4.77e-4 | 1.15e-3 max | 1.76e-3 max |
+  | the one full parallel-phase reading, `blonde` | 3.15e-4 | 6.27e-4 | | |
+
+  - **Parallel is not simply noisier.** The median doubles and the maximum falls. And the one
+    reading taken in the real parallel phase sits 2.9x above this run's maximum: three noise
+    pages side by side are not the conditions of the phase, where the neighbours are
+    `window`, `stability` and the rest. Trap 6 again, so this run cannot size the offset limits
+    for that phase on its own.
+  - **The current relative limit breaks in parallel:** 2 of 96 cycles (`thin-receding-grey`
+    1.04x, `long-brown` 1.34x) against 0 of 96 serially. Roughly one six-fixture run in eight
+    would flake.
+  - **The clamp rows are bit-identical in either phase** (max 1.4e-16), so their limit is
+    phase-independent and sits at the existing 1e-6 floor, 5.5e4x below the left/right swap
+    (0.055).
+
+  **Proposed, not applied:** clamp rows at the 1e-6 floor. For the offsets, recommend **moving
+  `displayIdentity` to `@serial`** and applying the serial-sized limits (`windowOffsetLow`
+  3.5e-4, `windowOffsetHigh` 1.0e-3, skip the first sample after each toggle): they come from a
+  96-cycle distribution in the conditions they would run in, and keep the skin plant at 5.2x or
+  more on every fixture. Cost: about +5 min on a full run. The alternative, staying parallel,
+  needs limits over the full-phase reading (about 6.5e-4 / 1.3e-3), which is n = 1 and cuts the
+  plant margin to 2.9x on `thin-receding-grey` and `dark-blonde`.
 
   *No preset value moves before step 4, and none is kept unless step 5 approves it.*
 

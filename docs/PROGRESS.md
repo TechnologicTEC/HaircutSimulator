@@ -18,10 +18,12 @@ section below.
 
 ## Handoff (2026-09-18)
 
-**Where it stopped:** SPEC §8 fix, **step 2 done, step 3 next.** Step 2 (2026-09-18) moved the
-shader onto the smoothed raw window and `windowFit` onto raw samples; results in SPEC §8 under
-"Step 2 result". No preset value changed, so the realised slope sits about 5% high until step 4.
-The soak growth that followed it is fixed, and the suite now runs in two phases (below).
+**Where it stopped:** SPEC §8 fix, **step 3 done, step 4 next.** Step 3 (2026-09-18) re-read
+the anchor at **0.354** from the smoothed raw span, below 0.368, so silver's option (b) stands
+(width 0.2116, floor 0.5284). The realised slope today is 1.039 on the sound four. It also
+re-measured the identity limits in the parallel phase, with a proposal waiting on a decision
+(below). Results in SPEC §8 under "Step 3 result". Step 2 (2026-09-18) moved the shader onto the
+smoothed raw window; no preset value has changed since the 2026-09-16 approval.
 
 Before that: step 1
 (`rendered.spec.ts`) showed the shader's on-screen output matching `rampSample` within 1 sRGB code,
@@ -37,8 +39,8 @@ own commit and its own stop.
 | Decision | Detail |
 |---|---|
 | D9 unit slope | **Frame space** (`Δout/Δraw = 1`). |
-| Anchor 0.349 raw | **Provisional.** It is a per-reading mean, and the shader divides by the *smoothed* span. Re-read the number in step 3 from the smoothed raw span that step 2 produces. |
-| Silver in step 4 | **Option (b), width follows the anchor** (decided 2026-09-17): width = 0.220 × (re-read anchor ÷ 0.368), highlight held at 0.74, floor = 0.74 − width. At the provisional 0.349 that is 0.2086 / floor 0.5314. Then an eye check, **pass/fail only**: it is not a tuning round. |
+| Anchor | **0.354 raw, re-read in step 3** (2026-09-18) from the smoothed raw span, same instrument, fixtures and reduction as 0.368, two runs 0.3533 / 0.3552. Replaces the provisional 0.349, a per-reading mean. |
+| Silver in step 4 | **Option (b), width follows the anchor** (decided 2026-09-17): width = 0.220 × (re-read anchor ÷ 0.368), highlight held at 0.74, floor = 0.74 − width. At 0.354 that is **0.2116 / floor 0.5284**, above the 0.52 bound. Then an eye check, **pass/fail only**: it is not a tuning round. |
 | Extension bound | **Dropped.** Not to be built. |
 | Window tracking (`RANGE_SMOOTHING` lag) | **Parked.** Measured (SPEC §4.10), not to be changed now. |
 | Black blocks | **Accepted by eye, not fixed.** The mechanism stays recorded; no preset floor is raised against it. |
@@ -67,10 +69,15 @@ serially (33.9 min) and three-wide (14.4 min): **126 passed in both**, no test c
 The rendered check's largest mismatch moved between 0 and 1 code on three fixtures, inside the
 ±1 it has always shown. **One thing did move: the identity statistic is noisier in parallel.**
 On `blonde` the toggle difference read 3.15e-4 on `windowOffsetLow` and 6.27e-4 on
-`windowOffsetHigh` against serial maxima of 1.66e-4 and 4.77e-4 from 96 unplanted cycles. It
-still passed, because its limit is relative — but **the absolute limits proposed below were
-sized in the serial phase and must be re-measured in the phase the check will run in**, or
-`displayIdentity` moved to `@serial`. Each phase prints its own coverage line; the full run's
+`windowOffsetHigh` against serial maxima of 1.66e-4 and 4.77e-4 from 96 unplanted cycles.
+**Re-measured in step 3, and the answer is awkward** (SPEC §8, step 3): 96 cycles three-wide
+have a doubled median but a *lower* maximum (1.10e-4 / 2.20e-4), so three noise pages side by
+side are not the phase's conditions, and that one full-phase reading sits 2.9x above them. The
+current relative limit broke on 2 of the 96 (about one six-fixture run in eight would flake).
+**Decision needed. Recommended:** move `displayIdentity` to `@serial` and apply the serial-sized
+offset limits (3.5e-4 / 1.0e-3, skip the first sample after each toggle; plant margin 5.2x or
+more on all six), about +5 min on a full run. Clamp rows at the 1e-6 floor either way: they are
+bit-identical in both phases (max 1.4e-16). Not applied. Each phase prints its own coverage line; the full run's
 count is the two added.
 
 **Fixed waits are mostly not slack.** The 14s and 8s settles in the diagnostic specs are the
@@ -171,15 +178,17 @@ the landmarker call blocks the loop — and not the pipeline around them. Not ac
     rows reach at most 1.0x on four fixtures, so they are not the skin detector. They are there
     for the left/right swap (0.055, 22x the proposed `clampedSides` limit). Measured before §8
     step 2. **After step 2 the clamp rows read bit-identical on a frozen frame** (~1e-17), so the
-    clamp limits above were sized on noise that no longer exists; re-measure before applying.
-    The offset limits need re-measuring too: they were sized in the serial phase, and the
-    parallel phase is noisier (`blonde`, one run, 3.15e-4 against a serial maximum of 1.66e-4).
+    clamp limits above were sized on noise that no longer exists. **Re-measured in step 3,
+    three-wide:** clamp rows max 1.4e-16 (so the 1e-6 floor), offsets 1.10e-4 / 2.20e-4 max,
+    which does not cover the one full-phase reading (3.15e-4 / 6.27e-4). The proposal and the
+    decision it needs are in the handoff above.
 - **The rendered check covers chestnut and jet, on 15 greys and 15 coloured patches.** Other
   presets are still unchecked. Coloured input arrives exactly as painted (sd 0.0). Under
   `coverall` the output depends on input only through its L, so the coloured row tests the
   shader's lightness maths away from the neutral axis, not any chroma path.
 - **The "after the fix" slope column in SPEC §8 used per-reading raw width** as a stand-in for the
-  smoothed raw span the fix will produce. The same gap is why the 0.349 anchor is provisional.
+  smoothed raw span. Closed by step 3: the smoothed raw span is measured, and the anchor re-read
+  from it is 0.354 against the per-reading 0.349.
 
 **The fixed 24fps gate: the slow state did not recur, so which stage grows in it is still
 unmeasured.** The 22fps readings (22.1 in the full run, 22.0 in fast-gate order) came with 24-26ms
@@ -637,17 +646,14 @@ is kept because it records why two of them sit where they do.
 **Nothing here is blocking.** The black blocks were accepted by eye. Decisions are in the
 handoff at the top.
 
-1. **Step 3: measure, and stop.** `rendered.spec.ts` again, the six fixtures and both local clips.
-   **Re-read the anchor number** from the smoothed raw span step 2 produces, and check
-   `curly-blonde`'s clamp tracking.
-2. **Step 4: re-derive the envelopes, and stop.** The five presets at the anchor move to the
-   re-read number. jet and darkbrown go back through the §4.9 display bound, with depth in raw
+1. **Decide the identity limits** (handoff above): `@serial` plus serial limits (recommended),
+   or stay parallel with limits sized over an n = 1 reading.
+2. **Step 4: re-derive the envelopes, and stop.** The five presets at the anchor move to
+   **0.354**, the step 3 re-read. jet and darkbrown go back through the §4.9 display bound, with depth in raw
    window widths. Silver takes option (b), 0.220 × anchor/0.368 holding 0.74, as decided in
-   the handoff (width follows the re-read anchor). Report every floor against the values approved on 2026-09-16.
+   the handoff: 0.2116, floor 0.5284. Report every floor against the values approved on 2026-09-16.
 3. **Step 5: judge by eye.** Silver is pass/fail only.
-4. **Not scheduled, measured 2026-09-18:** the proposed identity limits need re-measuring in the
-   parallel phase before they can be applied (step 3 below re-measures them); readback is ~4ms
-   of an ~8.5ms loop body; the landmarker is what grows in the slow state (~4ms to ~20ms per
+4. **Not scheduled, measured 2026-09-18:** readback is ~4ms of an ~8.5ms loop body; the landmarker is what grows in the slow state (~4ms to ~20ms per
    frame).
 5. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
