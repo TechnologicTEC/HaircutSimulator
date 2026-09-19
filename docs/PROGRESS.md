@@ -18,14 +18,16 @@ section below.
 
 ## Handoff (2026-09-18)
 
-**Where it stopped (2026-09-19): SPEC §8 steps 1-5 done.** Eye check passed jet, darkbrown,
-chestnut, auburn, platinum, silver at the step 4 values. A ladder change (remove blonde as too
-light, relabel darkblonde as blonde, build a new dark blonde) was tried and **reversed**, never
-committed: the 0.356 preset fails to lighten black (−5 codes) and brown (+8), so it is a dark
-blonde; and "too light" was judged on the reporter's own window (low edge 0.249), where presets
-lift 1.5-3x more than on others, which is lighting, the ADR 0004 pattern. **Ladder unchanged
-from step 4: darkblonde 0.356, blonde 0.506.** Recorded in SPEC §8, which also warns against
-restoring the September dark blonde (0.342 / 0.368).
+**Where it stopped (2026-09-19): SPEC §8 steps 1-5 done; blonde end of the ladder chosen by
+eye, ADR 0006.** Eye check passed jet, darkbrown, chestnut, auburn, platinum, silver at the step 4
+values. Then, by the reporter's eye judgement on their own head and against the measured checks:
+the 0.356 preset is relabelled **Blonde** (values unchanged), the 0.506 blonde is **removed**, and
+**Dark blonde** is new at **0.274-0.628** (candidate A). Consequences in the ADR: blonde does not
+lighten dark hair (−5 codes black, +8 brown) and renders the `blonde` fixture 16 codes darker;
+dark blonde darkens dark hair (−28, −11); the reporter's window (0.249) is lower than
+`long-brown`'s despite lighter hair, so these presets lift that hair 1.5-3x more (ADR 0004
+pattern, accepted knowingly). The same change had been reversed once earlier that day on those
+numbers (SPEC §8 keeps the record). Do not restore the September dark blonde (0.342 / 0.368).
 
 **Open, no fix proposed: lift depends on the window,** so the same preset reads much brighter on
 some heads than others (blonde lifts the reporter's static clip 0.20-0.27, `thick-straight-dark`
@@ -34,9 +36,10 @@ some heads than others (blonde lifts the reporter's static clip 0.20-0.27, `thic
 **The blonde test is re-scoped** (`tests/ramp.test.ts`, "the lightening promise, by recorded
 shade"): fixtures grouped by recorded shade, not measured window; thresholds 13 / 7 codes from
 the reporter's judgements, with the caveat that those were preset-vs-preset, not input-vs-output.
-Blonde and platinum must lift black and brown by 13+ (blonde +36 / +45, platinum +16 / +27);
-presets at or above a light subject's rung must not darken it by more than 7 (all pass). Shown to
-fail with blonde at 0.356 (−5, 16). Readings for all eight in SPEC §8.
+One test per cell. Platinum passes (+16 / +27). **Blonde's three failing cells (−5, +8, 16) and
+its peak chroma (0.04985 against 0.05, a separate check) are accepted exceptions** under ADR 0006:
+each is an `it.fails` on the unchanged threshold plus a pin on the exact number, so the numbers
+stay visible and an exception goes red if the cell ever passes. Readings in SPEC §8.
 
 **Fixed fps gate: 29.1 on 2026-09-19 against 30.2 the run before, with no render change** (only
 preset values and a dev-only picker flag). Still above 24, ratios 0.970-1.042. The next run
@@ -74,7 +77,7 @@ own commit and its own stop.
 | Window tracking (`RANGE_SMOOTHING` lag) | **Parked.** Measured (SPEC §4.10), not to be changed now. |
 | Black blocks | **Accepted by eye, not fixed.** The mechanism stays recorded; no preset floor is raised against it. |
 | Still-head per-side lighting | **Open.** The static clip's standing 29% left/right separation within the window (SPEC §4.10). Not explained, not acted on. |
-| Presets | All eight approved on a head 2026-09-16. **Step 4 moved the floors (2026-09-19); not yet judged.** Highlights, hues and chroma unchanged. |
+| Presets | Six passed by eye at step 4 values (2026-09-19): jet, darkbrown, chestnut, auburn, platinum, silver. Blonde and dark blonde set by eye under **ADR 0006**, against the measured checks. |
 
 **Settled 2026-09-17: silver's width follows the anchor.** If step 3 moves the anchor off 0.349,
 silver's width is recomputed from the re-read number, not held at 0.2086. One edge to check in
@@ -354,7 +357,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | Face landmarks | Done | 10Hz, 8.93ms per call; per-frame was measured and rejected (§4.3) |
 | Colour measurement | Done | Skin-relative in LMS before the cube root (D6), adaptive sampling (D8) |
 | Recolour | Done | Multi-tone ramp, chroma from the target, ramp extended past the window (D9). Window in raw space since §8 step 2 |
-| Preset envelopes | **Re-derived, awaiting the eye check** | Anchor 0.354 (smoothed raw span, §8 step 3); jet and darkbrown bounded below by 8-bit sRGB (D9, §4.9); silver 0.2116. Floors moved in step 4; the 2026-09-16 approval covered the previous floors |
+| Preset envelopes | **Judged by eye (2026-09-19)** | Anchor 0.354 (smoothed raw span, §8 step 3); jet and darkbrown bounded below by 8-bit sRGB (D9, §4.9); silver 0.2116; blonde 0.356 and dark blonde 0.274 chosen by eye (ADR 0006), with failing lightening checks kept as accepted exceptions |
 | Colour picker | Done | Opens unselected. No suggestion, no ordering, no verdict (D7, ADR 0005) |
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |

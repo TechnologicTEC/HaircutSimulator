@@ -631,35 +631,85 @@ function strandLifts(target: (typeof HAIR_TARGETS)[number], w: (typeof SHADE_WIN
   return lifts;
 }
 
-describe('the lightening promise, by recorded shade', () => {
-  it('lightens every dark-hair strand clearly, for presets on the blonde rung or lighter', () => {
-    // The promise is the blonde one. Scoped to blonde and lighter by the
-    // reporter's decision (2026-09-19) that the 0.356 preset is a dark blonde,
-    // not a blonde; dark blonde's reading (-5 / +8 codes) is reported, not
-    // asserted.
-    for (const target of HAIR_TARGETS) {
-      if ((PRESET_RUNG[target.id] ?? -1) < SHADE_RUNG.blonde) continue;
-      for (const w of SHADE_WINDOWS.filter((x) => SHADE_RUNG[x.shade] <= SHADE_RUNG.brown)) {
-        const worst = Math.min(...strandLifts(target, w));
-        expect(worst, `${target.id} on ${w.id} (${w.shade}), weakest strand in codes`).toBeGreaterThanOrEqual(
-          READS_DIFFERENT_CODES,
-        );
-      }
-    }
-  });
+/**
+ * ACCEPTED EXCEPTIONS: cells that fail the check above and are kept by the
+ * reporter's eye judgement (2026-09-19, docs/decisions/0006). The thresholds
+ * and grouping are unchanged; each exception carries its measured number so it
+ * stays visible. Two tests per exception: `it.fails` on the unchanged threshold
+ * (goes red if the cell starts passing, so the exception cannot outlive its
+ * reason) and a pin on the exact number (goes red if it drifts, which an
+ * expected failure alone would hide).
+ */
+const LIGHTENING_EXCEPTIONS: Record<string, { value: number; reason: string }> = {
+  'dark:blonde:thick-straight-dark': {
+    value: -5,
+    reason: 'blonde does not lighten black hair; chosen by eye 2026-09-19, ADR 0006',
+  },
+  'dark:blonde:long-brown': {
+    value: 8,
+    reason: 'blonde does not lighten brown hair clearly; chosen by eye 2026-09-19, ADR 0006',
+  },
+  'light:blonde:blonde': {
+    value: 16,
+    reason: 'blonde renders blonde hair darker; chosen by eye 2026-09-19, ADR 0006',
+  },
+};
 
-  it('does not render light hair clearly darker, for a preset at or above its shade', () => {
-    for (const target of HAIR_TARGETS) {
-      const rung = PRESET_RUNG[target.id];
-      if (rung === undefined) continue;
-      for (const w of SHADE_WINDOWS.filter((x) => SHADE_RUNG[x.shade] >= SHADE_RUNG['dark blonde'])) {
-        if (rung < SHADE_RUNG[w.shade]) continue;
-        const darkest = -Math.min(...strandLifts(target, w));
-        expect(darkest, `${target.id} on ${w.id} (${w.shade}), most darkened strand in codes`).toBeLessThanOrEqual(
-          READS_ALIKE_CODES,
-        );
+interface LighteningCell {
+  readonly key: string;
+  readonly label: string;
+  readonly value: number;
+  readonly holds: (value: number) => void;
+}
+
+function lighteningCells(): LighteningCell[] {
+  const cells: LighteningCell[] = [];
+  for (const target of HAIR_TARGETS) {
+    const rung = PRESET_RUNG[target.id];
+    if (rung === undefined) continue;
+    // Check 1: the blonde promise, for presets on the blonde rung or lighter.
+    if (rung >= SHADE_RUNG.blonde) {
+      for (const w of SHADE_WINDOWS.filter((x) => SHADE_RUNG[x.shade] <= SHADE_RUNG.brown)) {
+        const value = Math.min(...strandLifts(target, w));
+        cells.push({
+          key: `dark:${target.id}:${w.id}`,
+          label: `${target.id} lightens ${w.id} (${w.shade}) by >= ${READS_DIFFERENT_CODES} codes: weakest strand ${value}`,
+          value,
+          holds: (v) => expect(v).toBeGreaterThanOrEqual(READS_DIFFERENT_CODES),
+        });
       }
     }
+    // Check 2: not clearly darker on light hair, for a preset at or above its shade.
+    for (const w of SHADE_WINDOWS.filter((x) => SHADE_RUNG[x.shade] >= SHADE_RUNG['dark blonde'])) {
+      if (rung < SHADE_RUNG[w.shade]) continue;
+      const value = -Math.min(...strandLifts(target, w));
+      cells.push({
+        key: `light:${target.id}:${w.id}`,
+        label: `${target.id} darkens ${w.id} (${w.shade}) by <= ${READS_ALIKE_CODES} codes: most darkened ${value}`,
+        value,
+        holds: (v) => expect(v).toBeLessThanOrEqual(READS_ALIKE_CODES),
+      });
+    }
+  }
+  return cells;
+}
+
+describe('the lightening promise, by recorded shade', () => {
+  const cells = lighteningCells();
+  for (const cell of cells) {
+    const exception = LIGHTENING_EXCEPTIONS[cell.key];
+    if (exception === undefined) {
+      it(cell.label, () => cell.holds(cell.value));
+    } else {
+      it.fails(`ACCEPTED EXCEPTION (${exception.reason}): ${cell.label}`, () => cell.holds(cell.value));
+      it(`accepted exception still reads ${exception.value}: ${cell.key}`, () => {
+        expect(cell.value).toBe(exception.value);
+      });
+    }
+  }
+  it('lists no exception for a cell that no longer exists', () => {
+    const keys = new Set(cells.map((c) => c.key));
+    for (const key of Object.keys(LIGHTENING_EXCEPTIONS)) expect(keys.has(key), key).toBe(true);
   });
 });
 
@@ -692,11 +742,22 @@ describe('D9 — the extremes of the lightness remap', () => {
     // and take the colour of the light. Asserting there was measuring the one
     // place chroma is designed to be low, and it broke as soon as the warm
     // presets came down to measured levels.
-    const peakChroma = Math.max(
-      ...Array.from({ length: RAMP_SIZE }, (_, i) => chroma(rampEntry(BLONDE, i / (RAMP_SIZE - 1)))),
-    );
-    expect(peakChroma).toBeGreaterThan(0.05);
+    // The peak-chroma half of this is an ACCEPTED EXCEPTION since 2026-09-19:
+    // see the two tests below.
     expect(chroma(brightest)).toBeGreaterThan(0.03);
+  });
+
+  const blondePeakChroma = (): number =>
+    Math.max(...Array.from({ length: RAMP_SIZE }, (_, i) => chroma(rampEntry(BLONDE, i / (RAMP_SIZE - 1)))));
+
+  // ACCEPTED EXCEPTION (2026-09-19, docs/decisions/0006): the blonde chosen by
+  // eye is the former dark blonde, peak stop 0.050, which peaks at 0.04985 on
+  // the 64-entry ramp against this 0.05. Threshold unchanged.
+  it.fails('ACCEPTED EXCEPTION (blonde chosen by eye 2026-09-19, ADR 0006): blonde peak chroma > 0.05', () => {
+    expect(blondePeakChroma()).toBeGreaterThan(0.05);
+  });
+  it('accepted exception still reads 0.04985: blonde peak chroma', () => {
+    expect(blondePeakChroma()).toBeCloseTo(0.04985, 5);
   });
 
   it('black on blonde actually comes out black', () => {

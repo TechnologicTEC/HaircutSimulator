@@ -2029,6 +2029,19 @@ part of what the project demonstrates.
   unchanged at the step 4 values. Darkblonde and blonde stay at their step 4 values after the
   ladder change below was reversed.
 
+  **SUPERSEDED THE SAME DAY: the ladder change below was reversed and then TAKEN, as a decision on
+  the eye judgement (ADR 0006, `docs/decisions/0006-blonde-ladder-chosen-by-eye-against-the-checks.md`).
+  Current ladder: dark blonde 0.274–0.628 (candidate A), blonde 0.356–0.71 (the former dark
+  blonde, unchanged), the 0.506 blonde removed.** Chosen by eye on the reporter's own head,
+  against the measured checks. Consequences, stated in full in the ADR: blonde reads −5 codes on
+  black and +8 on brown, so it does not lighten dark hair, and renders the `blonde` fixture 16
+  codes darker; dark blonde A reads −28 on black and −11 on brown, so it darkens dark hair; the
+  reporter's window (0.249) is lower than `long-brown`'s despite lighter hair, so these presets
+  lift that hair 1.5–3x more than others (the ADR 0004 pattern, accepted knowingly); the
+  window/lift investigation stays deferred and open. The failing test cells are accepted
+  exceptions with their numbers; the 13/7 thresholds and the grouping did not move. The record
+  of the reversal follows, kept because its reasons are the consequences above.
+
   **A ladder change was proposed and REVERSED the same day (2026-09-19).** The reporter judged
   blonde (0.506) too light in use, and the change removed it, relabelled dark blonde (0.356) as
   "Blonde" and built a new dark blonde below it (three level candidates, A 0.274 chosen). It
@@ -2072,8 +2085,9 @@ part of what the project demonstrates.
     from the darkest (deepest per-reading p95 below the window) to the window top. Windows are
     the raw smoothed ones from step 3.
   - **Check 1:** presets on the blonde rung or lighter (blonde, platinum) lift every dark-hair
-    strand by at least 13 codes. Scoped to blonde and lighter by the reporter's decision that
-    0.356 is a dark blonde; dark blonde's reading is reported, not asserted.
+    strand by at least 13 codes. The promise is the blonde one, so dark blonde's reading is
+    reported, not asserted. (First written as "0.356 is a dark blonde"; under ADR 0006 the 0.356
+    preset is the blonde, is asserted, and fails as an accepted exception.)
   - **Check 2:** a preset at or above a light subject's rung renders no strand more than 7 codes
     darker.
   - **Shown to fail:** with blonde set back to 0.356, check 1 read −5 and check 2 read 16.
@@ -2090,6 +2104,11 @@ part of what the project demonstrates.
   | blonde | **+36 / +45** | **+45 / +63** | **+73 / +87** | **+28 / +32** | **+70 / +77** |
   | platinum | **+16 / +23** | **+27 / +41** | **+54 / +65** | **+9 / +10** | **+51 / +56** |
   | silver | +7 / +47 | +25 / +66 | +48 / +86 | −6 / +45 | +39 / +84 |
+
+  **Since ADR 0006** the darkblonde and blonde rows read: dark blonde A −28 / −11 on black and
+  brown (not asserted), at least +14 on `dark-blonde` (asserted, passes); blonde (0.356) **−5 on
+  black, +8 on brown, 16 codes darker on `blonde`: accepted exceptions**, and +34 / +29 on
+  `dark-blonde` / `curly-blonde` (pass). The rows above are the step 4 ladder.
 
   darkblonde is asserted only on `dark-blonde`: a dark blonde sits below a blonde subject's
   rung, so check 2 does not apply to it on `blonde` or `curly-blonde`. Presets below dark blonde carry no promise in either

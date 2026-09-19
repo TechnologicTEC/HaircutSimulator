@@ -494,23 +494,32 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     ],
   },
   {
+    // CHOSEN BY EYE on the reporter's own head (2026-09-19, ADR 0006), against
+    // the measured checks: it renders black and brown hair darker. Level is the
+    // eye choice (SPEC 4.8). Width 0.354 (anchor); peak chroma 0.043, the
+    // dark-blonde fixture's measured mean; lowlight 0.62 x peak; travel 14deg.
+    // Base and interior hues and the highlight chroma are inherited from the
+    // preset it was split from, not anchored (SPEC 8 known debt).
     id: 'darkblonde',
     name: 'Dark blonde',
+    stops: [
+      { t: 0.0, L: 0.274, hueDeg: 56, chroma: 0.027 },
+      { t: 0.45, L: 0.4333, hueDeg: 62, chroma: 0.036 },
+      { t: 0.8, L: 0.5572, hueDeg: 66, chroma: 0.043 },
+      { t: 1.0, L: 0.628, hueDeg: 70, chroma: 0.029 },
+    ],
+  },
+  {
+    // Was 'Dark blonde' (step 4 values), relabelled unchanged by eye judgement
+    // (2026-09-19, ADR 0006) when the 0.506 blonde was removed as too light in
+    // use. It does not lighten dark hair: see the lightening-promise tests.
+    id: 'blonde',
+    name: 'Blonde',
     stops: [
       { t: 0.0, L: 0.356, hueDeg: 56, chroma: 0.031 },
       { t: 0.45, L: 0.5153, hueDeg: 62, chroma: 0.042 },
       { t: 0.8, L: 0.6392, hueDeg: 66, chroma: 0.05 },
       { t: 1.0, L: 0.71, hueDeg: 70, chroma: 0.034 },
-    ],
-  },
-  {
-    id: 'blonde',
-    name: 'Blonde',
-    stops: [
-      { t: 0.0, L: 0.506, hueDeg: 60, chroma: 0.041 },
-      { t: 0.45, L: 0.6653, hueDeg: 66, chroma: 0.055 },
-      { t: 0.8, L: 0.7892, hueDeg: 70, chroma: 0.066 },
-      { t: 1.0, L: 0.86, hueDeg: 74, chroma: 0.045 },
     ],
   },
   // Platinum anchors the chroma-to-lightness ratio the warm presets were
