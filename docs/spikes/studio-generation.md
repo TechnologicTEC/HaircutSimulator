@@ -1,6 +1,6 @@
 # Spike: Studio generation on ZeroGPU
 
-**Status: second cut (2026-09-19). Pick: FLUX.2-klein-4B** (section 5). Covered: the model
+**Status: third cut (2026-09-19). Pick: FLUX.2-klein-4B** (section 5). Covered: the model
 survey; how ZeroGPU actually behaves; 3 generations per model on one front photo, judged by the
 developer; where klein's wait goes (section 7); cold-start options (section 8); identity spread
 over six seeds (section 9); prompt wording for length, six seeds per wording, judged by the
