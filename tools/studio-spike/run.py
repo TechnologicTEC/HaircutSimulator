@@ -2,6 +2,7 @@
 
     python tools/studio-spike/run.py first  <owner/space>             # restart, then 3 front generations with probes
     python tools/studio-spike/run.py plan   <owner/space> <plan-name> # run a plan from PLANS
+    python tools/studio-spike/run.py cold   <owner/space> <plan-name> # restart, then the plan (first call cold)
     python tools/studio-spike/run.py probe  <owner/space> [--anon]    # remaining quota, spends nothing
     python tools/studio-spike/run.py drain  <owner/space> --anon      # unauthenticated: generate until refused
 
@@ -36,11 +37,26 @@ STYLES = {
     "buzz": "Give him a very short buzz cut, number 2 clippers all over." + KEEP,
     "cropfade": "Give him a short textured French crop with a skin fade on the sides." + KEEP,
     "curtains": "Give him medium-length curtain hair parted in the middle, falling to his ears." + KEEP,
+    # Three rewordings of "curtains" aimed at controlling length (the original came out
+    # shoulder-length on both models). Each states the length a different way.
+    "curtains-landmarks": ("Give him curtain hair parted in the middle. The fringe ends at his cheekbones,"
+                           " the sides end halfway down his ears, and no hair reaches his jaw." + KEEP),
+    "curtains-short-back": ("Give him a short curtains haircut: middle parting, fringe to his eyebrows,"
+                            " short back and sides with the ears showing." + KEEP),
+    "curtains-cm": ("Give him curtain hair parted in the middle, about 10 centimetres long on top and"
+                    " 3 centimetres on the sides." + KEEP),
 }
 
 PLANS = {
     # First cut, before any larger run: 3 generations on the front still, one per style.
-    "first": [("front", s, 0) for s in STYLES],
+    "first": [("front", s, 0) for s in ("buzz", "cropfade", "curtains")],
+    # One generation, for timing a cold start.
+    "one": [("front", "buzz", 0)],
+    # Same prompt, five more seeds: is the 0.70 identity of curtains seed 0 a one-off?
+    "seeds": [("front", "curtains", seed) for seed in (1, 2, 3, 4, 5)],
+    # Prompt wording for length: three wordings x two seeds.
+    "wording": [("front", s, seed) for s in ("curtains-landmarks", "curtains-short-back", "curtains-cm")
+                for seed in (0, 1)],
     # Q2: time and success on the front still, 3 styles x 3 seeds.
     "front": [("front", s, seed) for s in STYLES for seed in (0, 1, 2)],
     # Q4: failure modes available from existing footage (simulated lighting is labelled so).
@@ -49,7 +65,7 @@ PLANS = {
     # fixtures, recorded for local Mirror testing) are never sent to a GPU: their consent covers
     # local use, not transmission. Hats are out of scope; glasses are untested by decision.
     # Q5: same session, same lighting, three angles, same style and seed.
-    "angles": [(i, s, 0) for i in ("front-motionclip", "left34", "right34") for s in STYLES],
+    "angles": [(i, s, 0) for i in ("front-motionclip", "left34", "right34") for s in ("buzz", "cropfade", "curtains")],
 }
 
 
@@ -74,10 +90,22 @@ def quota_text(err):
 
 def generate(c, space, inp, style, seed, steps=0, size=1024):
     rec = {"kind": "generate", "space": space, "input": inp, "style": style, "seed": seed}
+    src = CAPS / f"{inp}.png"
+    rec["upload_bytes"] = src.stat().st_size
     t0 = time.time()
     try:
-        img_path, stats = c.predict(handle_file(str(CAPS / f"{inp}.png")), STYLES[style], seed, steps,
-                                    size, api_name="/generate")
+        # submit + status polling instead of predict, to time each client-visible phase.
+        job = c.submit(handle_file(str(src)), STYLES[style], seed, steps, size, api_name="/generate")
+        seen = {}
+        while not job.done():
+            code = job.status().code.name
+            seen.setdefault(code, round(time.time() - t0, 2))
+            time.sleep(0.05)
+        t_done = time.time()
+        img_path, stats = job.result()
+        rec["phases_first_seen_s"] = seen
+        rec["result_fetch_s"] = round(time.time() - t_done, 2)
+        rec["download_bytes"] = pathlib.Path(img_path).stat().st_size
         rec.update(ok=True, e2e_s=round(time.time() - t0, 2), **stats)
         out = GEN / space.split("/")[1] / f"{inp}__{style}__s{seed}.png"
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -117,6 +145,22 @@ def wait_running(space, t0, kind):
     return s
 
 
+def cold(space, plan):
+    # Restart, then run a plan; its first generation is the cold one.
+    t0 = time.time()
+    HfApi().restart_space(space)
+    time.sleep(10)
+    wait_running(space, t0, "restart")
+    c = client(space, anon=False)
+    probe(c, space, False)
+    for i, (inp, style, seed) in enumerate(PLANS[plan]):
+        rec = generate(c, space, inp, style, seed)
+        if i == 0:
+            log({"kind": "cold", "space": space, "restart_to_first_image_s": round(time.time() - t0, 1),
+                 "first_call_e2e_s": rec["e2e_s"]})
+        probe(c, space, False)
+
+
 def first(space):
     # Cold start is a restart: the container boots and loads weights, as after the 48h sleep.
     # The first generation after it is the cold one; the next two are warm.
@@ -141,6 +185,8 @@ def main():
     anon = "--anon" in sys.argv
     if cmd == "first":
         first(space)
+    elif cmd == "cold":
+        cold(space, sys.argv[3])
     elif cmd == "wait":
         wait_running(space, time.time(), "build")
     elif cmd == "probe":

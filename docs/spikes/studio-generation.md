@@ -1,13 +1,15 @@
 # Spike: Studio generation on ZeroGPU
 
-**Status: first cut only (2026-09-19).** Model survey, the ZeroGPU runtime's actual behaviour,
-and 3 generations per model on one front photo. The larger plan (seeds, angles, failure modes,
-anonymous-quota drain) has **not** been run; it waits on a look at these images and numbers.
+**Status: second cut (2026-09-19). Pick: FLUX.2-klein-4B** (section 5). Covered: the model
+survey; how ZeroGPU actually behaves; 3 generations per model on one front photo, judged by the
+developer; where klein's wait goes (section 7); cold-start options (section 8); identity spread
+over six seeds (section 9); prompt wording for length (section 10). The angle set, failure modes
+and the logged-out drain test have **not** been run.
 
 This is measurement, not architecture. No decision in `docs/SPEC.md` is proposed or amended here.
 
 Tools: `tools/studio-spike/` (`space/` is the Space, `run.py` drives it, `identity.py` scores it,
-`prep_inputs.py` cuts inputs). **Images are not in git.** `.gitignore` excludes images of real
+`hair_length.py` measures length, `prep_inputs.py` cuts inputs). **Images are not in git.** `.gitignore` excludes images of real
 people (`captures/`, `generated/`); every image linked below is on the developer's disk only.
 
 ## Whose face
@@ -180,11 +182,27 @@ Qwen's warm charges are 2x its 5.6 s in-function time, as `xlarge` billing predi
 the function, probably moving weights onto the GPU. klein's per-call split is not known: the
 probes between those calls declared more than the per-task maximum and returned no numbers.
 
-Things to judge by eye (not measured):
+**Judged by eye by the developer (2026-09-19):** all six images look like him. Every haircut
+matches its name except **Qwen's crop fade, which has pale spiky strands over the top and reads
+as a different cut**. That is confirmed by eye, and it is the speckle artefact noted below. klein's
+crop fade is good.
+
+Things noted before that judgement (not measured):
 - klein's buzz and crop fade lifted the hair to a greyer, lighter shade than the input.
-- Qwen's crop fade has bright speckles in the hair.
+- Qwen's crop fade has bright speckles in the hair (since confirmed by eye, above).
 - Both models made "curtains falling to the ears" shoulder-length.
 - Both kept the framing, background, shirt and lighting.
+
+### Pick: FLUX.2-klein-4B
+
+**klein is the pick on these numbers:** 3 of 3, every cut matching its name by eye, 7.3 s of quota
+per image on `large` (1x billing), and about 11 logged-out images a day as deployed.
+
+Qwen-Image-Edit-2511 is kept as a note only:
+- it needs `@spaces.GPU(size="xlarge")` set explicitly (0 of 3 without it, and the failures are billed);
+- it bills 2x;
+- it gives about 1 logged-out generation a day as deployed;
+- its crop fade read as a different cut.
 
 ## 6. Generations per visitor per day
 
@@ -220,12 +238,119 @@ Two unmeasured things could change the klein answer: whether a logged-out browse
 really billed per IP at 120 s, and what a call arriving with no ZeroGPU token is billed to
 (section 3).
 
-## Not done in this cut
+## 7. Where klein's 28 s goes (second cut, 2026-09-19)
 
-Held until the developer has judged these images: the remaining seeds, the three-angle set, the
-failure-mode inputs (profiles, the 480p shorter cut, simulated lighting), and the logged-out drain
-test.
+The Space was instrumented (`space/app.py`). Hooks in the ZeroGPU runtime time the scheduler call
+and the weight move. The GPU function times its own pipeline. A plain handler around it times the
+whole server side. On the client, `run.py` records when each queue state is first seen. The
+numbers below cover 12 generations on the front photo (the section 8 and 9 runs, plus one cold call).
+
+| Stage | Median | Range | Removable? |
+|---|---|---|---|
+| Upload of the 930 KB input PNG, and queue join (client start to PROCESSING) | 17.6 s | 15.2–23.9 s | **Mostly.** See below |
+| Scheduler round trip (queue for a GPU slice) | 0.12 s | 0.11–5.73 s | No; the 5.73 s was one call |
+| Weight move onto the GPU | 1.07 s | 0–2.25 s | No. It is 0 when the runtime reuses the worker (3 of 12), which is its decision |
+| Dispatch to the worker, other | 0.74 s | 0.01–1.87 s | No; about 0.01 s when the worker is reused |
+| **Generation (pipeline)** | **4.05 s** | 2.93–6.01 s | Only through model, steps or resolution. 2.93–3.01 s on a reused worker |
+| Result back to the handler | 0.06 s | 0.06–0.18 s | No |
+| **Server side in total** | **6.55 s** | 3.15–12.86 s | |
+| FINISHED to image in hand (1.15 MB PNG download, plus client) | 3.4 s | 3.1–9.9 s | Partly |
+| **End to end** | **28.0 s** | 21.1–34.0 s | |
+
+**The dominant cost is the upload, and it is this connection.** Raw uploads with curl, outside Python:
+
+| Upload from this machine | Time | Rate |
+|---|---|---|
+| The 930 KB input PNG, to the Space, 3 runs | 17.9 / 26.7 / 18.8 s | 35–52 KB/s |
+| 930 KB of random bytes, to the Space | 14.4 s | 65 KB/s |
+| 930 KB of random bytes, to Cloudflare's speed-test endpoint | 15.1 s | 62 KB/s |
+| The same input as JPEG q90 (125 KB), to the Space | 2.9 s | 43 KB/s |
+
+This machine's upstream is about 0.5 Mbit/s whatever the destination, so this is not Hugging
+Face. Download runs at 706 KB/s: 1.15 MB from Cloudflare took 1.6 s. A visitor on a faster uplink
+would lose most of the 17.6 s anyway. **On this link, the input format is the biggest lever:**
+- JPEG q90 is 125 KB and WebP q90 is 67 KB, against 930 KB for the PNG.
+- That takes the upload from 14–27 s to about 3 s (JPEG, measured) or about 1 s (WebP, pro rata,
+  not measured).
+- The output as JPEG or WebP (72–125 KB instead of 1.15 MB) would save about 1.5 s of download.
+
+Whether JPEG or WebP input changes the generated image is not tested.
+
+**What cannot be removed from here:** the server side, 3.2 s on a reused worker and about 6.5 s
+otherwise. Worker reuse is the runtime's decision. On this link, the floor with small image
+formats is roughly 3 s up plus 6.5 s server plus 1–2 s down: **about 11 s**. That is an estimate
+from the parts, not a measurement.
+
+**Quota per image, from 12 more charges:** 6–9 s when weights moved (9 calls), and **3 s when the
+worker was reused** (3 calls). The mean is 6.0 s. At 6.0 s and klein's 45 s requested duration,
+that is 13 logged-out or 43 free-account images a day (section 6 used 7.3 s and gave 11 and 35).
+A failed upload (a client-side "write operation timed out") was charged 0 s.
+
+## 8. Cold start: what it is, and what reduces or hides it
+
+**What it is.** Four restart-to-RUNNING samples without preload: 68.8 s and 59.4 s (klein), 148.3 s
+(Qwen). Inside that, the app's own load is 34–45 s of klein's time: `boot_seconds`, which is the
+16 GB weight download plus `from_pretrained`, logged by the app. The rest is the platform starting
+the container. **The first call after a restart is not slower than a warm one:** 27.4, 33.9 and
+32.7 s, against 21–34 s warm. So the whole cold penalty is the container start. Restart to first
+image: 100.4 s and 97.5 s.
+
+A sleeping Space was not tested directly. Sleep is fixed at 48 h on free hardware (a custom sleep
+time needs paid hardware), so a sleep cannot be forced on demand. The documentation says a visit
+restarts it; these numbers assume a wake-up costs what a restart costs.
+
+| Option | Numbers | Status |
+|---|---|---|
+| `preload_from_hub` (weights baked into the image at build time) | In-app load 34–45 s → **4.7 s**, but restart to RUNNING **101.0 s and 111.5 s**, against 59.4 and 68.8 s without. Build time 86 s → 276 s | **Measured: worse.** Pulling a 16 GB larger image costs more than the download it saves. Reverted |
+| Hide it: wake the Space when the page loads, so the start overlaps with the visitor using Mirror | 59–69 s to RUNNING, measured. Hidden in full if the visitor spends that long before asking Studio for an image | Documented behaviour ("anyone visiting your Space will restart it"). Not tested: whether a plain HTTP request to the Space URL, rather than opening the Space page, wakes it |
+| Keep it from sleeping: any request within 48 h resets the idle timer | The documented timer is 48 h. A request once a day would mean visitors never meet a sleep. It uses no GPU quota: a non-GPU endpoint such as `/boot` spends nothing | Documented timer; the ping itself is not tested. Restarts that Hugging Face triggers for its own reasons would still happen, at an unknown rate |
+| Smaller weights (an fp8 klein-4B) | The download is most of the 34–45 s in-app load, so a checkpoint half the size should roughly halve that part | Not tested. No fp8 klein-4B was found in the Hub listing (fp8 exists for klein-9B) |
+| Paid options (replicas, persistent storage, never-sleep hardware) | — | Excluded: the project constraint is zero cost. Persistent storage is also documented as no longer available |
+
+## 9. Identity spread: klein, same prompt, six seeds
+
+Prompt: `curtains` (unchanged), front photo, seeds 0–5. Seed 0 is from the first cut. Seed 4's first
+attempt failed on upload ("write operation timed out", charged 0 s), and it was rerun.
+
+| Seed | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| Identity | 0.70 | 0.75 | 0.68 | 0.69 | 0.76 | 0.80 |
+
+**The 0.70 was not a one-off.** Mean 0.73, range 0.68–0.80: consistently below buzz and crop fade
+(0.86–0.89 in the first cut) and around the level of the developer's own three-quarter views.
+Identity rises as the hair gets shorter. The curtains-wording images in section 10 score 0.77–0.91,
+and the shortest score highest. That fits hair over the forehead and cheeks lowering the ArcFace
+score, rather than the face itself changing, but the score cannot tell those apart. The
+developer's eye has to.
+
+## 10. Prompt wording for length (curtains)
+
+Three rewordings of `curtains`, two seeds each (`run.py` `STYLES`). Length is measured with the
+same segmentation model Mirror uses (`hair_length.py`): the lowest hair row, relative to the eyes
+(0) and the chin (1.0). The input photo measures 0.24.
+
+| Wording | Prompt (then the same keep-everything suffix) | Length s0 / s1 | Identity s0 / s1 | By eye (Claude, for the developer to confirm) |
+|---|---|---|---|---|
+| original `curtains` | "medium-length curtain hair parted in the middle, falling to his ears" | 1.05–1.18 over six seeds | 0.68–0.80 | Jaw-length on every seed; longer than asked |
+| `curtains-landmarks` | "...The fringe ends at his cheekbones, the sides end halfway down his ears, and no hair reaches his jaw." | 0.27 / 0.76 | 0.77 / 0.87 | Inconsistent: seed 0 is a straight fringe with no middle part; seed 1 is ear-length curtains |
+| `curtains-short-back` | "...short curtains haircut: middle parting, fringe to his eyebrows, short back and sides with the ears showing." | 0.15 / 0.20 | 0.88 / 0.91 | Too short: both read as a short fringe or crop, not curtains |
+| `curtains-cm` | "...about 10 centimetres long on top and 3 centimetres on the sides." | **0.80 / 0.84** | 0.77 / 0.85 | **Both are middle-parted curtains at about ear length** |
+
+**Best length control: stating lengths in centimetres** (`curtains-cm`). Both seeds landed at ear
+length (0.80 and 0.84) and kept the curtains shape. Naming landmarks was inconsistent across seeds.
+"Short back and sides" controlled length but lost the style. Two seeds per wording is a small
+sample. The length metric disagrees with the eye on `curtains-landmarks` seed 0, where the side
+hair is visible but measures 0.27, so read the metric alongside the images, not instead of them.
+
+**Images (local only):** `tools/studio-spike/generated/curtains-sheet.jpg`. The top row is the
+input, then the original prompt, seeds 0–5. The bottom row is the input, then landmarks s0 and s1,
+short-back s0 and s1, cm s0 and s1.
+
+## Not done
+
+Held until the developer asks: the three-angle set, the failure-mode inputs (profiles, the 480p
+shorter cut, simulated lighting), other seeds for the other styles, and the logged-out drain test.
 
 The Spaces `Delta247/haircut-spike-klein` and `Delta247/haircut-spike-qwen` are private and left
 running. Idle ZeroGPU Spaces cost nothing, and they sleep after 48 h. Quota left today at the end
-of this cut: 190 s of 300 s.
+of the second cut: 118 s of 300 s.

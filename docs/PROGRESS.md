@@ -63,17 +63,23 @@ threshold.
 5. **Canvas backing-store fix.** The backing store is sized from the video rather than displayed
    size x `devicePixelRatio`. Scoped in SPEC §8, not started, independent of the colour work.
 
-**Studio spike, first cut (2026-09-19), waiting on the reporter's eye.** Spike doc
-`docs/spikes/studio-generation.md`, tools in `tools/studio-spike/`. Images are gitignored and
-local only; the comparison sheet is `tools/studio-spike/generated/first-cut-sheet.jpg`. On the
-front photo: FLUX.2-klein-4B went 3 of 3, 28-30 s end to end warm, 7.3 s of quota per image,
-identity 0.70-0.89. Qwen-Image-Edit-2511 went 3 of 3, but only with `size="xlarge"` set
-explicitly: 30-42 s, 11-12 s of quota per warm image, identity 0.86-0.89. On the runtime's default
-GPU size it went 0 of 3 (out of memory), and those failures were billed. Computed, not measured:
-a logged-out visitor gets about 11 klein images a day, or 1 Qwen image as deployed. **Held until
-the reporter has judged the images:** the remaining seeds, the three-angle set, the failure
-inputs, and the logged-out drain test. Only the reporter's own face is ever uploaded; other
-fixture people are not (spike doc, "Whose face").
+**Studio spike, second cut (2026-09-19). Pick: FLUX.2-klein-4B**, recorded in
+`docs/spikes/studio-generation.md` (tools in `tools/studio-spike/`; images gitignored and local).
+- The reporter judged the first cut by eye: all six images look like him, and every cut matches
+  its name except Qwen's crop fade (pale spiky strands, a different cut).
+- Qwen is a note only: it needs `size="xlarge"`, bills 2x, and gives about 1 logged-out image a day.
+- klein's 28 s median wait:
+  - 17.6 s is uploading a 930 KB PNG over this machine's 0.5 Mbit/s uplink (the same to Cloudflare);
+    JPEG q90 input uploads in 2.9 s.
+  - The server side is 6.55 s: generation 4.05 s, weight move 1.07 s, dispatch 0.74 s.
+  - When the runtime reuses the worker (3 of 12), the server side is 3.2 s and costs 3 s of quota
+    instead of 6–9 s.
+- Cold start is 59–69 s from restart to RUNNING. The first call is no slower than a warm one.
+  `preload_from_hub` made restarts worse (101 and 111.5 s) and was reverted.
+- Curtains identity over six seeds is 0.68–0.80, so the 0.70 was not a one-off.
+- Stating lengths in centimetres is the wording that kept curtains at ear length.
+- **Held until asked:** angles, failure inputs, the logged-out drain. Only the reporter's own face
+  is ever uploaded.
 
 Also still true: no Studio app code exists; the D12 identity check runs `@serial` with absolute
 limits; the fixed fps gate read 29.1-30.2 over the last four runs (if it drops below that, read
@@ -428,7 +434,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
-| Studio mode | **Spike, first cut** | No app code; `src/studio/` and `server/` are empty. Measurements in `docs/spikes/studio-generation.md` |
+| Studio mode | **Spike, second cut; klein picked** | No app code; `src/studio/` and `server/` are empty. Measurements in `docs/spikes/studio-generation.md` |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
 visibly sharper. **The flat colour blocks are accepted, not gone.** They came back on the four
@@ -784,9 +790,9 @@ handoff at the top.
    frame).
 3. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
-4. **Studio spike: the reporter judges the first-cut images** (`docs/spikes/studio-generation.md`).
-   Then, if asked, the held runs: seeds, three angles, failure inputs, logged-out drain. No app
-   code until then. Read the `gpu-budget` and `privacy-boundary` skills first.
+4. **Studio spike: the reporter judges the curtains sheet** (spike doc section 10). Then, if
+   asked, the held runs: three angles, failure inputs, logged-out drain. No app code until then.
+   Read the `gpu-budget` and `privacy-boundary` skills first.
 
 **Parked or dropped, so they are not picked up by accident:** the extension bound is dropped.
 Window tracking is parked. The still-head per-side lighting split is open but not scheduled.
