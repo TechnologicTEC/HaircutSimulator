@@ -9,7 +9,8 @@ and the logged-out drain test have **not** been run.
 This is measurement, not architecture. No decision in `docs/SPEC.md` is proposed or amended here.
 
 Tools: `tools/studio-spike/` (`space/` is the Space, `run.py` drives it, `identity.py` scores it,
-`hair_length.py` measures length, `prep_inputs.py` cuts inputs). **Images are not in git.** `.gitignore` excludes images of real
+`hair_length.py` measures length, `sheet.py` builds labelled sheets, `prep_inputs.py` cuts
+inputs). **Images are not in git.** `.gitignore` excludes images of real
 people (`captures/`, `generated/`); every image linked below is on the developer's disk only.
 
 ## Whose face
@@ -134,8 +135,9 @@ Input: `captures/front.png` (1024x1024, cut from `local-webcam-static` frame 90)
 fade; medium curtains falling to the ears. Each ends with an instruction to change only the hair.
 
 **Images (local only, gitignored):** `tools/studio-spike/generated/first-cut-sheet.jpg` is the
-comparison sheet. The top row is klein and the bottom row is Qwen; each row runs input, buzz, crop
-fade, curtains. Full-size PNGs are in `tools/studio-spike/generated/haircut-spike-klein/` and
+comparison sheet, built by `sheet.py first-cut`. Every tile is labelled on the sheet, with length
+and identity printed under it. One row per model; the input comes first, then buzz, crop fade,
+curtains. Full-size PNGs are in `tools/studio-spike/generated/haircut-spike-klein/` and
 `tools/studio-spike/generated/haircut-spike-qwen/`.
 
 | Model | Style | Result | End to end | In GPU function | Identity |
@@ -342,9 +344,11 @@ length (0.80 and 0.84) and kept the curtains shape. Naming landmarks was inconsi
 sample. The length metric disagrees with the eye on `curtains-landmarks` seed 0, where the side
 hair is visible but measures 0.27, so read the metric alongside the images, not instead of them.
 
-**Images (local only):** `tools/studio-spike/generated/curtains-sheet.jpg`. The top row is the
-input, then the original prompt, seeds 0–5. The bottom row is the input, then landmarks s0 and s1,
-short-back s0 and s1, cm s0 and s1.
+**Images (local only):** `tools/studio-spike/generated/curtains-sheet.jpg`, built by
+`sheet.py curtains`. There is one row per wording and one column per seed (0–5, the same order
+in every row), with the input first. Every tile is labelled on the sheet with its wording and
+seed, with its length and identity printed under it. Seeds a wording was not run on are empty
+cells marked "not run".
 
 ## Not done
 

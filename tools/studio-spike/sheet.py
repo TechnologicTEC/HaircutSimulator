@@ -1,0 +1,119 @@
+"""Labelled comparison sheets for judging by eye. Local only: output goes to generated/ (gitignored).
+
+Every tile is labelled on the sheet: row name and seed above, measured values below. One row per
+prompt wording (or style), one column per seed, same seed order in every row, and the input photo
+in the first column of every row. A seed a row does not have is left as an empty, labelled cell.
+
+    python tools/studio-spike/sheet.py curtains
+    python tools/studio-spike/sheet.py first-cut
+"""
+
+import pathlib
+import sys
+
+from PIL import Image, ImageDraw, ImageFont
+
+import hair_length
+import identity
+
+HERE = pathlib.Path(__file__).resolve().parent
+GEN = HERE / "generated"
+TILE = 360
+HEAD = 30
+FOOT = 30
+PAD = 8
+ROW_LABEL_W = 250
+
+SHEETS = {
+    # (row label, space dir, style, seeds) ; seeds are the columns after the input
+    "curtains": {
+        "title": "klein, curtains: prompt wording x seed.  Length: 0 = eyes, 1.0 = chin (input 0.24).",
+        "columns": [0, 1, 2, 3, 4, 5],
+        "rows": [
+            ("original: \"falling to his ears\"", "haircut-spike-klein", "curtains"),
+            ("landmarks: cheekbones / half the ears / not the jaw", "haircut-spike-klein", "curtains-landmarks"),
+            ("short-back: fringe to brows, short back and sides", "haircut-spike-klein", "curtains-short-back"),
+            ("cm: 10 cm on top, 3 cm on the sides", "haircut-spike-klein", "curtains-cm"),
+        ],
+    },
+    "first-cut": {
+        "title": "First cut, seed 0.  Length: 0 = eyes, 1.0 = chin.",
+        "columns": ["buzz", "cropfade", "curtains"],
+        "rows": [
+            ("FLUX.2-klein-4B", "haircut-spike-klein", None),
+            ("Qwen-Image-Edit-2511 (xlarge)", "haircut-spike-qwen", None),
+        ],
+    },
+}
+
+
+def font(size, bold=False):
+    for name in (("arialbd.ttf" if bold else "arial.ttf"), "DejaVuSans.ttf"):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            pass
+    return ImageFont.load_default()
+
+
+def build(name):
+    spec = SHEETS[name]
+    cols = spec["columns"]
+    n_cols = 1 + len(cols)
+    cell_h = HEAD + TILE + FOOT
+    title_h = 44
+    W = ROW_LABEL_W + n_cols * (TILE + PAD) + PAD
+    H = title_h + len(spec["rows"]) * (cell_h + PAD) + PAD
+    sheet = Image.new("RGB", (W, H), "white")
+    d = ImageDraw.Draw(sheet)
+    f_title, f_lab, f_row = font(22, True), font(18), font(18, True)
+    d.text((PAD, 10), spec["title"], fill="black", font=f_title)
+    ref = HERE / "captures" / "front.png"
+    ref_len = hair_length.measure(ref)["drop"]
+
+    for r, (row_label, space_dir, style) in enumerate(spec["rows"]):
+        y = title_h + r * (cell_h + PAD)
+        # row label, wrapped to the label column
+        words, lines, cur = row_label.split(), [], ""
+        for w in words:
+            if d.textlength(cur + " " + w, font=f_row) > ROW_LABEL_W - 2 * PAD:
+                lines.append(cur); cur = w
+            else:
+                cur = (cur + " " + w).strip()
+        lines.append(cur)
+        for i, line in enumerate(lines):
+            d.text((PAD, y + HEAD + 10 + i * 24), line, fill="black", font=f_row)
+
+        for c in range(n_cols):
+            x = ROW_LABEL_W + PAD + c * (TILE + PAD)
+            if c == 0:
+                path, top, bottom = ref, "INPUT (your photo)", f"length {ref_len}"
+            else:
+                col = cols[c - 1]
+                if style is None:  # first-cut: columns are styles, seed 0
+                    path = GEN / space_dir / f"front__{col}__s0.png"
+                    top = f"{col}, seed 0"
+                else:
+                    path = GEN / space_dir / f"front__{style}__s{col}.png"
+                    top = f"{style}, seed {col}"
+                if path.exists():
+                    m = hair_length.measure(path)
+                    idn = identity.cos(identity.embed_path(ref)[0], identity.embed_path(path)[0])
+                    bottom = f"length {m['drop']}   identity {idn}"
+                else:
+                    path, bottom = None, "not run"
+            d.text((x, y + 5), top, fill="black", font=f_lab)
+            if path is not None:
+                sheet.paste(Image.open(path).convert("RGB").resize((TILE, TILE), Image.Resampling.LANCZOS),
+                            (x, y + HEAD))
+            else:
+                d.rectangle((x, y + HEAD, x + TILE, y + HEAD + TILE), outline="#bbbbbb", fill="#f2f2f2")
+            d.text((x, y + HEAD + TILE + 5), bottom, fill="black", font=f_lab)
+
+    out = GEN / f"{name}-sheet.jpg"
+    sheet.save(out, quality=90)
+    print(out)
+
+
+if __name__ == "__main__":
+    build(sys.argv[1])
