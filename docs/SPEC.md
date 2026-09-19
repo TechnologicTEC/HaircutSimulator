@@ -2015,13 +2015,124 @@ part of what the project demonstrates.
   Step 4 does not touch any of them. Listed so an approval is not read as a derivation:
   1. **Highlight chroma fall-off**, 0.54–0.69 of peak on the eight presets. The specular fall at
      the top is real; no measurement sizes it.
-  2. **Interior hue stops.** Only the 14° total travel is anchored (§5, D9 table); where the
+  2. **Base hue and interior hue stops, on every preset.** Only the 14° total travel is
+     anchored (§5, D9 table); no measurement sets where a preset's hue starts (added
+     2026-09-19, found while building the new dark blonde), and where the
      two middle stops sit along it is not.
   3. **Peak chroma on auburn, chestnut and jet** (0.085, 0.062, 0.018). Auburn has no fixture and
      sits under D9's 0.09 cap; no recorded measurement ties chestnut or jet to a shade.
   4. **The eight highlight levels, and dark brown's 0.49** (a spacing convention: the midpoint of
      jet's 0.41 and chestnut's 0.57). **Level cannot be anchored from these fixtures (§4.8):**
      within-shade raw p5 spans 0.211–0.398, wider than the gap between shades.
+
+  **Step 5, eye check (2026-09-19): jet, darkbrown, chestnut, auburn, platinum, silver pass**,
+  unchanged at the step 4 values. Darkblonde and blonde stay at their step 4 values after the
+  ladder change below was reversed.
+
+  **A ladder change was proposed and REVERSED the same day (2026-09-19).** The reporter judged
+  blonde (0.506) too light in use, and the change removed it, relabelled dark blonde (0.356) as
+  "Blonde" and built a new dark blonde below it (three level candidates, A 0.274 chosen). It
+  was never committed. **The ladder stands as step 4 left it: darkblonde 0.356, blonde 0.506.**
+  Reasons, as recorded by the reporter:
+  - **The 0.356 preset is a dark blonde, not a blonde.** Under the re-scoped lightening test
+    below it fails to lighten black hair (−5 codes on `thick-straight-dark`) or brown (+8 on
+    `long-brown`), against the 13 codes that read as different.
+  - **The "too light" judgement came from one head's window, and applying it to the ladder is the
+    ADR 0004 pattern.** It was made on the reporter's own window (low edge 0.249), which sits
+    below `long-brown`'s (0.316) although the reporter's hair is lighter. Presets lift that hair
+    1.5–3x more than they lift others. That is lighting and camera, not pigment: a correction from
+    one head, applied beyond the variation it came from.
+
+  **Do not restore the September dark blonde (floor 0.342, width 0.368).** 0.368 is the
+  normalised-space anchor from before step 2. The space bug itself is fixed in the shader and
+  cannot come back through a preset value, but the shader now divides by the raw window, so a
+  0.368 envelope renders about 4% over unit slope (1.039 on the sound four). Any new level takes
+  the 0.354 width.
+
+  **OPEN, no fix proposed: lift depends on the window, so the same preset reads much brighter on
+  some heads than others.** The ramp maps each head's own p5–p95 onto the preset's envelope, so a
+  head whose window sits low (dim light, a darker camera) is lifted further by the same preset.
+  Measured: blonde 0.506 lifts the reporter's static clip by 0.195–0.267 and `thick-straight-dark`
+  by 0.134–0.144. Level cannot be anchored across heads (§4.8), which is why this is not simply a
+  calibration.
+
+  **The blonde test, re-scoped (2026-09-19; `tests/ramp.test.ts`, "the lightening promise, by
+  recorded shade").** It replaced one strand check of blonde against a stale window
+  (`thick-straight-dark` 0.38–0.52, pre-step-2 normalised) with a 0.1 lift carried over. Neither
+  loosened nor rewritten to fit a value:
+  - **Grouped by recorded shade** (`fixtures.md`), never by measured window, because measured
+    level mixes lighting with pigment. Dark hair: black, brown (`thick-straight-dark`,
+    `long-brown`). Light hair: the blonde family (`dark-blonde`, `blonde`, `curly-blonde`).
+    Excluded: `thin-receding-grey` (unpigmented, off the ladder, sparse window, as for the width
+    anchor) and the local clips (not in the standing six).
+  - **Thresholds are the reporter's recorded judgements (§4.9): 13 codes read as different, 7
+    read alike. Caveat: both came from two presets compared side by side, not from a preset's
+    output against its input.** Applying them here is an assumption.
+  - Measured on the lightness axis, 8-bit codes of a neutral grey at that L, for every strand
+    from the darkest (deepest per-reading p95 below the window) to the window top. Windows are
+    the raw smoothed ones from step 3.
+  - **Check 1:** presets on the blonde rung or lighter (blonde, platinum) lift every dark-hair
+    strand by at least 13 codes. Scoped to blonde and lighter by the reporter's decision that
+    0.356 is a dark blonde; dark blonde's reading is reported, not asserted.
+  - **Check 2:** a preset at or above a light subject's rung renders no strand more than 7 codes
+    darker.
+  - **Shown to fail:** with blonde set back to 0.356, check 1 read −5 and check 2 read 16.
+
+  Readings today, codes (weakest strand / strongest), per window. Asserted cells in bold:
+
+  | Preset | `thick-straight-dark` | `long-brown` | `dark-blonde` | `blonde` | `curly-blonde` |
+  |---|---|---|---|---|---|
+  | jet | −90 / −47 | −71 / −18 | −48 / −6 | −102 / −44 | −57 / −8 |
+  | darkbrown | −68 / −44 | −50 / −18 | −26 / −4 | −80 / −43 | −36 / −6 |
+  | chestnut | −45 / −37 | −27 / −17 | −3 / +2 | −58 / −40 | −13 / −1 |
+  | auburn | −36 / −30 | −18 / −14 | +6 / +9 | −49 / −35 | −4 / +6 |
+  | darkblonde | −5 / −2 (not asserted) | +8 / +16 (not asserted) | **+34 / +40** | −16 / −10 | +29 / +33 |
+  | blonde | **+36 / +45** | **+45 / +63** | **+73 / +87** | **+28 / +32** | **+70 / +77** |
+  | platinum | **+16 / +23** | **+27 / +41** | **+54 / +65** | **+9 / +10** | **+51 / +56** |
+  | silver | +7 / +47 | +25 / +66 | +48 / +86 | −6 / +45 | +39 / +84 |
+
+  darkblonde is asserted only on `dark-blonde`: a dark blonde sits below a blonde subject's
+  rung, so check 2 does not apply to it on `blonde` or `curly-blonde`. Presets below dark blonde carry no promise in either
+  check, and silver is off the pigment ladder.
+
+  **Strand lift on the six, measured (2026-09-19), the evidence for the reversal.** In this
+  table and the list under it, "new blonde" is the 0.356 preset, which stays darkblonde.
+  `rampSample` over each fixture's raw
+  smoothed window from the step 3 runs, extensions included. The darkest strand sits at the
+  deepest per-reading p95 below the window (the display bound's statistic); the brightest at
+  the largest per-reading mean depth above it (a weaker statistic, labelled as such). Lift is
+  output L minus input L; negative means the strand renders darker than it went in.
+
+  | Fixture (window) | new blonde 0.356: darkest / t=0 / t=1 / brightest | lift ≥ 0.1 | platinum 0.436 darkest / brightest | removed blonde 0.506 darkest / brightest |
+  |---|---|---|---|---|
+  | `thick-straight-dark` (0.371–0.718) | −0.016 / −0.016 / −0.008 / −0.006 | never | +0.064 / +0.074 | +0.134 / +0.144 |
+  | `thin-receding-grey` (0.418–0.658) | **−0.139** / −0.062 / +0.052 / +0.077 | never | −0.059 / +0.157 (0.1 from t=0.72) | +0.011 / +0.227 (0.1 from t=0.11) |
+  | `dark-blonde` (0.211–0.580) | +0.147 / +0.145 / +0.130 / +0.126 | everywhere | +0.227 / +0.206 | +0.297 / +0.276 |
+  | `blonde` (0.400–0.759) | −0.043 / −0.044 / −0.049 / −0.051 | never | +0.037 / +0.029 | +0.107 / +0.099 |
+  | `curly-blonde` (0.227–0.613) | +0.135 / +0.129 / +0.097 / +0.090 | up to t=0.91 | +0.215 / +0.170 | +0.285 / +0.240 |
+  | `long-brown` (0.316–0.659) | +0.035 / +0.040 / +0.052 / +0.055 | never | +0.115 / +0.135 | +0.185 / +0.205 |
+
+  - **On the black-haired fixture the new blonde does not lighten at all**: every strand
+    renders 0.006–0.016 darker. The removed blonde lifted every strand by 0.13–0.14.
+  - **The floor needed so no strand renders darker, all three presets being 0.354 wide (so it is
+    one number for any of them): 0.495, bound by `thin-receding-grey`'s deepest tail** (t = −0.67).
+    Without grey, excluded from the width anchor as sparse, **0.407, bound by the `blonde`
+    fixture's brightest strands**; for the darkest strands alone 0.399; inside the window only
+    0.405. Reported, not applied.
+  - **On the reporter's own hair** (`test:cam:local`, recolour-view sessions, 91 and 89
+    readings; static window 0.249–0.654, motion 0.281–0.627), darkest → brightest strand:
+    new blonde +0.117 → +0.045 static, +0.072 → +0.085 motion; platinum +0.197 → +0.125 /
+    +0.152 → +0.165; **removed blonde +0.267 → +0.195 / +0.222 → +0.235**; dark blonde A
+    +0.035 → −0.037 / −0.010 → +0.003. The removed blonde, judged too light on this hair, lifted
+    it by 0.2–0.27. The new blonde lifts it 1.5–3x what it lifts `long-brown`, because this
+    window sits 0.067 lower than `long-brown`'s although the recorded shades run the other way:
+    lighting and camera, not pigment.
+  - **Dark blonde A on the dark fixtures:** −0.098 → −0.088 on `thick-straight-dark`, −0.047 →
+    −0.027 on `long-brown`. It renders both darker than they went in.
+  - **What this cannot say:** level is not anchorable (§4.8). `thick-straight-dark` is backlit
+    and measures lighter than `dark-blonde`, so "black hair" here is that clip's lighting as much
+    as its pigment, and the reporter's "too light" was judged on their own hair, which none of
+    these windows is.
 
   *No preset value is kept unless step 5 approves it.*
 

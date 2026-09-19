@@ -567,6 +567,102 @@ describe('ramp construction', () => {
  * for this app: most of the styles it cares about are on people with darker
  * hair than the result they are asking to see.
  */
+/**
+ * THE LIGHTENING PROMISE, BY RECORDED SHADE (re-scoped 2026-09-19, SPEC 8).
+ *
+ * It replaced one strand-by-strand check of blonde against a single
+ * `thick-straight-dark` window (0.38-0.52, a pre-step-2 normalised reading)
+ * with a 0.1 lift carried over from nothing.
+ *
+ * GROUPS ARE BY RECORDED HAIR SHADE (tests/fixtures/camera/fixtures.md), never
+ * by measured window: measured level mixes lighting with pigment -- the backlit
+ * black fixture reads lighter than dark blonde (SPEC 4.8) -- so a rule on the
+ * window would group by lighting. Rungs: black < brown < dark blonde < blonde
+ * (blonde and light blonde) < platinum.
+ *   dark hair   black, brown: thick-straight-dark, long-brown
+ *   light hair  the blonde family: dark-blonde, blonde, curly-blonde
+ *   excluded    thin-receding-grey (unpigmented, off the ladder, sparse window,
+ *               as for the width anchor), and the local clips (not in the six)
+ *
+ * THRESHOLDS ARE THE REPORTER'S RECORDED JUDGEMENTS (SPEC 4.9): 13 rendered
+ * codes read as different, 7 read alike. CAVEAT: those came from two PRESETS
+ * compared side by side, not from a preset's output against its own input.
+ * Using them here is an assumption, not a measurement of this comparison.
+ *
+ * Measured on the lightness axis as 8-bit codes of a neutral grey at that L,
+ * over every strand from the darkest (the deepest per-reading p95 below the
+ * window, the display bound's statistic) to the top of the window. Strands above
+ * the window are left out: only a per-reading mean depth exists for them.
+ *
+ * Windows: raw smoothed window, mean of step 3's two window.spec runs.
+ */
+const SHADE_RUNG = { black: 0, brown: 1, 'dark blonde': 2, blonde: 3, platinum: 4 } as const;
+type Shade = keyof typeof SHADE_RUNG;
+
+const SHADE_WINDOWS: readonly { id: string; shade: Shade; low: number; high: number; below: number }[] = [
+  { id: 'thick-straight-dark', shade: 'black', low: 0.3715, high: 0.7183, below: 0.037 },
+  { id: 'long-brown', shade: 'brown', low: 0.31625, high: 0.6585, below: 0.13 },
+  { id: 'dark-blonde', shade: 'dark blonde', low: 0.2111, high: 0.5796, below: 0.06 },
+  { id: 'blonde', shade: 'blonde', low: 0.40015, high: 0.7594, below: 0.098 },
+  { id: 'curly-blonde', shade: 'blonde', low: 0.2268, high: 0.6128, below: 0.073 },
+];
+
+/** The rung each preset's name claims. Presets not listed carry no promise here. */
+const PRESET_RUNG: Record<string, number> = { darkblonde: 2, blonde: 3, platinum: 4 };
+
+/** Clearly lighter: the gap that read as different. */
+const READS_DIFFERENT_CODES = 13;
+/** Not clearly darker: the gap that read alike. */
+const READS_ALIKE_CODES = 7;
+
+const greyCode = (L: number): number => {
+  const x = Math.min(1, Math.max(0, L)) ** 3;
+  return Math.round((x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055) * 255);
+};
+
+/** Output code minus input code, for every strand from the darkest to the window top. */
+function strandLifts(target: (typeof HAIR_TARGETS)[number], w: (typeof SHADE_WINDOWS)[number]): number[] {
+  const span = w.high - w.low;
+  const lifts: number[] = [];
+  for (let t = -w.below / span; t <= 1 + 1e-9; t += 0.005) {
+    const L = w.low + span * t;
+    lifts.push(greyCode(rampSample(target, L, w.low, w.high).L) - greyCode(L));
+  }
+  return lifts;
+}
+
+describe('the lightening promise, by recorded shade', () => {
+  it('lightens every dark-hair strand clearly, for presets on the blonde rung or lighter', () => {
+    // The promise is the blonde one. Scoped to blonde and lighter by the
+    // reporter's decision (2026-09-19) that the 0.356 preset is a dark blonde,
+    // not a blonde; dark blonde's reading (-5 / +8 codes) is reported, not
+    // asserted.
+    for (const target of HAIR_TARGETS) {
+      if ((PRESET_RUNG[target.id] ?? -1) < SHADE_RUNG.blonde) continue;
+      for (const w of SHADE_WINDOWS.filter((x) => SHADE_RUNG[x.shade] <= SHADE_RUNG.brown)) {
+        const worst = Math.min(...strandLifts(target, w));
+        expect(worst, `${target.id} on ${w.id} (${w.shade}), weakest strand in codes`).toBeGreaterThanOrEqual(
+          READS_DIFFERENT_CODES,
+        );
+      }
+    }
+  });
+
+  it('does not render light hair clearly darker, for a preset at or above its shade', () => {
+    for (const target of HAIR_TARGETS) {
+      const rung = PRESET_RUNG[target.id];
+      if (rung === undefined) continue;
+      for (const w of SHADE_WINDOWS.filter((x) => SHADE_RUNG[x.shade] >= SHADE_RUNG['dark blonde'])) {
+        if (rung < SHADE_RUNG[w.shade]) continue;
+        const darkest = -Math.min(...strandLifts(target, w));
+        expect(darkest, `${target.id} on ${w.id} (${w.shade}), most darkened strand in codes`).toBeLessThanOrEqual(
+          READS_ALIKE_CODES,
+        );
+      }
+    }
+  });
+});
+
 describe('D9 — the extremes of the lightness remap', () => {
   // Measured on thick-straight-dark: normalised p5 0.38, p95 ~0.52.
   const BLACK_HAIR = usableRange(0.38, 0.52);
@@ -584,20 +680,10 @@ describe('D9 — the extremes of the lightness remap', () => {
     expect(darkest.L).toBeCloseTo(rampLow(BLONDE), 5);
     expect(brightest.L).toBeCloseTo(rampHigh(BLONDE), 5);
 
-    // Every strand comes out lighter than it went in.
-    //
-    // This used to read `darkest.L > BLACK_HAIR.high` — every output pixel above
-    // every input pixel — which an envelope narrower than the window gets for
-    // free. Envelopes are now as wide as the window by construction (slope 1, so
-    // that per-pixel contrast passes through unchanged), so an output range can
-    // only dominate an input range outright when the two shades are far apart,
-    // and requiring it would have quietly forced the envelopes back to being
-    // narrow. The claim being made is that black hair asking to see itself
-    // blonde comes out blonde, and per-strand is the honest form of it.
-    for (let i = 0; i < RAMP_SIZE; i++) {
-      const L = BLACK_HAIR.low + (BLACK_HAIR.high - BLACK_HAIR.low) * (i / (RAMP_SIZE - 1));
-      expect(recolourPixel(L, BLACK_HAIR, BLONDE).L, `strand at L=${L}`).toBeGreaterThan(L + 0.1);
-    }
+    // Whether every strand comes out lighter is no longer asserted here, on one
+    // stale window with a 0.1 carried over. It is re-scoped (2026-09-19) to
+    // real windows grouped by recorded shade, with thresholds from judgement:
+    // see 'the lightening promise, by recorded shade' below.
 
     // And it has visible pigment, which near-black hair does not.
     //

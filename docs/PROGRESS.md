@@ -18,7 +18,32 @@ section below.
 
 ## Handoff (2026-09-18)
 
-**Where it stopped (2026-09-19):** SPEC §8 fix, **step 4 applied, step 5 (the eye check on all
+**Where it stopped (2026-09-19): SPEC §8 steps 1-5 done.** Eye check passed jet, darkbrown,
+chestnut, auburn, platinum, silver at the step 4 values. A ladder change (remove blonde as too
+light, relabel darkblonde as blonde, build a new dark blonde) was tried and **reversed**, never
+committed: the 0.356 preset fails to lighten black (−5 codes) and brown (+8), so it is a dark
+blonde; and "too light" was judged on the reporter's own window (low edge 0.249), where presets
+lift 1.5-3x more than on others, which is lighting, the ADR 0004 pattern. **Ladder unchanged
+from step 4: darkblonde 0.356, blonde 0.506.** Recorded in SPEC §8, which also warns against
+restoring the September dark blonde (0.342 / 0.368).
+
+**Open, no fix proposed: lift depends on the window,** so the same preset reads much brighter on
+some heads than others (blonde lifts the reporter's static clip 0.20-0.27, `thick-straight-dark`
+0.13-0.14).
+
+**The blonde test is re-scoped** (`tests/ramp.test.ts`, "the lightening promise, by recorded
+shade"): fixtures grouped by recorded shade, not measured window; thresholds 13 / 7 codes from
+the reporter's judgements, with the caveat that those were preset-vs-preset, not input-vs-output.
+Blonde and platinum must lift black and brown by 13+ (blonde +36 / +45, platinum +16 / +27);
+presets at or above a light subject's rung must not darken it by more than 7 (all pass). Shown to
+fail with blonde at 0.356 (−5, 16). Readings for all eight in SPEC §8.
+
+**Fixed fps gate: 29.1 on 2026-09-19 against 30.2 the run before, with no render change** (only
+preset values and a dev-only picker flag). Still above 24, ratios 0.970-1.042. The next run
+read **30.1** (ratios 0.994-1.015), so it was one reading, not a trend. If it drops again,
+investigate with the frame budget it prints.
+
+**Before that (2026-09-19):** SPEC §8 fix, **step 4 applied, step 5 (the eye check on all
 eight) next.** Floors re-derived at anchor 0.354, highlights, hues and chroma untouched (table
 below). The values no measurement sets are held as approved and listed in SPEC §8 as known
 unanchored debt. Rendered check 6/6 (max 1 code), fast gate 6/6. The identity limits are
@@ -684,9 +709,8 @@ is kept because it records why two of them sit where they do.
 **Nothing here is blocking.** The black blocks were accepted by eye. Decisions are in the
 handoff at the top.
 
-1. **Step 5: judge all eight by eye.** Silver is pass/fail only. What to look for is in the
-   step 4 report (2026-09-19): the five anchor presets' shadows are 0.014 lighter, so slightly
-   less deep; strand contrast should read as it did (slope ~1.00 now, 1.04 before).
+1. **SPEC §8 fix: done (steps 1-5, 2026-09-19).** Open from it, not scheduled: lift depends on
+   the window (handoff above), no fix proposed.
 2. **Not scheduled, measured 2026-09-18:** readback is ~4ms of an ~8.5ms loop body; the landmarker is what grows in the slow state (~4ms to ~20ms per
    frame).
 3. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
