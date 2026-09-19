@@ -145,18 +145,20 @@ export interface HairTarget {
  *
  * LIGHTNESS ENVELOPE WIDTH IS ANCHORED. LEVEL IS NOT, AND CANNOT BE.
  *
- * Every preset used to span 0.18-0.26 of lightness. Seven now span 0.368,
- * widened downward with the highlight held, because WIDTH is the one thing about
- * an envelope that a measurement can fix. Silver is exempt at 0.22; its reason
- * is beside the preset.
+ * Every preset used to span 0.18-0.26 of lightness. Five now span the anchor,
+ * 0.354 since SECTION 8 step 4 (2026-09-19), widened downward with the highlight
+ * held, because WIDTH is the one thing about an envelope that a measurement can
+ * fix. Jet and dark brown are narrower, on the display bound below. Silver is
+ * exempt, at 0.220 x 0.354/0.368 = 0.2116; its reason is beside the preset.
  *
  * SINCE SECTION 8 STEP 2 (2026-09-17) THE SHADER DIVIDES BY THE RAW WINDOW.
  *
  * `uRange` is now the smoothed raw p5-p95, so the realised slope is
- * `envelope width / raw window width`, and 0.368 renders at about 1.05 until
- * step 4 re-derives the envelopes from the re-read raw anchor. D9's unit slope
- * is decided as FRAME space. The paragraphs below are the state before step 2,
- * kept because they are why the re-derivation is owed.
+ * `envelope width / smoothed raw span`. D9's unit slope is decided as FRAME
+ * space. Step 3 re-read that span on the four sound fixtures at 0.354 (0.368
+ * rendered at 1.039), and step 4 moved the anchor to it. The paragraphs below
+ * are the state before step 2, kept because they are why the re-derivation was
+ * owed.
  *
  * 0.368 IS THE NORMALISED COLUMN OF SPEC SECTION 4.8, AND THAT WAS THE ONE THE
  * SHADER DIVIDED BY.
@@ -325,15 +327,18 @@ export interface HairTarget {
  * instruments can confirm a value was set, never that it reads as hair -- so a
  * rule that overrides an approved eye judgement is not a better rule.
  *
- *   preset      floor     width   source
- *   jet         0.15727   0.253   display bound
- *   darkbrown   0.17950   0.311   display bound
- *   chestnut    0.202     0.368   anchor, judged by eye
- *   auburn      0.232     0.368   anchor, judged by eye
- *   darkblonde  0.342     0.368   anchor, judged by eye
- *   platinum    0.422     0.368   anchor, judged by eye
- *   blonde      0.492     0.368   anchor, judged by eye
- *   silver      0.52      0.220   perceptual exemption
+ *   preset      floor     width    source (step 4, 2026-09-19; highlights held)
+ *   jet         0.15632   0.2537   display bound, raw-space inputs
+ *   darkbrown   0.17834   0.3117   display bound, raw-space inputs
+ *   chestnut    0.216     0.354    anchor
+ *   auburn      0.246     0.354    anchor
+ *   darkblonde  0.356     0.354    anchor
+ *   platinum    0.436     0.354    anchor
+ *   blonde      0.506     0.354    anchor
+ *   silver      0.5284    0.2116   perceptual exemption, width follows the anchor
+ *
+ * The bound's depth is in RAW window widths since step 4, divided by each
+ * fixture's smoothed raw span (tests/ramp.test.ts DARK_END_FIXTURES).
  *
  * WHAT SCOPING COSTS, RECORDED RATHER THAN HIDDEN. Two things.
  *
@@ -391,9 +396,9 @@ export interface HairTarget {
  * The shader compared a RAW pixel lightness against a NORMALISED window, so the
  * slope it realised was `envelope / normalised window` and 0.368 is that
  * normalised width. Section 8 step 2 made the denominator the raw width, so
- * these envelopes have to be re-derived -- by up to 11% on five fixtures and
- * 34% on curly-blonde. That is step 4, and the widths are not settled until
- * it lands.
+ * these envelopes had to be re-derived -- by up to 11% on five fixtures and
+ * 34% on curly-blonde. Step 4 did that (2026-09-19); the widths are pending the
+ * eye check in step 5.
  *
  * HUE CEILING TIGHTENS AS CHROMA RISES.
  *
@@ -407,8 +412,8 @@ export interface HairTarget {
  *
  * Interior stops sit linearly between the endpoints, so an envelope is fully
  * described by its floor and ceiling and the end slope the extension reads is
- * the envelope width itself — 0.368 on seven presets and 0.220 on silver, where
- * the range was 0.180 to 0.260 before.
+ * the envelope width itself — 0.354 on five presets, 0.254 and 0.312 on jet and
+ * dark brown, 0.2116 on silver, where the range was 0.180 to 0.260 before.
  *
  * An earlier draft widened all eight envelopes by 0.02–0.06 for no reason and
  * the tests caught it, because jet's highlight rose far enough to stop being
@@ -440,30 +445,31 @@ export interface HairTarget {
  */
 export const HAIR_TARGETS: readonly HairTarget[] = [
   {
-    // Width 0.223, from the sRGB floor bound above rather than from the anchor.
-    // Not an exemption in its own right -- the bound is one rule and it binds on
-    // the four darkest presets. Binding fixture: thin-receding-grey.
+    // Width 0.2537, from the sRGB floor bound above rather than from the anchor
+    // (0.2527 before step 4). Not an exemption in its own right -- the bound is
+    // one rule, applied to jet and dark brown. Binding fixture: long-brown.
     id: 'jet',
     name: 'Jet black',
     stops: [
-      { t: 0.0, L: 0.15727, hueDeg: 53, chroma: 0.011 },
-      { t: 0.45, L: 0.271, hueDeg: 57, chroma: 0.015 },
-      { t: 0.8, L: 0.35945, hueDeg: 62, chroma: 0.018 },
+      { t: 0.0, L: 0.15632, hueDeg: 53, chroma: 0.011 },
+      { t: 0.45, L: 0.27048, hueDeg: 57, chroma: 0.015 },
+      { t: 0.8, L: 0.35926, hueDeg: 62, chroma: 0.018 },
       { t: 1.0, L: 0.41, hueDeg: 67, chroma: 0.011 },
     ],
   },
   {
-    // Width 0.270, from the sRGB floor bound. Its separation from jet is now an
-    // output of the bound rather than a spacing convention: 0.0322 of lightness
-    // at the floor, 0.08 at the highlight, rendered gap 14 against the 7 that
-    // read alike. The 0.49 highlight remains a spacing convention (the midpoint
-    // of jet's 0.41 and chestnut's 0.57) and nothing measures it.
+    // Width 0.3117, from the sRGB floor bound (0.3105 before step 4). Its
+    // separation from jet is an output of the bound rather than a spacing
+    // convention: 0.022 of lightness at the floor, 0.08 at the highlight, a
+    // minimum rendered gap of 11 against the 7 that read alike. The 0.49
+    // highlight remains a spacing convention (the midpoint of jet's 0.41 and
+    // chestnut's 0.57) and nothing measures it.
     id: 'darkbrown',
     name: 'Dark brown',
     stops: [
-      { t: 0.0, L: 0.1795, hueDeg: 46, chroma: 0.028 },
-      { t: 0.45, L: 0.31922, hueDeg: 52, chroma: 0.038 },
-      { t: 0.8, L: 0.4279, hueDeg: 56, chroma: 0.045 },
+      { t: 0.0, L: 0.17834, hueDeg: 46, chroma: 0.028 },
+      { t: 0.45, L: 0.31859, hueDeg: 52, chroma: 0.038 },
+      { t: 0.8, L: 0.42767, hueDeg: 56, chroma: 0.045 },
       { t: 1.0, L: 0.49, hueDeg: 60, chroma: 0.031 },
     ],
   },
@@ -471,9 +477,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'chestnut',
     name: 'Chestnut',
     stops: [
-      { t: 0.0, L: 0.202, hueDeg: 40, chroma: 0.038 },
-      { t: 0.45, L: 0.3676, hueDeg: 45, chroma: 0.052 },
-      { t: 0.8, L: 0.4964, hueDeg: 49, chroma: 0.062 },
+      { t: 0.0, L: 0.216, hueDeg: 40, chroma: 0.038 },
+      { t: 0.45, L: 0.3753, hueDeg: 45, chroma: 0.052 },
+      { t: 0.8, L: 0.4992, hueDeg: 49, chroma: 0.062 },
       { t: 1.0, L: 0.57, hueDeg: 54, chroma: 0.042 },
     ],
   },
@@ -481,9 +487,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'auburn',
     name: 'Auburn',
     stops: [
-      { t: 0.0, L: 0.232, hueDeg: 28, chroma: 0.053 },
-      { t: 0.45, L: 0.3976, hueDeg: 32, chroma: 0.071 },
-      { t: 0.8, L: 0.5264, hueDeg: 37, chroma: 0.085 },
+      { t: 0.0, L: 0.246, hueDeg: 28, chroma: 0.053 },
+      { t: 0.45, L: 0.4053, hueDeg: 32, chroma: 0.071 },
+      { t: 0.8, L: 0.5292, hueDeg: 37, chroma: 0.085 },
       { t: 1.0, L: 0.6, hueDeg: 42, chroma: 0.058 },
     ],
   },
@@ -491,9 +497,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'darkblonde',
     name: 'Dark blonde',
     stops: [
-      { t: 0.0, L: 0.342, hueDeg: 56, chroma: 0.031 },
-      { t: 0.45, L: 0.5076, hueDeg: 62, chroma: 0.042 },
-      { t: 0.8, L: 0.6364, hueDeg: 66, chroma: 0.05 },
+      { t: 0.0, L: 0.356, hueDeg: 56, chroma: 0.031 },
+      { t: 0.45, L: 0.5153, hueDeg: 62, chroma: 0.042 },
+      { t: 0.8, L: 0.6392, hueDeg: 66, chroma: 0.05 },
       { t: 1.0, L: 0.71, hueDeg: 70, chroma: 0.034 },
     ],
   },
@@ -501,9 +507,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'blonde',
     name: 'Blonde',
     stops: [
-      { t: 0.0, L: 0.492, hueDeg: 60, chroma: 0.041 },
-      { t: 0.45, L: 0.6576, hueDeg: 66, chroma: 0.055 },
-      { t: 0.8, L: 0.7864, hueDeg: 70, chroma: 0.066 },
+      { t: 0.0, L: 0.506, hueDeg: 60, chroma: 0.041 },
+      { t: 0.45, L: 0.6653, hueDeg: 66, chroma: 0.055 },
+      { t: 0.8, L: 0.7892, hueDeg: 70, chroma: 0.066 },
       { t: 1.0, L: 0.86, hueDeg: 74, chroma: 0.045 },
     ],
   },
@@ -520,14 +526,15 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'platinum',
     name: 'Platinum',
     stops: [
-      { t: 0.0, L: 0.422, hueDeg: 72, chroma: 0.015 },
-      { t: 0.45, L: 0.5876, hueDeg: 77, chroma: 0.02 },
-      { t: 0.8, L: 0.7164, hueDeg: 82, chroma: 0.024 },
+      { t: 0.0, L: 0.436, hueDeg: 72, chroma: 0.015 },
+      { t: 0.45, L: 0.5953, hueDeg: 77, chroma: 0.02 },
+      { t: 0.8, L: 0.7192, hueDeg: 82, chroma: 0.024 },
       { t: 1.0, L: 0.79, hueDeg: 86, chroma: 0.013 },
     ],
   },
-  // SILVER IS THE ONE EXEMPTION FROM THE 0.368 WIDTH ANCHOR. Floor held at
-  // 0.52, so it spans 0.22 and the mapping runs at slope 0.60 on this preset.
+  // SILVER IS THE ONE EXEMPTION FROM THE WIDTH ANCHOR. Since step 4 its width
+  // follows the anchor, 0.220 x 0.354/0.368 = 0.2116, highlight held at 0.74,
+  // floor 0.5284 -- allowed only while that floor stays at or above 0.52.
   //
   // Its envelope was raised from 0.46-0.68 to 0.52-0.74 on a recorded finding:
   // the lower range read as mousy brown against warm skin. SPEC D9 says of that
@@ -551,9 +558,9 @@ export const HAIR_TARGETS: readonly HairTarget[] = [
     id: 'silver',
     name: 'Silver',
     stops: [
-      { t: 0.0, L: 0.52, hueDeg: 59, chroma: 0.007 },
-      { t: 0.45, L: 0.619, hueDeg: 63, chroma: 0.009 },
-      { t: 0.8, L: 0.696, hueDeg: 68, chroma: 0.011 },
+      { t: 0.0, L: 0.5284, hueDeg: 59, chroma: 0.007 },
+      { t: 0.45, L: 0.62362, hueDeg: 63, chroma: 0.009 },
+      { t: 0.8, L: 0.69768, hueDeg: 68, chroma: 0.011 },
       { t: 1.0, L: 0.74, hueDeg: 73, chroma: 0.007 },
     ],
   },

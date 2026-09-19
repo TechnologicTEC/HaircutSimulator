@@ -34,8 +34,10 @@ export const IDENTITY_FLOOR = 1e-6;
  * (96 cycles: 1.66e-4 and 4.77e-4), which is why `displayIdentity` runs in the
  * serial phase: three-wide, the one full-phase reading was 3.15e-4 / 6.27e-4,
  * outside anything a noise run reproduced, so a parallel limit would rest on
- * n = 1. The skin-reference plant clears 3.5e-4 by 5.2x or more on every
- * fixture (`dark-blonde` 1.83e-3, `thin-receding-grey` 1.85e-3).
+ * n = 1. Re-planted against these limits (2026-09-19, serial, face 48/48 on
+ * all six): the skin-reference plant fails every fixture on `windowOffsetLow`,
+ * by 3.8x (`thin-receding-grey`) to 754x (`long-brown`). The 5.2x predicted
+ * from the older recorded shifts did not hold on grey.
  *
  * This replaced max(4 SE, 3 x control, floor), which broke on 2 of 96
  * unplanted cycles three-wide, and whose SE is set by a stale first sample

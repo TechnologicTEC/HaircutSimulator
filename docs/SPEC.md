@@ -507,10 +507,12 @@ specification `recolour.frag` implements and `tests/ramp.test.ts` asserts agains
 - **The two ends size themselves independently, without a constant.** The effect at each end is
   that end's tail depth times that end's ramp slope. Nothing is tuned. Interior stops are linear
   between the endpoints, so the end slope *is* the envelope width: 0.180–0.260 when this shipped,
-  0.368 on seven presets and 0.220 on silver since the width anchor (D9). `tests/ramp.test.ts`
+  since §8 step 4 (2026-09-19) 0.354 on five presets, 0.254 and 0.312 on jet and dark brown (the
+  §4.9 display bound) and 0.2116 on silver (D9). `tests/ramp.test.ts`
   fails any preset whose end segment goes flat, because that would silently disable the mechanism
   for that preset alone. The tail figures in the table below were measured against the narrower
-  ramps, so at the same tail depth the extension now reaches 1.4–2.0× as far on the seven.
+  ramps, so at the same tail depth the extension now reaches about 1.4–2.0× as far on the
+  anchor-wide presets.
 - **Continuity is the point.** The same slope either side of the window edge leaves no kink, and
   no coefficient to pick by eye.
 - **The four end slopes travel as a uniform, not as extra texture reads.** The first version
@@ -1027,8 +1029,10 @@ envelope width / window width  =  the mapping's slope
 and **slope 1 is what passes per-pixel contrast through unchanged** — below it the recolour
 compresses strand-to-strand difference, above it amplifies. Every preset spanned 0.18–0.26
 against windows of 0.33–0.39, so the recolour was compressing contrast by about a third on every
-head. Seven now span **0.368**, widened downward with the highlight held. Silver is exempt at
-0.22, below.
+head. **Five span the anchor, 0.354 since §8 step 4 (2026-09-19)**, widened downward with the
+highlight held. Jet and dark brown are narrower, on the §4.9 display bound (0.254 and 0.312).
+Silver is exempt at 0.220 × 0.354/0.368 = 0.2116, below. The line this replaces said "seven span
+0.368", which was already wrong once §4.9 took jet and dark brown off the anchor.
 
 *The justification is the slope, not "real hair spans 0.35".* That phrasing appears in earlier
 notes and it is an appeal to a measurement in the wrong space. The window width enters the
@@ -1317,13 +1321,34 @@ sample after each toggle dropped. Why each part:
   sample after the toggle sets it, which is why every planted fixture read 9.3-9.5 SE whatever
   the shift. And the relative limit broke on 2 of 96 unplanted cycles three-wide.
 - *The offset numbers* are about 2x the unplanted serial maximum (1.66e-4 / 4.77e-4, 96 cycles,
-  `test:cam:noise`). The skin-reference plant clears them by 5.2x or more on every fixture.
+  `test:cam:noise`). Predicted from recorded shifts: the skin plant clears them by 5.2x or more.
+  **Measured by re-planting (2026-09-19): caught on all six, but the smallest margin is 3.8x**
+  (table below), so the prediction was 1.4x optimistic on `thin-receding-grey`.
 - *Serial.* Three-wide, a noise run's maximum was 1.10e-4 / 2.20e-4, but the one reading taken
   in the real parallel phase was 3.15e-4 / 6.27e-4, outside anything the noise run reproduced.
   A parallel limit would rest on that single reading and cut the plant margin to 2.9x. Serial
   limits come from 96 cycles in the conditions they now run in. Cost: about +5 min per full run.
 - *Clamp rows at the floor.* Since §8 step 2 they are bit-identical on a frozen frame (max
   1.4e-16 in either phase), so 1e-6 is noise-free and 5.5e4x below the planted left/right swap.
+
+**The skin-reference plant, re-run against the absolute limits (2026-09-19).** Same plant as
+below (the `oval` skin sample's mask mirrored whenever the view is unmirrored), serial, one run,
+face at 48/48 on all six. **Caught 6/6, every one on `windowOffsetLow`.** Margin is the asserted
+statistic (first sample after each toggle dropped) over the limit:
+
+| Fixture | `windowOffsetLow` | margin | `windowOffsetHigh` | margin |
+|---|---|---|---|---|
+| `thick-straight-dark` | 2.46e-2 | 70x | 4.52e-2 | 45x |
+| `thin-receding-grey` | 1.33e-3 | **3.8x** | 2.01e-3 | **2.0x** |
+| `dark-blonde` | 2.89e-3 | 8.3x | 7.25e-3 | 7.3x |
+| `blonde` | 7.00e-3 | 20x | 1.28e-2 | 13x |
+| `curly-blonde` | 1.91e-2 | 55x | 4.75e-2 | 48x |
+| `long-brown` | 2.64e-1 | 754x | 5.03e-1 | 503x |
+
+The clamp rows do not move under this plant (≤8e-17), as they should not: they compare raw
+samples with the raw window, and neither depends on the skin reference. They are the check for
+the left/right swap, not the skin detector. `thin-receding-grey` is the thin one, at 3.8x, one
+run; the shift varies between frozen frames, so a smaller one is possible on another frame.
 
 *Both tests were shown to fail when they should*, by planting the bugs they exist to catch and
 reverting them. Recolour left unmirrored: the marker lands at 0.055 in mirrored recolour view
@@ -1749,7 +1774,7 @@ part of what the project demonstrates.
 
   **THE FIX: PLAN (2026-09-16).**
 
-  **APPROVED (2026-09-16). State at handoff (2026-09-18): steps 1-3 done, step 4 next. Re-read anchor: 0.354.**
+  **APPROVED (2026-09-16). State at handoff (2026-09-19): steps 1-4 done, step 5 (eye check) next. Anchor 0.354.**
 
   **Decisions:** D9 unit slope is **frame space**. The anchor **0.349 raw is provisional**: re-read
   the number in step 3 from the smoothed raw span step 2 produces (reason below). Silver takes
@@ -1958,7 +1983,47 @@ part of what the project demonstrates.
   needs limits over the full-phase reading (about 6.5e-4 / 1.3e-3), which is n = 1 and cuts the
   plant margin to 2.9x on `thin-receding-grey` and `dark-blonde`.
 
-  *No preset value moves before step 4, and none is kept unless step 5 approves it.*
+  **Step 4 result (2026-09-19): envelopes re-derived at anchor 0.354. Arithmetic only.** Every
+  highlight, hue and chroma is unchanged; only floors, and the interior lightness stops that sit
+  linearly between floor and highlight, moved.
+
+  | Preset | approved 2026-09-16: floor–high (width) | step 4: floor (width) | floor moved | what sets the width |
+  |---|---|---|---|---|
+  | jet | 0.15727–0.41 (0.2527) | 0.15632 (0.2537) | −0.0010 | §4.9 display bound, `long-brown` binds |
+  | darkbrown | 0.1795–0.49 (0.3105) | 0.17834 (0.3117) | −0.0012 | §4.9 display bound, `long-brown` binds |
+  | chestnut | 0.202–0.57 (0.368) | 0.216 (0.354) | +0.014 | anchor |
+  | auburn | 0.232–0.60 (0.368) | 0.246 (0.354) | +0.014 | anchor |
+  | darkblonde | 0.342–0.71 (0.368) | 0.356 (0.354) | +0.014 | anchor |
+  | platinum | 0.422–0.79 (0.368) | 0.436 (0.354) | +0.014 | anchor |
+  | blonde | 0.492–0.86 (0.368) | 0.506 (0.354) | +0.014 | anchor |
+  | silver | 0.52–0.74 (0.220) | 0.5284 (0.2116) | +0.0084 | 0.220 × 0.354/0.368, highlight held |
+
+  - **The display bound's inputs moved to raw space**, from step 3's two `window.spec.ts` runs:
+    mean dark-tail spread, the larger run's maximum per-reading p95 depth, and **depth divided
+    by the smoothed raw span**. The span rather than the per-reading width, because it is what
+    the shader divides a pixel's offset by and it is what the 0.354 anchor is. Per-reading raw
+    width would put jet at 0.1576 and dark brown at 0.1799. Control: the same code on the old
+    normalised inputs reproduces the approved 0.15727 / 0.1795 exactly. Exact bounds are
+    0.15631104 and 0.17833327; the floors are rounded up at the fifth decimal so they clear them.
+  - **`thin-receding-grey` still has to leave the depth term:** on raw inputs it demands a dark
+    brown floor of 0.2181, above chestnut's new 0.216, which would still invert the ladder.
+  - **Rendered separation, minimum over the ramp:** jet → darkbrown 11 codes (11 before);
+    darkbrown → chestnut **13** (9 before, the tightest pair on the ladder until now); chestnut →
+    auburn 13 (13).
+
+  **Known unanchored debt: values no measurement sets, held because they were approved by eye.**
+  Step 4 does not touch any of them. Listed so an approval is not read as a derivation:
+  1. **Highlight chroma fall-off**, 0.54–0.69 of peak on the eight presets. The specular fall at
+     the top is real; no measurement sizes it.
+  2. **Interior hue stops.** Only the 14° total travel is anchored (§5, D9 table); where the
+     two middle stops sit along it is not.
+  3. **Peak chroma on auburn, chestnut and jet** (0.085, 0.062, 0.018). Auburn has no fixture and
+     sits under D9's 0.09 cap; no recorded measurement ties chestnut or jet to a shade.
+  4. **The eight highlight levels, and dark brown's 0.49** (a spacing convention: the midpoint of
+     jet's 0.41 and chestnut's 0.57). **Level cannot be anchored from these fixtures (§4.8):**
+     within-shade raw p5 spans 0.211–0.398, wider than the gap between shades.
+
+  *No preset value is kept unless step 5 approves it.*
 
   **The defect in one line.** `recolour.frag` computes `t = (lab.x − uRange.x) / span` with `lab.x`
   raw off the frame and `uRange` the smoothed p5–p95 of the D6-**normalised** samples.

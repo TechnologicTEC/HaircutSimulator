@@ -18,10 +18,11 @@ section below.
 
 ## Handoff (2026-09-18)
 
-**Where it stopped (2026-09-19):** SPEC §8 fix, **step 4 computed and NOT applied**, stopped on
-the anchor audit the reporter asked for: several preset values have no measured anchor (see
-"Step 4, halted" below). The identity limits are decided and applied. Before that, **step 3
-done.** Step 3 (2026-09-18) re-read
+**Where it stopped (2026-09-19):** SPEC §8 fix, **step 4 applied, step 5 (the eye check on all
+eight) next.** Floors re-derived at anchor 0.354, highlights, hues and chroma untouched (table
+below). The values no measurement sets are held as approved and listed in SPEC §8 as known
+unanchored debt. Rendered check 6/6 (max 1 code), fast gate 6/6. The identity limits are
+decided and applied, and the skin plant was re-run against them. Before that, **step 3 done.** Step 3 (2026-09-18) re-read
 the anchor at **0.354** from the smoothed raw span, below 0.368, so silver's option (b) stands
 (width 0.2116, floor 0.5284). The realised slope today is 1.039 on the sound four. It also
 re-measured the identity limits in the parallel phase, with a proposal waiting on a decision
@@ -48,7 +49,7 @@ own commit and its own stop.
 | Window tracking (`RANGE_SMOOTHING` lag) | **Parked.** Measured (SPEC §4.10), not to be changed now. |
 | Black blocks | **Accepted by eye, not fixed.** The mechanism stays recorded; no preset floor is raised against it. |
 | Still-head per-side lighting | **Open.** The static clip's standing 29% left/right separation within the window (SPEC §4.10). Not explained, not acted on. |
-| Presets | All eight approved on a head at current values (2026-09-16). No preset value changed since. |
+| Presets | All eight approved on a head 2026-09-16. **Step 4 moved the floors (2026-09-19); not yet judged.** Highlights, hues and chroma unchanged. |
 
 **Settled 2026-09-17: silver's width follows the anchor.** If step 3 moves the anchor off 0.349,
 silver's width is recomputed from the re-read number, not held at 0.2086. One edge to check in
@@ -81,13 +82,16 @@ current relative limit broke on 2 of the 96 (about one six-fixture run in eight 
 `windowOffsetLow` 3.5e-4, `windowOffsetHigh` 1.0e-3, clamp rows at the 1e-6 floor, first sample
 after each toggle dropped (`identityStats.ts` `LIMITS`; reasons under SPEC D12). Serially on all
 six: 6 passed, face 48/48, largest `dark-blonde` 1.13e-4 / 3.13e-4 (about a third of the
-limits), clamp rows at most 1.1e-16. The plant was not re-run against the new limits; its
-recorded shifts clear them by 5.2x or more.
+limits), clamp rows at most 1.1e-16. **Re-planted against the new limits (2026-09-19): the
+skin plant is caught on all six**, face 48/48, all on `windowOffsetLow`, margins 70x / **3.8x** /
+8.3x / 20x / 55x / 754x (tsd / grey / dark-blonde / blonde / curly / long-brown). Grey's 3.8x is
+under the 5.2x predicted from the older shifts, so the prediction did not hold (SPEC D12).
 
-**Step 4, halted before any preset moved (2026-09-19).** Five presets sit at the anchor, not
-seven: jet (0.253) and darkbrown (0.311) are on the §4.9 display bound and silver is exempt. The
-"seven span 0.368" line in `ramp.ts`, and the widths beside jet (0.223) and darkbrown (0.270),
-are stale text from before the bound. Computed, not applied:
+**Step 4, applied (2026-09-19).** Five presets sit at the anchor, not seven: jet and darkbrown
+are on the §4.9 display bound and silver is exempt. The stale "seven span 0.368" lines (SPEC,
+`ramp.ts`, the test) and the widths beside jet (0.223) and darkbrown (0.270) are corrected.
+Against the values approved on 2026-09-16 (jet and darkbrown rounded up by 1e-5 against the
+table first reported, 0.15632 / 0.17834, so they clear the exact bounds 0.15631104 / 0.17833327):
 
 | Preset | now: floor-high (width) | at 0.354: floor (width) | floor moves | anchor behind the width |
 |---|---|---|---|---|
@@ -105,13 +109,14 @@ window runs (depth p95 max, mean dark-tail spread, smoothed raw span). With the 
 same code reproduces today's 0.15727 / 0.1795 exactly. With per-reading raw width as the
 denominator instead of the smoothed span, jet would be 0.1576 and darkbrown 0.1799.
 
-**Values with no measured anchor** (the reason for the stop; none is changed by step 4):
-highlight chroma at 0.54-0.69 of peak (no measurement behind the fall-off); interior hue stops
-(only the 14° total travel is anchored); peak chroma on auburn (no fixture, 0.085 under a 0.09
-cap), on chestnut (0.062) and on jet (0.018), which no recorded measurement ties to a shade; the
-eight highlight levels and darkbrown's 0.49 (level is not anchorable, SPEC §4.8; these are the
-eye-approved values the plan holds). Each phase prints its own coverage line; the full run's
-count is the two added.
+Minimum rendered gap between neighbours: jet → darkbrown 11 (11 before), darkbrown → chestnut
+**13 (9 before, the old tightest pair)**, chestnut → auburn 13 (13). The bound divides by the
+smoothed raw span because it is what the shader divides by and what the anchor uses.
+
+**Known unanchored debt, held as approved** (reporter's decision, 2026-09-19; listed in SPEC §8
+under the step 4 result): highlight chroma fall-off (0.54-0.69 of peak), interior hue stops, peak
+chroma on auburn / chestnut / jet, the eight highlight levels and darkbrown's 0.49. Level cannot
+be anchored (SPEC §4.8). Step 4 touched none of them.
 
 **Fixed waits are mostly not slack.** The 14s and 8s settles in the diagnostic specs are the
 sample window — they exist so a whole clip loop is in the average — and cannot become condition
@@ -324,7 +329,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | Face landmarks | Done | 10Hz, 8.93ms per call; per-frame was measured and rejected (§4.3) |
 | Colour measurement | Done | Skin-relative in LMS before the cube root (D6), adaptive sampling (D8) |
 | Recolour | Done | Multi-tone ramp, chroma from the target, ramp extended past the window (D9). Window in raw space since §8 step 2 |
-| Preset envelopes | **Approved by eye** | Anchor 0.368; jet and darkbrown bounded below by 8-bit sRGB (D9, §4.9). All eight judged on a real head. §8 step 2 has landed, so they are owed one re-derivation (step 4); slope ~5% high until then |
+| Preset envelopes | **Re-derived, awaiting the eye check** | Anchor 0.354 (smoothed raw span, §8 step 3); jet and darkbrown bounded below by 8-bit sRGB (D9, §4.9); silver 0.2116. Floors moved in step 4; the 2026-09-16 approval covered the previous floors |
 | Colour picker | Done | Opens unselected. No suggestion, no ordering, no verdict (D7, ADR 0005) |
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
@@ -679,18 +684,14 @@ is kept because it records why two of them sit where they do.
 **Nothing here is blocking.** The black blocks were accepted by eye. Decisions are in the
 handoff at the top.
 
-1. **Reporter's call on the unanchored values** (handoff above): hold them as approved and
-   apply the computed floors, or anchor them first.
-2. **Step 4: re-derive the envelopes, and stop.** Computed, not applied (table above). The five presets at the anchor move to
-   **0.354**, the step 3 re-read. jet and darkbrown go back through the §4.9 display bound, with depth in raw
-   window widths. Silver takes option (b), 0.220 × anchor/0.368 holding 0.74, as decided in
-   the handoff: 0.2116, floor 0.5284. Report every floor against the values approved on 2026-09-16.
-3. **Step 5: judge by eye.** Silver is pass/fail only.
-4. **Not scheduled, measured 2026-09-18:** readback is ~4ms of an ~8.5ms loop body; the landmarker is what grows in the slow state (~4ms to ~20ms per
+1. **Step 5: judge all eight by eye.** Silver is pass/fail only. What to look for is in the
+   step 4 report (2026-09-19): the five anchor presets' shadows are 0.014 lighter, so slightly
+   less deep; strand contrast should read as it did (slope ~1.00 now, 1.04 before).
+2. **Not scheduled, measured 2026-09-18:** readback is ~4ms of an ~8.5ms loop body; the landmarker is what grows in the slow state (~4ms to ~20ms per
    frame).
-5. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
+3. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
-6. **Start Studio.** Nothing exists yet; `src/studio/` and `server/` are empty. Read the
+4. **Start Studio.** Nothing exists yet; `src/studio/` and `server/` are empty. Read the
    `gpu-budget` and `privacy-boundary` skills first.
 
 **Parked or dropped, so they are not picked up by accident:** the extension bound is dropped.

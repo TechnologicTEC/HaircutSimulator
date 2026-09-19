@@ -32,10 +32,13 @@ const JET = targetNamed('jet');
  * jet, darkbrown - display: their floors fell below what 8-bit sRGB can resolve,
  * taking the ramp extension with them. Derived in `minimumFloor` below.
  */
-const WIDTH_ANCHOR = 0.368;
+const WIDTH_ANCHOR = 0.354;
 
-/** Silver: off the anchor for a perceptual reason, not a display one. */
-const SILVER_WIDTH = 0.22;
+/**
+ * Silver: off the anchor for a perceptual reason, not a display one. Its width
+ * follows the anchor (decided 2026-09-17): 0.220 x 0.354/0.368, highlight held.
+ */
+const SILVER_WIDTH = (0.22 * WIDTH_ANCHOR) / 0.368;
 
 /**
  * The two presets the display bound was DERIVED FROM and is APPLIED TO.
@@ -57,9 +60,16 @@ const DISPLAY_BOUNDED = new Set(['jet', 'darkbrown']);
 /**
  * Per fixture, all in OKLab lightness unless a name says otherwise.
  *
- * `spread`   - dark-tail spread, SPEC 4.6. OKLab L.
+ * `spread`   - dark-tail spread, SPEC 4.6: session mean. OKLab L.
  * `depthP95` - max over readings of that reading's p95 below-window depth. OKLab L.
- * `windowW`  - that fixture's own normalised p5-p95 window width. OKLab L.
+ * `windowW`  - that fixture's own SMOOTHED RAW window span. OKLab L.
+ *
+ * RAW SPACE since SPEC 8 step 4 (2026-09-19), from step 3's two `window.spec.ts`
+ * runs: spread the mean of the two runs, depth the larger run maximum, window
+ * the mean smoothed raw span. The span, not the per-reading width, because it
+ * is what the shader divides a pixel's offset by and what the 0.354 anchor
+ * uses; per-reading raw width would put jet at 0.1576 and dark brown at 0.1799.
+ * The previous inputs, normalised, reproduce the old floors 0.15727 / 0.1795.
  *
  * `depthP95 / windowW` is the depth in WINDOW WIDTHS (t), which is what the
  * equation needs. UNITS ARE SPELLED OUT BECAUSE THEY WERE CONFUSED ONCE: a
@@ -86,12 +96,12 @@ const DISPLAY_BOUNDED = new Set(['jet', 'darkbrown']);
  * taken because it costs less contrast and has more samples behind it.
  */
 const DARK_END_FIXTURES = [
-  { id: 'thick-straight-dark', spread: 0.005, depthP95: 0.044, windowW: 0.367 },
-  { id: 'thin-receding-grey', spread: 0.03, depthP95: 0.173, windowW: 0.257 },
-  { id: 'dark-blonde', spread: 0.012, depthP95: 0.063, windowW: 0.363 },
-  { id: 'blonde', spread: 0.025, depthP95: 0.15, windowW: 0.392 },
-  { id: 'curly-blonde', spread: 0.016, depthP95: 0.13, windowW: 0.567 },
-  { id: 'long-brown', spread: 0.022, depthP95: 0.132, windowW: 0.343 },
+  { id: 'thick-straight-dark', spread: 0.00475, depthP95: 0.037, windowW: 0.3468 },
+  { id: 'thin-receding-grey', spread: 0.02735, depthP95: 0.159, windowW: 0.23915 },
+  { id: 'dark-blonde', spread: 0.01195, depthP95: 0.06, windowW: 0.3685 },
+  { id: 'blonde', spread: 0.02225, depthP95: 0.098, windowW: 0.35925 },
+  { id: 'curly-blonde', spread: 0.0089, depthP95: 0.073, windowW: 0.386 },
+  { id: 'long-brown', spread: 0.01895, depthP95: 0.13, windowW: 0.34225 },
 ] as const;
 
 function srgb8(channel: number): number {
@@ -335,11 +345,11 @@ describe('ramp construction', () => {
     // spans 0.211-0.398, wider than the gap between shades. Only WIDTH is
     // anchorable here.
     //
-    // 0.368 is the NORMALISED p5-p95 mean of the four sound pigmented fixtures
-    // (SPEC 4.8), which is the column that matters: uRange comes from
-    // `hair.lightnessLow/High`, percentiles of the normalised samples, so the
-    // slope with respect to the actual frame pixels is envelope width over
-    // NORMALISED window width. At 0.368 that is exactly 1.000 today.
+    // 0.354 since SPEC 8 step 4 (2026-09-19): the smoothed RAW span, mean of the
+    // four sound pigmented fixtures, re-read in step 3. Since step 2 uRange is
+    // the smoothed raw window, so that span is the slope's denominator. Before,
+    // uRange was normalised and the anchor was the normalised mean, 0.368 --
+    // the history below is kept for that.
     //
     // This first shipped at 0.350 — the raw mean, and reached by carrying an
     // estimate forward rather than by reading the table, which put the realised
@@ -481,7 +491,7 @@ describe('ramp construction', () => {
     // had been masking the lightness, not supplying it.
     //
     // RESTATED, because the original form asserted `silver floor > jet ceiling +
-    // 0.08` and seven envelopes are now 0.368 wide. Disjoint envelopes are no
+    // 0.08` and most envelopes are now anchor-wide (0.354). Disjoint envelopes are no
     // longer available to any adjacent pair: equal widths mean equal spans, so
     // two presets differ by an offset and shades this close necessarily overlap.
     //
@@ -755,9 +765,9 @@ describe('D9 — the extremes of the lightness remap', () => {
     // The mechanism reads its slope from the ramp's first and last segments. A
     // preset with a flat end segment would extend by nothing and the flat block
     // would come back for that preset alone, silently. Interior stops are linear
-    // between the endpoints, so the end slope IS the envelope width: 0.368 on
-    // seven presets since the widening and 0.220 on silver, where the range was
-    // 0.180 to 0.260 before it.
+    // between the endpoints, so the end slope IS the envelope width: 0.354 on
+    // five presets since SPEC 8 step 4, 0.254 and 0.312 on jet and dark brown,
+    // 0.2116 on silver, where the range was 0.180 to 0.260 before it.
     const step = 1 / RAMP_SIZE;
     for (const target of HAIR_TARGETS) {
       const low = (rampEntry(target, step).L - rampEntry(target, 0).L) / step;
