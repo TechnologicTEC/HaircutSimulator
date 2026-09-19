@@ -18,11 +18,14 @@ import type { Block, Blocks } from '../camera/identityStats';
  *
  *   npm run test:cam:noise
  *
- * `displayIdentity.spec.ts` asserts `toggle <= max(4 SE, 3 x control, 1e-6)`
+ * `displayIdentity.spec.ts` asserted `toggle <= max(4 SE, 3 x control, 1e-6)`
  * once per fixture. It flaked on noise (2.29e-5 against 2.10e-5), and its SE is
  * not a noise measure when an effect is present (docs/PROGRESS.md). So this
  * takes the same statistic many times per fixture, on several frozen frames,
- * so a limit can be set from the distribution instead.
+ * and the absolute limits in identityStats.ts LIMITS were set from it
+ * (2026-09-19). Run it serially, as they were sized: displayIdentity is @serial.
+ * Since then `toggle` below is the settled statistic, first sample after each
+ * toggle dropped, which is what the check asserts.
  *
  * Each page freezes once on a face and runs CYCLES of the identity sequence
  * (a1, a2 mirrored; b unmirrored; c mirrored). Frozen frames differ in how much

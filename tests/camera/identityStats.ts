@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 import { diag, diagNumber } from './displayHarness';
 
+export const MEASURED = ['windowOffsetLow', 'windowOffsetHigh', 'clampedSides', 'clampedRight'] as const;
+
 /**
  * The D12 identity comparison's sampling and statistics, shared by
  * `displayIdentity.spec.ts` (which asserts) and `tests/noise/identityNoise.spec.ts`
@@ -14,15 +16,42 @@ export const SAMPLES = 12;
 export const SAMPLE_GAP_MS = 600;
 
 /**
- * Floor on the tolerance, for fixtures where the frozen frame measures
- * bit-identically every reading and the standard error is exactly zero.
- * A measurement that read the display flag would swap the halves:
- * `clampedLeft` and `clampedRight` differ by 0.08-0.11 on the fixtures checked.
- * 1e-6 is five orders below that.
+ * Floor on the tolerance, and the whole of it for the clamp rows. Since SPEC 8
+ * step 2 those read raw samples against the raw window, so on a frozen frame
+ * they are bit-identical from reading to reading: unplanted toggle |d| at most
+ * 1.4e-16 over 96 cycles in either phase. A measurement that read the display
+ * flag would swap the halves: `clampedLeft` and `clampedRight` differ by
+ * 0.08-0.11 on the fixtures checked, and the planted swap moved `clampedSides`
+ * by 0.055. 1e-6 is five orders below that.
  */
 export const IDENTITY_FLOOR = 1e-6;
 
 /**
+ * The assertion's limit per metric, absolute (decided 2026-09-19, SPEC D12).
+ *
+ * The offsets still carry D6 noise, since they depend on the skin reference.
+ * Sized at about 2x the unplanted maximum from `test:cam:noise` run SERIALLY
+ * (96 cycles: 1.66e-4 and 4.77e-4), which is why `displayIdentity` runs in the
+ * serial phase: three-wide, the one full-phase reading was 3.15e-4 / 6.27e-4,
+ * outside anything a noise run reproduced, so a parallel limit would rest on
+ * n = 1. The skin-reference plant clears 3.5e-4 by 5.2x or more on every
+ * fixture (`dark-blonde` 1.83e-3, `thin-receding-grey` 1.85e-3).
+ *
+ * This replaced max(4 SE, 3 x control, floor), which broke on 2 of 96
+ * unplanted cycles three-wide, and whose SE is set by a stale first sample
+ * when an effect is present rather than by noise (see `settledBlock`).
+ */
+export const LIMITS: Record<(typeof MEASURED)[number], number> = {
+  windowOffsetLow: 3.5e-4,
+  windowOffsetHigh: 1.0e-3,
+  clampedSides: IDENTITY_FLOOR,
+  clampedRight: IDENTITY_FLOOR,
+};
+
+/**
+ * NOT THE LIMIT since 2026-09-19 (see LIMITS). Kept because the SE and control
+ * are still printed beside the statistic.
+ *
  * Standard errors allowed between the mirrored and unmirrored means.
  *
  * NOT a range comparison, which is what this first shipped as and why it failed
@@ -47,7 +76,6 @@ export const MAX_SE = 4;
  */
 export const MAX_CONTROL = 3;
 
-export const MEASURED = ['windowOffsetLow', 'windowOffsetHigh', 'clampedSides', 'clampedRight'] as const;
 export type Reading = Record<(typeof MEASURED)[number], number>;
 
 export async function readLatest(page: Page): Promise<Reading> {
@@ -112,18 +140,25 @@ export interface MetricCheck {
   readonly se: number;
   /** |mean(a1) - mean(a2)|: the same comparison with no toggle between. */
   readonly control: number;
-  /** What the assertion allows: max(MAX_SE x se, MAX_CONTROL x control, IDENTITY_FLOOR). */
+  /** What the assertion allows: LIMITS[name]. */
   readonly limit: number;
 }
 
-/** The statistic displayIdentity.spec.ts asserts on, per metric. */
+/**
+ * A block after a toggle without its first sample, which can still describe
+ * the view before the toggle: with the skin plant on `long-brown` that one
+ * sample carried the whole shift (SPEC D12).
+ */
+export function settledBlock(block: Block): Reading[] {
+  return block.readings.slice(1);
+}
+
+/**
+ * The statistic displayIdentity.spec.ts asserts on, per metric. Blocks b and c
+ * each follow a toggle, so both drop their first sample.
+ */
 export function checkMetric(name: keyof Reading, blocks: Blocks): MetricCheck {
-  const { diff, se } = compare(name, [blocks.a2.readings, blocks.c.readings], [blocks.b.readings]);
+  const { diff, se } = compare(name, [blocks.a2.readings, settledBlock(blocks.c)], [settledBlock(blocks.b)]);
   const control = compare(name, [blocks.a1.readings], [blocks.a2.readings]).diff;
-  return {
-    toggle: diff,
-    se,
-    control,
-    limit: Math.max(MAX_SE * se, MAX_CONTROL * control, IDENTITY_FLOOR),
-  };
+  return { toggle: diff, se, control, limit: LIMITS[name] };
 }

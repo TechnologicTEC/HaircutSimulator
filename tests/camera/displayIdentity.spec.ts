@@ -33,7 +33,9 @@ import { MEASURED, SAMPLES, checkMetric, compare, moments, sample } from './iden
  * recorded there with its per-fixture result.
  */
 
-test('the toggle changes nothing that is measured', async ({ page }, testInfo) => {
+// @serial: its offset limits were sized on the serial phase's noise, and the
+// parallel phase produced a reading outside any noise run (identityStats LIMITS).
+test('the toggle changes nothing that is measured', { tag: '@serial' }, async ({ page }, testInfo) => {
   test.setTimeout(150_000 + FACE_TIMEOUT_MS);
   await installCameraOverlay(page, { marker: MARKER });
   // Unguarded: the loop keeps segmenting and measuring the last frame after

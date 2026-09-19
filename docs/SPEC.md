@@ -1310,6 +1310,21 @@ errors and 3× a no-toggle control difference, because readings on a frozen fram
 autocorrelated and the naive standard error understates the noise (a no-toggle control measured
 4.5 SE on its own).
 
+**Superseded 2026-09-19: the limits are absolute, and the check runs in the serial phase.**
+`windowOffsetLow` 3.5e-4, `windowOffsetHigh` 1.0e-3, the two clamp rows 1e-6, with the first
+sample after each toggle dropped. Why each part:
+- *Absolute, not relative.* The SE is not a noise measure once an effect is present: one stale
+  sample after the toggle sets it, which is why every planted fixture read 9.3-9.5 SE whatever
+  the shift. And the relative limit broke on 2 of 96 unplanted cycles three-wide.
+- *The offset numbers* are about 2x the unplanted serial maximum (1.66e-4 / 4.77e-4, 96 cycles,
+  `test:cam:noise`). The skin-reference plant clears them by 5.2x or more on every fixture.
+- *Serial.* Three-wide, a noise run's maximum was 1.10e-4 / 2.20e-4, but the one reading taken
+  in the real parallel phase was 3.15e-4 / 6.27e-4, outside anything the noise run reproduced.
+  A parallel limit would rest on that single reading and cut the plant margin to 2.9x. Serial
+  limits come from 96 cycles in the conditions they now run in. Cost: about +5 min per full run.
+- *Clamp rows at the floor.* Since §8 step 2 they are bit-identical on a frozen frame (max
+  1.4e-16 in either phase), so 1e-6 is noise-free and 5.5e4x below the planted left/right swap.
+
 *Both tests were shown to fail when they should*, by planting the bugs they exist to catch and
 reverting them. Recolour left unmirrored: the marker lands at 0.055 in mirrored recolour view
 against 0.944 in mask view, and the handedness test fails. A gather that reads the flag,
@@ -1934,7 +1949,8 @@ part of what the project demonstrates.
     phase-independent and sits at the existing 1e-6 floor, 5.5e4x below the left/right swap
     (0.055).
 
-  **Proposed, not applied:** clamp rows at the 1e-6 floor. For the offsets, recommend **moving
+  **Applied 2026-09-19** (decided by the reporter; the reasons are recorded under D12): clamp
+  rows at the 1e-6 floor. For the offsets, recommended and taken: **moving
   `displayIdentity` to `@serial`** and applying the serial-sized limits (`windowOffsetLow`
   3.5e-4, `windowOffsetHigh` 1.0e-3, skip the first sample after each toggle): they come from a
   96-cycle distribution in the conditions they would run in, and keep the skin plant at 5.2x or

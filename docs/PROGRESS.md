@@ -18,7 +18,10 @@ section below.
 
 ## Handoff (2026-09-18)
 
-**Where it stopped:** SPEC §8 fix, **step 3 done, step 4 next.** Step 3 (2026-09-18) re-read
+**Where it stopped (2026-09-19):** SPEC §8 fix, **step 4 computed and NOT applied**, stopped on
+the anchor audit the reporter asked for: several preset values have no measured anchor (see
+"Step 4, halted" below). The identity limits are decided and applied. Before that, **step 3
+done.** Step 3 (2026-09-18) re-read
 the anchor at **0.354** from the smoothed raw span, below 0.368, so silver's option (b) stands
 (width 0.2116, floor 0.5284). The realised slope today is 1.039 on the sound four. It also
 re-measured the identity limits in the parallel phase, with a proposal waiting on a decision
@@ -74,10 +77,40 @@ On `blonde` the toggle difference read 3.15e-4 on `windowOffsetLow` and 6.27e-4 
 have a doubled median but a *lower* maximum (1.10e-4 / 2.20e-4), so three noise pages side by
 side are not the phase's conditions, and that one full-phase reading sits 2.9x above them. The
 current relative limit broke on 2 of the 96 (about one six-fixture run in eight would flake).
-**Decision needed. Recommended:** move `displayIdentity` to `@serial` and apply the serial-sized
-offset limits (3.5e-4 / 1.0e-3, skip the first sample after each toggle; plant margin 5.2x or
-more on all six), about +5 min on a full run. Clamp rows at the 1e-6 floor either way: they are
-bit-identical in both phases (max 1.4e-16). Not applied. Each phase prints its own coverage line; the full run's
+**Decided and applied (2026-09-19):** `displayIdentity` is `@serial`, with absolute limits
+`windowOffsetLow` 3.5e-4, `windowOffsetHigh` 1.0e-3, clamp rows at the 1e-6 floor, first sample
+after each toggle dropped (`identityStats.ts` `LIMITS`; reasons under SPEC D12). Serially on all
+six: 6 passed, face 48/48, largest `dark-blonde` 1.13e-4 / 3.13e-4 (about a third of the
+limits), clamp rows at most 1.1e-16. The plant was not re-run against the new limits; its
+recorded shifts clear them by 5.2x or more.
+
+**Step 4, halted before any preset moved (2026-09-19).** Five presets sit at the anchor, not
+seven: jet (0.253) and darkbrown (0.311) are on the §4.9 display bound and silver is exempt. The
+"seven span 0.368" line in `ramp.ts`, and the widths beside jet (0.223) and darkbrown (0.270),
+are stale text from before the bound. Computed, not applied:
+
+| Preset | now: floor-high (width) | at 0.354: floor (width) | floor moves | anchor behind the width |
+|---|---|---|---|---|
+| jet | 0.15727-0.41 (0.2527) | 0.15631 (0.2537) | -0.0010 | §4.9 bound, raw-space inputs, `long-brown` binds |
+| darkbrown | 0.1795-0.49 (0.3105) | 0.17833 (0.3117) | -0.0012 | same |
+| chestnut | 0.202-0.57 (0.368) | 0.216 (0.354) | +0.014 | anchor |
+| auburn | 0.232-0.60 (0.368) | 0.246 (0.354) | +0.014 | anchor |
+| darkblonde | 0.342-0.71 (0.368) | 0.356 (0.354) | +0.014 | anchor |
+| platinum | 0.422-0.79 (0.368) | 0.436 (0.354) | +0.014 | anchor |
+| blonde | 0.492-0.86 (0.368) | 0.506 (0.354) | +0.014 | anchor |
+| silver | 0.52-0.74 (0.220) | 0.5284 (0.2116) | +0.0084 | 0.220 x 0.354/0.368, highlight held |
+
+Highlights held on all eight. The bound's inputs moved into raw window widths from step 3's
+window runs (depth p95 max, mean dark-tail spread, smoothed raw span). With the old inputs the
+same code reproduces today's 0.15727 / 0.1795 exactly. With per-reading raw width as the
+denominator instead of the smoothed span, jet would be 0.1576 and darkbrown 0.1799.
+
+**Values with no measured anchor** (the reason for the stop; none is changed by step 4):
+highlight chroma at 0.54-0.69 of peak (no measurement behind the fall-off); interior hue stops
+(only the 14° total travel is anchored); peak chroma on auburn (no fixture, 0.085 under a 0.09
+cap), on chestnut (0.062) and on jet (0.018), which no recorded measurement ties to a shade; the
+eight highlight levels and darkbrown's 0.49 (level is not anchorable, SPEC §4.8; these are the
+eye-approved values the plan holds). Each phase prints its own coverage line; the full run's
 count is the two added.
 
 **Fixed waits are mostly not slack.** The 14s and 8s settles in the diagnostic specs are the
@@ -646,9 +679,9 @@ is kept because it records why two of them sit where they do.
 **Nothing here is blocking.** The black blocks were accepted by eye. Decisions are in the
 handoff at the top.
 
-1. **Decide the identity limits** (handoff above): `@serial` plus serial limits (recommended),
-   or stay parallel with limits sized over an n = 1 reading.
-2. **Step 4: re-derive the envelopes, and stop.** The five presets at the anchor move to
+1. **Reporter's call on the unanchored values** (handoff above): hold them as approved and
+   apply the computed floors, or anchor them first.
+2. **Step 4: re-derive the envelopes, and stop.** Computed, not applied (table above). The five presets at the anchor move to
    **0.354**, the step 3 re-read. jet and darkbrown go back through the §4.9 display bound, with depth in raw
    window widths. Silver takes option (b), 0.220 × anchor/0.368 holding 0.74, as decided in
    the handoff: 0.2116, floor 0.5284. Report every floor against the values approved on 2026-09-16.
