@@ -86,8 +86,15 @@ threshold.
   The length metric wrongly flagged cm seed 3 and landmarks seed 5 as different cuts.
 - The reporter's earlobe is at 0.48–0.56 (by eye on ruled ear crops, 6 frames). "Falling to his
   earlobes" landed at 1.04–1.14, no different from "to his ears": the seed decides the image, and
-  the one-word target change barely registers. The klein Space now declares 20 s (was 30 s), and
-  6 of 6 calls ran under it.
+  the one-word target change barely registers. The klein Space now declares 20 s (was 30 s):
+  6 of 6 calls ran under it, one of them cold.
+- **Decision (reporter):** the curtains preset keeps the original wording and is renamed
+  "Long curtains" (1.04–1.16, around chin length). Length control goes to the v2 sliders. This is a
+  doc note only; no UI or code has changed. Curtains wording work has stopped. No wording reached
+  the earlobe: cm's 0.78–0.88 is below it (bigger = lower).
+- **Planned, not run:** the three-angle set (spike doc section 11). 9 generations, 50–63 s
+  expected, 90 s worst at 20 s. The drain test would use the logged-out IP allowance, not the
+  reporter's account (section 12; the logged-out side is unverified).
 - **Held until asked:** angles, failure inputs, the logged-out drain. Only the reporter's own face
   is ever uploaded.
 
@@ -800,10 +807,8 @@ handoff at the top.
    frame).
 3. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
-4. **Studio spike: the reporter judges the earlobe row** on the curtains sheet (spike doc
-   section 10). No wording yet reaches the earlobe (0.48–0.56); cm comes closest. Then, if
-   asked, the held runs: three angles, failure inputs, logged-out drain. No app code until then.
-   Read the `gpu-budget` and `privacy-boundary` skills first.
+4. **Studio spike: waiting on the reporter's go-ahead** for the three-angle set (spike doc
+   section 11), after the quota resets at about 18:47 on 2026-09-20. The drain test stays held.
 
 **Parked or dropped, so they are not picked up by accident:** the extension bound is dropped.
 Window tracking is parked. The still-head per-side lighting split is open but not scheduled.

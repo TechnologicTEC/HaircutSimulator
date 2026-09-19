@@ -4,8 +4,9 @@
 survey; how ZeroGPU actually behaves; 3 generations per model on one front photo, judged by the
 developer; where klein's wait goes (section 7); cold-start options (section 8); identity spread
 over six seeds (section 9); prompt wording for length, six seeds per wording, judged by the
-worst result (section 10). The angle set, failure modes
-and the logged-out drain test have **not** been run.
+worst result (section 10); the curtains decision (section 10); a plan for the three-angle set
+(section 11); whose quota the drain test would use (section 12). The angle set, failure modes and
+the logged-out drain test have **not** been run.
 
 This is measurement, not architecture. No decision in `docs/SPEC.md` is proposed or amended here.
 
@@ -215,14 +216,44 @@ This is computed from:
 - the pre-flight rule in section 3: a call is refused when its requested duration is more than the
   seconds left. Requested is the declared duration x1.5 on `large` and x2 on `xlarge`.
 
-As deployed, klein declares 30 s (45 s requested) and Qwen declares 60 s (120 s requested).
+When this section was written, klein declared 30 s (45 s requested) and Qwen declared 60 s
+(120 s requested). **klein now declares 20 s (30 s requested)**: see "Settings" below.
 
 | | Charge per image | Logged out (120 s) | Free account (300 s) |
 |---|---|---|---|
-| klein, as deployed | 7.3 s | **11** | **35** |
-| Qwen `xlarge`, as deployed | 27 s first, then about 12 s | **1** | **14** |
-| klein, if the declared duration were tight (not tested) | 7.3 s | 16 | 41 |
+| klein at 30 s declared (first-cut charges) | 7.3 s | **11** | **35** |
+| Qwen `xlarge` at 60 s declared | 27 s first, then about 12 s | **1** | **14** |
+| klein, if the declared duration were tight (untested when written) | 7.3 s | 16 | 41 |
 | Qwen, if the declared duration were tight (not tested) | 27 s first, then about 12 s | 8 | 23 |
+
+### Settings: which reserved GPU time each number was measured at
+
+The declared duration ("reserved GPU time") changes the pre-flight check, not the charge: a call
+needs `declared x 1.5` seconds left on `large` (x2 on `xlarge`), and is charged for what it uses.
+
+| Numbers | Declared (requested) | Where |
+|---|---|---|
+| klein first cut: 3 images, 22 s charged (7.3 s mean), 3 of 3 | 30 s (45 s) | section 5 |
+| Qwen on `large`: 0 of 3, 7 failed calls charged 38 s | 60 s (90 s) | section 2 |
+| Qwen on `xlarge`: 27 / 11 / 12 s, 3 of 3 | 60 s (120 s) | section 5 |
+| klein, 20 instrumented images (sections 7, 9 and 10: seeds, wordings, one cold call, and cm/landmarks seeds 2–5): **3–9 s, mean 5.55 s** | 30 s (45 s) | sections 7, 9, 10 |
+| klein, earlobe row: **6–10 s, mean 7.0 s** (10 s on the call after a restart) | **20 s (30 s)** | section 10 |
+| Quota probes: always refused, 0 s | 199 s (298 s) | all |
+| Upload timeouts (client side, 3 of them): 0 s | 30 s (45 s) | sections 7, 10 |
+| Per-day counts in the table above | klein 30 s, Qwen 60 s | this section |
+| Per-day counts in section 7 (13 logged out / 43 free, at a 6.0 s mean) | 30 s (45 s) | section 7 |
+
+**klein per day at the current 20 s setting** (30 s requested; arithmetic, like every per-day
+figure here):
+
+| Charge per image | Logged out (120 s) | Free account (300 s) |
+|---|---|---|
+| 3 s (worker reused) | 31 | 91 |
+| 6 s (typical) | 16 | 46 |
+| 10 s (worst seen) | 10 | 28 |
+
+20 s has run 6 of 6, with one of those calls cold (section 10). That is too few to call it safe on
+cold calls.
 
 Caveats:
 - **The logged-out column is arithmetic, not measurement.** No logged-out generation has been run.
@@ -409,8 +440,8 @@ was lost. The length metric measures length only, and it does not stand in for j
 
 **By the worst result (on the developer's judgement):**
 - **original:** every seed is curtains. The worst is too long (1.16).
-- **cm:** every seed is curtains. The worst is too short (0.22) or long (0.88). Its spread,
-  0.22–0.88, is much wider than original's 1.04–1.16.
+- **cm:** every seed is curtains. The worst is too short (0.22, above the earlobe) or too long
+  (0.88, below it). Its spread, 0.22–0.88, is much wider than original's 1.04–1.16.
 - **landmarks:** 2 of 6 are curtains (1 full, 1 short), 2 slightly, and 2 not at all.
   **Dropped from further runs.** Its results stay recorded here and on the sheet.
 
@@ -454,7 +485,8 @@ at 1.04–1.14, twice the target and within the original's spread. On the sheet 
 not yet the developer's), each seed produces nearly the same haircut as the original row's same
 seed, and identity per seed moves by at most 0.02. The seed decides the image; this one-word
 change to the target barely registers. For reference, `curtains-cm` is the only wording that has
-moved length at all (0.22–0.88), and even it sits above the earlobe on five of six seeds.
+moved length at all (0.22–0.88). On this scale bigger means lower, so cm's five seeds at 0.78–0.88
+end **below** the earlobe (0.48–0.56), and seed 3 (0.22) ends above it. None reaches it.
 
 **Run note.** With 79 s of quota left, six calls at 45 s requested each were not certain to fit:
 at the worst charge seen (9 s), the sixth would be refused. The declared GPU duration was lowered
@@ -462,6 +494,33 @@ from 30 s to 20 s (requested 45 s → 30 s) before the row was started. Charges 
 and 7 s. The sixth call started with 44 s left, so it **would have been refused at the old
 setting**. No call exceeded the tighter limit. This is the first test of a tighter declared
 duration (section 6): 6 of 6 at 20 s declared. The klein Space is left at 20 s.
+
+**20 s on a cold call: one sample only.** Changing the setting restarted the container (log:
+"Application Startup" at 21:21:32), so earlobe seed 0 was the first call after a restart. It held
+the GPU for about 7.8 s: 2.47 s moving weights plus 5.35 s in the function. That is under the
+30 s the runtime allows at 20 s declared (20 x 1.5 on `large`). It is one cold call, so treat 20 s
+on a cold call as essentially untested. Nothing yet shows how a cold call behaves when queueing or
+the weight move is slow; the slowest move seen so far is 2.47 s, and the slowest schedule 5.73 s.
+
+**Developer's judgement of the earlobe row (2026-09-19):** each "earlobes" seed looks the same as
+the original's same seed.
+
+**Decision (developer, 2026-09-19): the curtains preset keeps the original wording and is renamed
+"Long curtains"**, to match what it produces: measured 1.04–1.16, around chin length. Length
+control is left to the v2 sliders. This is a note in this doc only: no UI or code has changed, and
+no SPEC decision is amended.
+
+**The scale runs downwards: bigger means lower.** 0 is eye level and 1.0 is the chin, so 0.78 ends
+below 0.56. cm's 0.78–0.88 is **below** the earlobe (0.48–0.56), not at it. **No wording tested
+reaches the earlobe:**
+- original 1.04–1.16 and earlobe 1.04–1.14, both well below it;
+- cm 0.78–0.88 on five seeds, below it, and 0.22 on one, above it;
+- landmarks 0.20–0.26 on five seeds, above it, and 0.75 on one, below it.
+Any earlier line in this doc or its commits that says cm "gets the length right", "hits the asked
+length" or lands "at ear length" is wrong. This section's cm entries are corrected, and the second
+cut's commit (`5be510d`) and the six-seed commit (`ce9ecad`) contain such claims.
+
+**Wording work on curtains stops here.**
 
 An earlier version of this section said the length metric disagreed with the eye on landmarks
 seed 0. On the labelled sheet its sides end near the top of the ear, which is consistent with its
@@ -472,11 +531,103 @@ seed 0. On the labelled sheet its sides end near the top of the ear, which is co
 seed (0–5, the same order in every row), with the input first. Every tile is labelled on the
 sheet with its wording and seed, and has its length and identity printed under it.
 
+## 11. Three-angle set: plan (not run; waiting for the developer's go-ahead)
+
+**Inputs: the developer's frames only.** All three come from one clip (`local-webcam-motion`), so the
+lighting, room and camera are the same, and only the angle changes:
+
+| Angle | Input | Frame |
+|---|---|---|
+| front | `captures/front-motionclip.png` | 30 |
+| left three-quarter | `captures/left34.png` | 12 |
+| right three-quarter | `captures/right34.png` | 56 |
+
+**Styles:** buzz, crop fade, and the original curtains wording ("Long curtains"). **Seed 0 for every
+image,** the same seed across all three angles. **9 generations** (3 angles x 3 styles), run style by
+style: buzz on all three angles, then crop fade, then curtains.
+
+**Quota at 20 s declared (30 s requested per call):**
+- Expected: 9 x 5.5–7.0 s (the mean charge at 30 s and at 20 s) = **50–63 s**.
+- Worst case: 9 x 10 s (the worst seen) = **90 s**.
+- The pre-check needs 30 s left before each call. After 8 calls at the worst rate, 210 s is left,
+  so all nine fit in a fresh 300 s day with room to spare. They do not fit today (37 s left).
+- The quota resets 24 h after the first GPU call of the day, at about 18:47 on 2026-09-20.
+
+**If a call is killed.** At 20 s declared, the runtime allows 30 s on `large` (20 x 1.5). At that
+point it shows "GPU task is exceeding its requested duration and might be aborted", and the kill
+itself comes from Hugging Face's side and arrives as "GPU task aborted" (`spaces/zero/wrappers.py`).
+The longest GPU-held time seen is about 8.3 s, so 30 s leaves roughly 3.6x headroom, but cold calls
+at 20 s have one sample. Whether a killed call is billed is not in the source. Failed calls have
+been billed (38 s for 7 Qwen OOM calls), so assume a killed call can cost up to its 30 s.
+**Rule for the run:**
+- On any failure (a killed call, an error, or an upload timeout), stop the plan, record it and
+  report. No automatic retry.
+- A style row is only started if its three calls fit: at least 3 x 10 s + 30 s = 60 s left.
+- A row cut short is reported as incomplete, not filled in later without asking.
+
+**Identity: each angle against the developer's real photo from the same angle.** Every image is
+scored against `captures/front.png` with ArcFace, and then compared with what the developer's own
+real frame at that angle scores against the same front reference. It is not compared with the front
+ceiling.
+
+| Angle | Real frame at that angle vs front.png (the bar for this angle) |
+|---|---|
+| front (motion clip frame 30) | 0.94 |
+| left three-quarter (frame 12) | 0.67 |
+| right three-quarter (frame 56) | 0.73 |
+
+A three-quarter output near 0.67–0.73 is as recognisable as a real photo of him at that angle; the
+front bar is 0.94. As a second, same-angle view, each output will also be scored against its own
+input frame. The ceiling for that is real neighbouring frames at the same angle: 0.97–0.98 at the
+front, 0.95–0.98 at left, and 0.95–0.97 at right (frames n±1 and n±2, measured locally). Those
+neighbours are near-duplicates of the input, so read that ceiling as "same capture", not as an
+independent photo.
+
+**Consistency across angles** (the original question 5) is judged by eye on a labelled sheet: one
+row per style and one column per angle, each output next to its input, with length and both
+identity scores printed under each image. Length on three-quarter views uses the same metric, but
+the chin and eye points move with the head turn, so lengths are comparable within an angle more
+than across angles.
+
+## 12. The logged-out drain test: whose quota it uses
+
+**Short answer: not the developer's account quota.** A logged-out call carries no account, so it
+cannot be billed to one. What it is billed to instead is not verified. The pieces:
+
+- **What the runtime bills.** `spaces` charges the identity in the `X-IP-Token` request header, a
+  signed token (`client.py`: `TOKEN_HEADER = 'X-IP-Token'`). A request with no token takes a
+  separate path, whose refusal is "Space app has reached its GPU limit". The package does not issue
+  the token: Hugging Face's front end attaches it before the request reaches the Space.
+- **Measured, logged in (2026-09-19).** A CPU-only endpoint (`/quota_identity`, which spends no GPU
+  quota) decoded the token on a logged-in script call. The token was present, with fields `ip`,
+  `user` (an encrypted value), `uuid` (null), `error` (null) and `exp`. So a logged-in call is tied
+  to the user as well as the IP. That matches the refusals so far, which quoted "your free ZeroGPU
+  quota".
+- **Not measured, logged out.** The Space is private, so a logged-out call is refused before it
+  reaches the app: 401, "Repository Not Found". Making it public is part of the drain test, which is
+  waiting on the go-ahead.
+- **Documented.** Logged out gets 2 min/day and a free account 5 min/day, as separate tiers. For
+  logged-out visitors the tier is, by the docs' wording, IP-based ("Falling back to IP-based quotas"
+  is the runtime's own message when a token has an error).
+
+**So:** a logged-out drain from this machine should use the logged-out allowance tied to this IP,
+separate from the developer's account's 5 minutes. Two things are unverified:
+- whether a logged-out *script* call gets an IP token at all, or arrives with none and lands on the
+  "Space app has reached its GPU limit" path;
+- whether spending the IP's logged-out allowance affects the account (both share the IP, and the
+  logged-in token carries it).
+
+**How to verify before draining (needs the Space public; no GPU quota):** one logged-out call to
+`/quota_identity`. It shows whether a token is present and whether `user` is empty. Then one quota
+probe logged in and one logged out, to read both allowances side by side before any generation.
+
 ## Not done
 
-Held until the developer asks: the three-angle set, the failure-mode inputs (profiles, the 480p
-shorter cut, simulated lighting), other seeds for the other styles, and the logged-out drain test.
+Held until the developer asks: the three-angle set (planned, section 11), the failure-mode inputs
+(profiles, the 480p shorter cut, simulated lighting), other seeds for the other styles, and the
+logged-out drain test (section 12).
 
 The Spaces `Delta247/haircut-spike-klein` and `Delta247/haircut-spike-qwen` are private and left
 running. Idle ZeroGPU Spaces cost nothing, and they sleep after 48 h. Quota left today at the end
-of the fourth cut: 37 s of 300 s. It resets at about 18:47 on 2026-09-20.
+of the fourth cut: 37 s of 300 s.
+The klein Space declares 20 s and has a CPU-only `/quota_identity` endpoint. It resets at about 18:47 on 2026-09-20.
