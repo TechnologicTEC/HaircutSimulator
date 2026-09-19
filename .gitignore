@@ -28,6 +28,7 @@ dist/
 dist-ssr/
 coverage/
 .vite/
+__pycache__/
 *.local
 
 # Self-signed dev certificates

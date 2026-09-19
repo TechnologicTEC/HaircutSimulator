@@ -1,0 +1,166 @@
+"""Drive the spike Space and record every call. Measurement only.
+
+    python tools/studio-spike/run.py first  <owner/space>             # restart, then 3 front generations with probes
+    python tools/studio-spike/run.py plan   <owner/space> <plan-name> # run a plan from PLANS
+    python tools/studio-spike/run.py probe  <owner/space> [--anon]    # remaining quota, spends nothing
+    python tools/studio-spike/run.py drain  <owner/space> --anon      # unauthenticated: generate until refused
+
+Each call appends one JSON line to generated/log.jsonl and saves the image under generated/<space>/.
+generated/ is gitignored. No automatic retries: a failure is recorded as a failure.
+"""
+
+import json
+import pathlib
+import re
+import socket
+import sys
+import time
+
+# This machine's IPv6 route to huggingface.co times out (8s) while IPv4 connects in 0.07s, and
+# Python tries IPv6 first. Resolve IPv4 only, before any HTTP client is imported.
+_gai = socket.getaddrinfo
+socket.getaddrinfo = lambda host, port, family=0, *a, **k: _gai(host, port, socket.AF_INET, *a, **k)
+
+from gradio_client import Client, handle_file
+from huggingface_hub import HfApi, get_token
+
+HERE = pathlib.Path(__file__).resolve().parent
+CAPS = HERE / "captures"
+GEN = HERE / "generated"
+LOG = GEN / "log.jsonl"
+PROBE_S = 199
+
+KEEP = (" Change only the hair. Keep his face, facial features, expression, skin, ears, clothes,"
+        " background, framing and lighting exactly the same.")
+STYLES = {
+    "buzz": "Give him a very short buzz cut, number 2 clippers all over." + KEEP,
+    "cropfade": "Give him a short textured French crop with a skin fade on the sides." + KEEP,
+    "curtains": "Give him medium-length curtain hair parted in the middle, falling to his ears." + KEEP,
+}
+
+PLANS = {
+    # First cut, before any larger run: 3 generations on the front still, one per style.
+    "first": [("front", s, 0) for s in STYLES],
+    # Q2: time and success on the front still, 3 styles x 3 seeds.
+    "front": [("front", s, seed) for s in STYLES for seed in (0, 1, 2)],
+    # Q4: failure modes available from existing footage (simulated lighting is labelled so).
+    "failure": [(i, "buzz", 0) for i in ("profile-left", "profile-right", "sim-lowlight", "sim-warmcast", "shorthair-front-480p")],
+    # No plan uploads anyone but the developer. Other people's faces (including the camera
+    # fixtures, recorded for local Mirror testing) are never sent to a GPU: their consent covers
+    # local use, not transmission. Hats are out of scope; glasses are untested by decision.
+    # Q5: same session, same lighting, three angles, same style and seed.
+    "angles": [(i, s, 0) for i in ("front-motionclip", "left34", "right34") for s in STYLES],
+}
+
+
+def log(rec):
+    GEN.mkdir(exist_ok=True)
+    rec["t"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    with LOG.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(rec) + "\n")
+    print(json.dumps(rec))
+
+
+def client(space, anon):
+    # anon: no token is sent, so ZeroGPU bills the unauthenticated per-IP quota.
+    return Client(space, token=False if anon else get_token(), verbose=False)
+
+
+def quota_text(err):
+    m = re.search(r"\(([\d.]+)s requested vs\. ([\d.]+)s left\)", err)
+    r = re.search(r"Try again in ([\d:]+)", err)
+    return {"left_s": float(m.group(2)) if m else None, "retry_in": r.group(1) if r else None}
+
+
+def generate(c, space, inp, style, seed, steps=0, size=1024):
+    rec = {"kind": "generate", "space": space, "input": inp, "style": style, "seed": seed}
+    t0 = time.time()
+    try:
+        img_path, stats = c.predict(handle_file(str(CAPS / f"{inp}.png")), STYLES[style], seed, steps,
+                                    size, api_name="/generate")
+        rec.update(ok=True, e2e_s=round(time.time() - t0, 2), **stats)
+        out = GEN / space.split("/")[1] / f"{inp}__{style}__s{seed}.png"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(pathlib.Path(img_path).read_bytes())
+        rec["out"] = str(out.relative_to(HERE))
+    except Exception as e:
+        rec.update(ok=False, e2e_s=round(time.time() - t0, 2), error=str(e)[:500], **quota_text(str(e)))
+    log(rec)
+    return rec
+
+
+def probe(c, space, anon, seconds=None):
+    # Must request more than is left but no more than the per-task maximum (300s on a free
+    # account): 199 on `large` (x1.5 = 298), 149 on `xlarge` (x2 = 298).
+    seconds = seconds or PROBE_S
+    t0 = time.time()
+    try:
+        c.predict(seconds, api_name="/probe_quota")
+        rec = {"left_s": "probe was granted a GPU: declared duration no longer exceeds quota"}
+    except Exception as e:
+        rec = {"error": str(e)[:500], **quota_text(str(e))}
+    log({"kind": "probe", "space": space, "anon": anon, "declared_s": seconds,
+         "e2e_s": round(time.time() - t0, 2), **rec})
+
+
+def wait_running(space, t0, kind):
+    api = HfApi()
+    stage = None
+    while stage != "RUNNING":
+        time.sleep(5)
+        stage = api.get_space_runtime(space).stage
+        if stage in ("RUNTIME_ERROR", "BUILD_ERROR"):
+            log({"kind": kind, "space": space, "ok": False, "stage": stage})
+            raise SystemExit(stage)
+    s = round(time.time() - t0, 1)
+    log({"kind": kind, "space": space, "ok": True, "to_running_s": s})
+    return s
+
+
+def first(space):
+    # Cold start is a restart: the container boots and loads weights, as after the 48h sleep.
+    # The first generation after it is the cold one; the next two are warm.
+    t0 = time.time()
+    HfApi().restart_space(space)
+    time.sleep(10)
+    wait_running(space, t0, "restart")
+    c = client(space, anon=False)
+    probe(c, space, False)
+    for i, (inp, style, seed) in enumerate(PLANS["first"]):
+        rec = generate(c, space, inp, style, seed)
+        if i == 0:
+            log({"kind": "cold", "space": space, "restart_to_first_image_s": round(time.time() - t0, 1),
+                 "first_call_e2e_s": rec["e2e_s"]})
+        probe(c, space, False)
+
+
+def main():
+    global PROBE_S
+    cmd, space = sys.argv[1], sys.argv[2]
+    PROBE_S = int(next((a.split("=")[1] for a in sys.argv if a.startswith("--probe=")), PROBE_S))
+    anon = "--anon" in sys.argv
+    if cmd == "first":
+        first(space)
+    elif cmd == "wait":
+        wait_running(space, time.time(), "build")
+    elif cmd == "probe":
+        probe(client(space, anon), space, anon)
+    elif cmd == "plan":
+        c = client(space, anon)
+        for inp, style, seed in PLANS[sys.argv[3]]:
+            if (CAPS / f"{inp}.png").exists():
+                generate(c, space, inp, style, seed)
+            probe(c, space, anon)
+    elif cmd == "drain":
+        assert anon, "drain is for the unauthenticated quota only"
+        c = client(space, True)
+        probe(c, space, True)
+        for i in range(30):
+            rec = generate(c, space, "front", "buzz", 100 + i)
+            probe(c, space, True)
+            if not rec["ok"]:
+                break
+
+
+if __name__ == "__main__":
+    main()

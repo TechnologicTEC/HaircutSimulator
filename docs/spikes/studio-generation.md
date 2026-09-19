@@ -1,0 +1,231 @@
+# Spike: Studio generation on ZeroGPU
+
+**Status: first cut only (2026-09-19).** Model survey, the ZeroGPU runtime's actual behaviour,
+and 3 generations per model on one front photo. The larger plan (seeds, angles, failure modes,
+anonymous-quota drain) has **not** been run; it waits on a look at these images and numbers.
+
+This is measurement, not architecture. No decision in `docs/SPEC.md` is proposed or amended here.
+
+Tools: `tools/studio-spike/` (`space/` is the Space, `run.py` drives it, `identity.py` scores it,
+`prep_inputs.py` cuts inputs). **Images are not in git.** `.gitignore` excludes images of real
+people (`captures/`, `generated/`); every image linked below is on the developer's disk only.
+
+## Whose face
+
+Only the developer's. Every input is cut from `local-webcam-static`, `local-webcam-motion` or
+`dark-blonde` (confirmed by the developer to be him, an earlier and shorter cut). The other camera
+fixtures are real people recorded for local Mirror testing; their consent covers local use, not
+transmission to a GPU, so **no other fixture was uploaded or will be**, even where one would fill a
+gap (`thin-receding-grey` for very short hair was proposed and declined for this reason). Hats are
+out of scope; glasses are untested by decision (testers can take them off).
+
+## 1. Candidates
+
+Weights are the sum of diffusers component files from the Hub API (bf16; duplicate single-file
+checkpoints excluded). ZeroGPU `large` is half an RTX Pro 6000 Blackwell, 48 GB.
+
+| Model | Licence | Weights | ZeroGPU |
+|---|---|---|---|
+| Qwen-Image-Edit-2511 (+ Lightning 8-step LoRA 0.8 GB) | Apache-2.0 | 57.5 GB | runs only with `size="xlarge"` set explicitly, at 2x quota (see 2) |
+| FLUX.2-klein-4B (4-step distilled) | Apache-2.0 | 16.0 GB | `large`, 1x quota |
+| FLUX.1-Kontext-dev | FLUX non-commercial | 33.7 GB | fits `large` |
+| FLUX.2-klein-9B | FLUX non-commercial | 34.7 GB | fits `large` |
+| FLUX.2-dev | FLUX non-commercial | 112.8 GB | no |
+| Step1X-Edit v1.2 | Apache-2.0 | 41.8 GB | fits `large`, near the 42 GiB line |
+| OmniGen2 | Apache-2.0 | 31.2 GB | fits `large` |
+| LongCat-Image-Edit | Apache-2.0 | 29.3 GB | fits `large` |
+| HiDream-E1.1 | MIT | 47.2 GB | over 48 GB with activations; would need `xlarge` |
+| HairFastGAN | MIT | 7.1 GB | GAN, needs a reference hairstyle image and FFHQ alignment |
+| Stable-Hair v1 | Apache-2.0 | Google Drive | reference-image transfer, SD1.5-era |
+| Stable-Hair v2 (multi-view) | no licence file | Google Drive | not tested |
+| HairFusion | CC BY-NC-SA 4.0 | Google Drive | not tested |
+| HairPort (SIGGRAPH 2026) | CC BY-NC-ND 4.0 | FLUX + SDXL + several | 24 GB recommended; not tested |
+
+Chosen for the first cut: **Qwen-Image-Edit-2511** and **FLUX.2-klein-4B**. Both are Apache-2.0,
+both take a text instruction (no reference hairstyle photo needed), both have official ZeroGPU
+Spaces, and they bracket the cost range. The hair-specific research models are non-commercial,
+unlicensed, or reference-image GAN transfer.
+
+Not used from the official Qwen Space: its prompt rewriter sends the uploaded photo to Alibaba's
+dashscope API. That is a third-party endpoint and is excluded.
+
+## 2. How Qwen fits: it takes the whole card, at 2x quota
+
+Read from the source of `spaces` 0.51.3, the package ZeroGPU runs (`spaces/zero/__init__.py`,
+`client.py`, `configs.json`):
+
+- At startup, every tensor placed on `cuda` is packed and its total size summed
+  (`torch.pack()`). If that exceeds **45,097,156,608 bytes (42 GiB)** on the RTX Pro 6000 config,
+  the default GPU size for every `@spaces.GPU` call becomes **`xlarge`**, the full 96 GB card.
+- There is **no quantisation and no offload**. Qwen runs at full bf16 on a full card, so there is
+  no quality cost and no speed cost.
+- The cost is quota: `xlarge` bills 2x, and the pre-flight quota check doubles the requested
+  duration too (`requested *= 2 if gpu_size == 'xlarge'`).
+- On `large`, the declared duration is multiplied by `duration_factor` 1.5 before scheduling.
+
+What was measured on this account (free, 2026-09-19): **the automatic step-up did not happen.**
+
+- Startup packed 57.7 GB (log: "ZeroGPU tensors packing: 57.7G"), yet calls were granted `large`
+  (`MIG 2g.48gb`, 50.9 GB total) and failed with CUDA OOM while moving the pack onto the GPU:
+  **0 of 3** generations. The installed `spaces` version could not be read (`spaces.__version__`
+  is absent), so why the step-up did not fire is not known.
+- With `@spaces.GPU(size="xlarge")` set explicitly, the same code ran: `MIG 4g.96gb`, 102.0 GB
+  total, **peak 62.2 GB allocated**, 3 of 3. A free account can get `xlarge`.
+
+**Answer: Qwen fits by taking the whole card, requested explicitly, at 2x quota.** No quality or
+speed cost. It is not unproven, but it is only workable with `size="xlarge"` in the decorator.
+
+**Failed calls are billed.** The 7 failed Qwen calls (3 generations, 4 probes, all OOM) moved
+remaining quota from 278 s to 240 s: 38 s, about 5.4 s each, for no image.
+
+Consequence for the official Qwen Space as written: it declares `duration=180`, which on `xlarge`
+is 360 s requested. That is more than a logged-out visitor's whole day (120 s) and more than a
+free account's (300 s), so neither can start a generation there.
+
+## 3. ZeroGPU quota — documented
+
+From https://huggingface.co/docs/hub/spaces-zerogpu (read 2026-09-19): logged out 2 min/day, free
+account 5 min/day, PRO 40 min/day. Resets 24 h after first use. Remaining quota lowers queue
+priority. A free account can host 2 ZeroGPU Spaces if it is over 30 days old with a verified
+email. PyTorch 2.8+ only; no `torch.compile` (AoT compile only).
+
+Refusal texts, from `client.py`:
+
+- logged in, out of quota: "You have exceeded your free ZeroGPU quota (Ns requested vs. Ms left).
+  Try again in H:MM:SS."
+- request with no ZeroGPU token: "Space app has reached its GPU limit." Which callers arrive
+  with no token is not measured. The drain test would measure it.
+- declared duration above the caller's per-task maximum: "The requested GPU duration (Ns) is
+  larger than the maximum allowed". Measured on a free account: 315 s requested is refused as over
+  the maximum, and 298 s is accepted for scheduling. That fits the maximum being the 300 s daily
+  allowance.
+
+Measured: the reset time given at 18:49:31 ("Try again in 23:57:42") points to 18:47:13, the
+first GPU call of the day. That confirms the reset is 24 h from first use, not a fixed clock time.
+
+## 4. Identity score calibration
+
+ArcFace (insightface buffalo_l, local CPU) cosine against `captures/front.png`. Real frames only:
+
+| Pair | Cosine |
+|---|---|
+| Second real front frame, other clip | 0.94 |
+| Simulated low light / warm cast of the same frame (weak evidence, see below) | 0.94 / 0.99 |
+| Earlier shorter cut, 640x480 phone footage (`dark-blonde`) | 0.81 |
+| Right / left three-quarter | 0.73 / 0.67 |
+| Profiles | 0.58–0.63 |
+| Five other people (fixtures), max over 10 pairs among them | 0.14 |
+| Developer vs the five other people, max | 0.12 |
+
+A generated front image near 0.8 or above is in the range of the developer's own photos; near
+0.14 is a stranger.
+
+The two lighting variants are simulated in linear light from one frame (x0.125 with noise; a
+warm per-channel gain). They are **weak evidence**: they do not reproduce a real dim room,
+mixed sources, or a camera's own exposure and noise processing, and do not answer the real
+lighting question.
+
+## 5. First cut: 3 generations per model, front photo
+
+Input: `captures/front.png` (1024x1024, cut from `local-webcam-static` frame 90). Seed 0, output
+1024x1024. The prompts are the three `STYLES` in `run.py`: buzz cut; textured French crop with skin
+fade; medium curtains falling to the ears. Each ends with an instruction to change only the hair.
+
+**Images (local only, gitignored):** `tools/studio-spike/generated/first-cut-sheet.jpg` is the
+comparison sheet. The top row is klein and the bottom row is Qwen; each row runs input, buzz, crop
+fade, curtains. Full-size PNGs are in `tools/studio-spike/generated/haircut-spike-klein/` and
+`tools/studio-spike/generated/haircut-spike-qwen/`.
+
+| Model | Style | Result | End to end | In GPU function | Identity |
+|---|---|---|---|---|---|
+| klein | buzz | ok (first call after restart) | 27.4 s | 5.57 s | 0.859 |
+| klein | crop fade | ok | 29.9 s | 4.15 s | 0.890 |
+| klein | curtains | ok | 28.1 s | 4.50 s | 0.702 |
+| Qwen `xlarge` | buzz | ok (first call after rebuild) | 36.4 s | 8.36 s | 0.861 |
+| Qwen `xlarge` | crop fade | ok | 29.6 s | 5.60 s | 0.885 |
+| Qwen `xlarge` | curtains | ok | 42.1 s | 5.60 s | 0.876 |
+
+Success: klein 3 of 3. Qwen 3 of 3 on `xlarge`, and 0 of 3 on the runtime's default (section 2).
+
+Identity is ArcFace cosine against the input. The developer's own second real front frame scores
+0.94 and strangers score at most 0.14 (section 4). All six fall within the range of the
+developer's own photos. The lowest, 0.70 (klein, curtains), matches his own three-quarter views.
+
+**Cold start**, measured from restart to first image. The container re-downloads every weight on
+each start (the log shows the full 57.7 GB fetched again), so this is also the wake-from-sleep cost.
+
+| Model | Restart to RUNNING | First call | Total |
+|---|---|---|---|
+| klein | 68.8 s | 27.4 s | **100.4 s**, one sequence |
+| Qwen | 148.3 s | 36.4 s | **about 185 s**, composed from two runs. The 148.3 s restart was on the `large` configuration, whose calls then failed. The 36.4 s first call followed a rebuild (126.9 s to RUNNING). |
+
+**Most of the end-to-end time is spent outside the GPU function.** Warm calls took 28–42 s, of
+which 4–6 s was inside the GPU function. A refused probe round-trips in 1.7 s, so plain request
+latency is not the cause. The candidates are uploading and downloading two 1024 PNGs, waiting for
+a GPU slice, and moving the weights onto the granted GPU. This cut does not separate them.
+
+**GPU seconds charged**, read from the remaining-quota probe. The probe declares 298 s and is
+always refused, and a refused call spends nothing.
+
+| Span | Quota left, before → after | Charged |
+|---|---|---|
+| klein, 3 generations (1 cold, 2 warm) | 300 → 278 | 22 s, **7.3 s per generation** |
+| Qwen, 7 failed calls on `large` | 278 → 240 | 38 s, for nothing |
+| Qwen `xlarge`, first call after rebuild | 240 → 213 | **27 s** |
+| Qwen `xlarge`, warm | 213 → 202 | **11 s** |
+| Qwen `xlarge`, warm | 202 → 190 | **12 s** |
+
+Qwen's warm charges are 2x its 5.6 s in-function time, as `xlarge` billing predicts. klein's
+7.3 s average is above its 4.2–5.6 s in-function time, so klein is also charged for time outside
+the function, probably moving weights onto the GPU. klein's per-call split is not known: the
+probes between those calls declared more than the per-task maximum and returned no numbers.
+
+Things to judge by eye (not measured):
+- klein's buzz and crop fade lifted the hair to a greyer, lighter shade than the input.
+- Qwen's crop fade has bright speckles in the hair.
+- Both models made "curtains falling to the ears" shoulder-length.
+- Both kept the framing, background, shirt and lighting.
+
+## 6. Generations per visitor per day
+
+This is computed from:
+- the measured charges above;
+- the documented allowances (logged out 120 s, free account 300 s);
+- the pre-flight rule in section 3: a call is refused when its requested duration is more than the
+  seconds left. Requested is the declared duration x1.5 on `large` and x2 on `xlarge`.
+
+As deployed, klein declares 30 s (45 s requested) and Qwen declares 60 s (120 s requested).
+
+| | Charge per image | Logged out (120 s) | Free account (300 s) |
+|---|---|---|---|
+| klein, as deployed | 7.3 s | **11** | **35** |
+| Qwen `xlarge`, as deployed | 27 s first, then about 12 s | **1** | **14** |
+| klein, if the declared duration were tight (not tested) | 7.3 s | 16 | 41 |
+| Qwen, if the declared duration were tight (not tested) | 27 s first, then about 12 s | 8 | 23 |
+
+Caveats:
+- **The logged-out column is arithmetic, not measurement.** No logged-out generation has been run.
+- **Qwen's "1"** assumes the check admits a request exactly equal to what is left (120 vs 120). If
+  the check is strict, it is 0.
+- **The "tight" rows are untested.** They assume the declared duration could be cut to just above
+  the cold call's GPU-held time (13.5 s for Qwen) without the runtime killing the call. Every
+  generation that fails is still billed.
+
+**Can a friend without a Hugging Face account use Studio?**
+- **With klein: yes, on these numbers.** About 11 images a day. Each takes about 28 s warm, or
+  about 100 s if the Space was asleep.
+- **With Qwen as deployed: no.** One image a day at most, possibly none.
+
+Two unmeasured things could change the klein answer: whether a logged-out browser visitor is
+really billed per IP at 120 s, and what a call arriving with no ZeroGPU token is billed to
+(section 3).
+
+## Not done in this cut
+
+Held until the developer has judged these images: the remaining seeds, the three-angle set, the
+failure-mode inputs (profiles, the 480p shorter cut, simulated lighting), and the logged-out drain
+test.
+
+The Spaces `Delta247/haircut-spike-klein` and `Delta247/haircut-spike-qwen` are private and left
+running. Idle ZeroGPU Spaces cost nothing, and they sleep after 48 h. Quota left today at the end
+of this cut: 190 s of 300 s.
