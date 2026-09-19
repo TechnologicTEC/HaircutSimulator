@@ -33,6 +33,7 @@ SHEETS = {
             ("original: \"falling to his ears\"", "haircut-spike-klein", "curtains"),
             ("landmarks: cheekbones / half the ears / not the jaw", "haircut-spike-klein", "curtains-landmarks"),
             ("cm: 10 cm on top, 3 cm on the sides", "haircut-spike-klein", "curtains-cm"),
+            ("earlobe: \"falling to his earlobes\" (earlobe = 0.48-0.56)", "haircut-spike-klein", "curtains-earlobe"),
         ],
     },
     "first-cut": {

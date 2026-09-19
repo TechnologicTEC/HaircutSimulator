@@ -39,6 +39,9 @@ STYLES = {
     "curtains": "Give him medium-length curtain hair parted in the middle, falling to his ears." + KEEP,
     # Three rewordings of "curtains" aimed at controlling length (the original came out
     # shoulder-length on both models). Each states the length a different way.
+    # The original curtains wording with only the target moved shorter: "his ears" -> "his earlobes".
+    # The developer's earlobe sits at 0.48-0.56 on the length scale (0 = eye level, 1.0 = chin).
+    "curtains-earlobe": "Give him medium-length curtain hair parted in the middle, falling to his earlobes." + KEEP,
     "curtains-landmarks": ("Give him curtain hair parted in the middle. The fringe ends at his cheekbones,"
                            " the sides end halfway down his ears, and no hair reaches his jaw." + KEEP),
     "curtains-short-back": ("Give him a short curtains haircut: middle parting, fringe to his eyebrows,"
@@ -54,6 +57,8 @@ PLANS = {
     # (curtains-short-back was dropped by the developer after judging seeds 0 and 1.)
     "wording-more": [("front", s, seed) for s in ("curtains-landmarks", "curtains-cm")
                      for seed in (2, 3, 4, 5)],
+    # The earlobe-target wording on the same six seeds as the other curtains rows.
+    "earlobe": [("front", "curtains-earlobe", seed) for seed in range(6)],
     # One generation, for timing a cold start.
     "one": [("front", "buzz", 0)],
     # Same prompt, five more seeds: is the 0.70 identity of curtains seed 0 a one-off?

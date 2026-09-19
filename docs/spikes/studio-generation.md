@@ -1,6 +1,6 @@
 # Spike: Studio generation on ZeroGPU
 
-**Status: third cut (2026-09-19). Pick: FLUX.2-klein-4B** (section 5). Covered: the model
+**Status: fourth cut (2026-09-19). Pick: FLUX.2-klein-4B** (section 5). Covered: the model
 survey; how ZeroGPU actually behaves; 3 generations per model on one front photo, judged by the
 developer; where klein's wait goes (section 7); cold-start options (section 8); identity spread
 over six seeds (section 9); prompt wording for length, six seeds per wording, judged by the
@@ -390,35 +390,85 @@ on upload (a client timeout, charged 0 s); it ran after the client timeout was r
 | landmarks | 0.26 | 0.75 | 0.23 | 0.20 | 0.24 | 0.21 | **0.20–0.75** | 0.77–0.91 |
 | cm | 0.78 | 0.83 | 0.88 | 0.22 | 0.83 | 0.82 | **0.22–0.88** | 0.77–0.89 |
 
-Seeds that produced a clearly different haircut. These are Claude's flags from the labelled sheet,
-for the developer to confirm:
+**Developer's judgement of the six-seed sheet (2026-09-19). This replaces Claude's earlier flags.**
 
-- **original: none.** All six are middle-parted curtains at about jaw length. They consistently
-  miss the asked length ("to his ears") by the same amount. Seed 3 has strands across the face
-  (identity 0.69).
-- **landmarks: 5 of 6.** Only seed 1 (0.75) is curtains. Seeds 0 and 2 are a straight fringe with
-  no middle part, seeds 3 and 4 a short textured crop, and seed 5 a short swept fringe. All five
-  sit at 0.20–0.26, the input's own length (0.23), which is well short of the 0.75 curtains.
-- **cm: 1 of 6.** Seed 3 (0.22) is a short textured cut with no curtains. The other five are
-  middle-parted curtains at about ear length (0.78–0.88). The gap between 0.22 and the next
-  shortest, 0.78, is how the metric shows it.
+- **original:** all six are curtains at about jaw length. The only failure is length: longer than
+  the asked "to his ears" on every seed.
+- **cm: curtains on all 6 seeds.** Seed 3 is curtains, just short. The only failure is length.
+- **landmarks:**
+  - seed 1 is curtains;
+  - seed 5 is short curtains;
+  - seeds 0 and 2 are hair combed forward with a slight middle part, so only slightly curtains;
+  - seeds 3 and 4 are combed forward, not curtains.
 
-**By the worst result:**
-- **original** is the only wording that never produced a different haircut. Its worst is a
-  curtains cut that is too long, on every seed.
-- **cm** hits the asked length on 5 of 6, but its worst (1 in 6) is not curtains at all.
-- **landmarks** produced curtains on 1 of 6. It is the worst wording on this rule.
+**The length metric and the developer's eye disagreed on two seeds.** Claude's flags, which leaned
+on the length numbers, called **cm seed 3** (0.22) and **landmarks seed 5** (0.21) different cuts,
+because both sit far below their row's curtains and at about the input's own length (0.23). The
+developer's eye says both are curtains, just short. So a low length is not evidence that the style
+was lost. The length metric measures length only, and it does not stand in for judging the style.
 
-Whether "always curtains, always too long" is better than "right length 5 in 6, wrong cut 1 in 6"
-is the developer's call. Six seeds per wording is still a small sample: a 1-in-6 rate here is
-consistent with anything from rare to common.
+**By the worst result (on the developer's judgement):**
+- **original:** every seed is curtains. The worst is too long (1.16).
+- **cm:** every seed is curtains. The worst is too short (0.22) or long (0.88). Its spread,
+  0.22–0.88, is much wider than original's 1.04–1.16.
+- **landmarks:** 2 of 6 are curtains (1 full, 1 short), 2 slightly, and 2 not at all.
+  **Dropped from further runs.** Its results stay recorded here and on the sheet.
+
+### Where the earlobe sits
+
+**The developer's earlobe is at 0.48–0.56 on the length scale** (0 = eye level, 1.0 = chin),
+measured on the input photo's clip.
+
+**How the earlobe was located:** by eye. Neither face model marks it: insightface's 106 points and
+MediaPipe's face mesh both stop at the face contour and the tragus. For each frame, both ears were
+cropped from the 1024 square, enlarged 3x, and ruled every 5 px with labelled rows. The lobe
+bottom was read as the lowest row of the lobe, where it meets the jaw line or the background. Each
+frame's eye and chin rows come from insightface, as for hair length. Reading error is about
+±2 px, which is ±0.007 on the scale.
+
+| Frame | Eye row | Chin row | His right ear (image left) | His left ear (image right) |
+|---|---|---|---|---|
+| static, frame 0 | 371.2 | 668.7 | 515 → 0.48 | 528 → 0.53 |
+| static, frame 45 | 370.0 | 667.6 | 514 → 0.48 | 528 → 0.53 |
+| static, frame 90 (the input photo) | 369.0 | 668.2 | 516 → 0.49 | 527 → 0.53 |
+| static, frame 135 | 368.0 | 667.3 | 516 → 0.49 | 527 → 0.53 |
+| static, frame 179 | 368.1 | 667.2 | 515 → 0.49 | 527 → 0.53 |
+| motion, frame 30 | 345.8 | 638.5 | 509 → 0.56 | 501 → 0.53 |
+
+The five static frames are nearly motionless (eye row 368–371), so they are close to repeat
+readings. The motion frame is the one different pose, and it moves his right ear from 0.48–0.49 to
+0.56. The two ears differ by about 0.04 on the static frames.
+
+### Earlobe-target wording (six seeds)
+
+`curtains-earlobe`: the original wording with only the target moved shorter, "falling to his
+ears" → "falling to his earlobes". Same suffix, seeds 0–5.
+
+| Wording | Seed 0 | Seed 1 | Seed 2 | Seed 3 | Seed 4 | Seed 5 | Length spread | Identity range |
+|---|---|---|---|---|---|---|---|---|
+| original ("to his ears") | 1.07 | 1.16 | 1.10 | 1.11 | 1.04 | 1.14 | 1.04–1.16 | 0.68–0.80 |
+| **earlobe ("to his earlobes")** | 1.04 | 1.14 | 1.10 | 1.04 | 1.04 | 1.14 | **1.04–1.14** | 0.69–0.81 |
+
+**Moving the target to the earlobe made no measurable difference.** Aimed at 0.48–0.56, it landed
+at 1.04–1.14, twice the target and within the original's spread. On the sheet (Claude's reading,
+not yet the developer's), each seed produces nearly the same haircut as the original row's same
+seed, and identity per seed moves by at most 0.02. The seed decides the image; this one-word
+change to the target barely registers. For reference, `curtains-cm` is the only wording that has
+moved length at all (0.22–0.88), and even it sits above the earlobe on five of six seeds.
+
+**Run note.** With 79 s of quota left, six calls at 45 s requested each were not certain to fit:
+at the worst charge seen (9 s), the sixth would be refused. The declared GPU duration was lowered
+from 30 s to 20 s (requested 45 s → 30 s) before the row was started. Charges were 10, 6, 7, 6, 6
+and 7 s. The sixth call started with 44 s left, so it **would have been refused at the old
+setting**. No call exceeded the tighter limit. This is the first test of a tighter declared
+duration (section 6): 6 of 6 at 20 s declared. The klein Space is left at 20 s.
 
 An earlier version of this section said the length metric disagreed with the eye on landmarks
 seed 0. On the labelled sheet its sides end near the top of the ear, which is consistent with its
 0.26. That statement is withdrawn.
 
 **Images (local only):** `tools/studio-spike/generated/curtains-sheet.jpg`, built by
-`sheet.py curtains`. There is one row per wording (original, landmarks, cm) and one column per
+`sheet.py curtains`. There is one row per wording (original, landmarks, cm, earlobe) and one column per
 seed (0–5, the same order in every row), with the input first. Every tile is labelled on the
 sheet with its wording and seed, and has its length and identity printed under it.
 
@@ -429,4 +479,4 @@ shorter cut, simulated lighting), other seeds for the other styles, and the logg
 
 The Spaces `Delta247/haircut-spike-klein` and `Delta247/haircut-spike-qwen` are private and left
 running. Idle ZeroGPU Spaces cost nothing, and they sleep after 48 h. Quota left today at the end
-of the third cut: 79 s of 300 s.
+of the fourth cut: 37 s of 300 s. It resets at about 18:47 on 2026-09-20.
