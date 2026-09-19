@@ -16,7 +16,61 @@ section below.
 
 ---
 
-## Handoff (2026-09-18)
+## Handoff (2026-09-19)
+
+**The colour work is closed. UI design work is starting, so preset values are FROZEN: do not
+change any preset value unless the reporter says otherwise.**
+
+**All eight presets are judged by eye and accepted. There is no open preset work.** The current
+ladder is **ADR 0006** (`docs/decisions/0006-blonde-ladder-chosen-by-eye-against-the-checks.md`):
+
+| Preset | Envelope (floor-high) | Width | Set by |
+|---|---|---|---|
+| jet | 0.15632-0.41 | 0.2537 | §4.9 display bound, raw-space inputs |
+| darkbrown | 0.17834-0.49 | 0.3117 | §4.9 display bound, raw-space inputs |
+| chestnut | 0.216-0.57 | 0.354 | anchor |
+| auburn | 0.246-0.60 | 0.354 | anchor |
+| darkblonde | 0.274-0.628 | 0.354 | anchor; level by eye (ADR 0006) |
+| blonde | 0.356-0.71 | 0.354 | anchor; level by eye (ADR 0006) |
+| platinum | 0.436-0.79 | 0.354 | anchor |
+| silver | 0.5284-0.74 | 0.2116 | perceptual exemption, width follows the anchor |
+
+Anchor 0.354 is the smoothed raw span (SPEC §8 step 3). Values no measurement sets are listed in
+SPEC §8 as known unanchored debt and held as approved.
+
+**ADR 0006's accepted exceptions** (`tests/ramp.test.ts`, the lightening promise by recorded
+shade, thresholds 13 / 7 codes unchanged): blonde on black −5 codes, on brown +8 (≥ 13 needed),
+16 codes darker on the `blonde` fixture (≤ 7 allowed), and peak ramp chroma 0.04985 (> 0.05
+needed). Each is an `it.fails` on the unchanged threshold plus a pin on the exact number, so it
+goes red if the cell ever passes or its number drifts. Dark blonde reads −28 / −11 on black /
+brown (not asserted). Revisiting the decision means deleting those entries, not moving a
+threshold.
+
+**Open items, none scheduled:**
+
+1. **Window/lift, deferred.** The ramp maps each head's own window onto the envelope, so the same
+   preset reads much brighter on some heads than others: blonde (0.506, since removed) lifted the
+   reporter's static clip 0.20-0.27 and `thick-straight-dark` 0.13-0.14; the reporter's window
+   (0.249) sits below `long-brown`'s (0.316) despite lighter hair. Level is not anchorable across
+   heads (SPEC §4.8). No fix proposed.
+2. **MediaPipe slowdown in long sessions.** Over a five-minute soak the landmarker went 4.0 ->
+   19.9ms per frame and GPU inference 15.6 -> 30.5ms, dropping minutes 4-5 to 24fps (minimum
+   15.0); reduce, readback and our own passes held flat. Not acted on.
+3. **Still-head per-side lighting split.** On the static local clip the two halves of the head sit
+   29% of window width apart with the window steady (SPEC §4.10). Not explained.
+4. **Window tracking (`RANGE_SMOOTHING` lag), parked.** Measured (SPEC §4.10); the episodes it
+   causes are the accepted black patches.
+5. **Canvas backing-store fix.** The backing store is sized from the video rather than displayed
+   size x `devicePixelRatio`. Scoped in SPEC §8, not started, independent of the colour work.
+
+Also still true: Studio mode does not exist; the D12 identity check runs `@serial` with absolute
+limits; the fixed fps gate read 29.1-30.2 over the last four runs (if it drops below that, read
+the frame budget it prints); a full `test:cam` has not been run since bfbb0df, only targeted
+specs and the fast gate.
+
+---
+
+## History of the SPEC §8 work (2026-09-17 to 2026-09-19)
 
 **Where it stopped (2026-09-19): SPEC §8 steps 1-5 done; blonde end of the ladder chosen by
 eye, ADR 0006.** Eye check passed jet, darkbrown, chestnut, auburn, platinum, silver at the step 4
@@ -77,7 +131,7 @@ own commit and its own stop.
 | Window tracking (`RANGE_SMOOTHING` lag) | **Parked.** Measured (SPEC §4.10), not to be changed now. |
 | Black blocks | **Accepted by eye, not fixed.** The mechanism stays recorded; no preset floor is raised against it. |
 | Still-head per-side lighting | **Open.** The static clip's standing 29% left/right separation within the window (SPEC §4.10). Not explained, not acted on. |
-| Presets | Six passed by eye at step 4 values (2026-09-19): jet, darkbrown, chestnut, auburn, platinum, silver. Blonde and dark blonde set by eye under **ADR 0006**, against the measured checks. |
+| Presets | **All eight accepted by eye (2026-09-19); frozen for UI work.** Six at step 4 values; blonde and dark blonde under **ADR 0006**, against the measured checks. |
 
 **Settled 2026-09-17: silver's width follows the anchor.** If step 3 moves the anchor off 0.349,
 silver's width is recomputed from the re-read number, not held at 0.2086. One edge to check in
@@ -712,8 +766,8 @@ is kept because it records why two of them sit where they do.
 **Nothing here is blocking.** The black blocks were accepted by eye. Decisions are in the
 handoff at the top.
 
-1. **SPEC §8 fix: done (steps 1-5, 2026-09-19).** Open from it, not scheduled: lift depends on
-   the window (handoff above), no fix proposed.
+1. **UI design work, starting 2026-09-19.** Preset values are frozen unless the reporter says
+   otherwise. The open items are in the handoff at the top; none is scheduled.
 2. **Not scheduled, measured 2026-09-18:** readback is ~4ms of an ~8.5ms loop body; the landmarker is what grows in the slow state (~4ms to ~20ms per
    frame).
 3. **The canvas backing-store fix.** Sized from the video rather than from displayed size x

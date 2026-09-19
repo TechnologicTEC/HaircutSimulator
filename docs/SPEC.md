@@ -1639,6 +1639,14 @@ part of what the project demonstrates.
 
 ## 8. Open
 
+**State at handoff (2026-09-19).** The D9 colour work is closed: the raw/normalised fix (below) is
+done, all eight presets are accepted by eye, and the ladder is ADR 0006. **Preset values are frozen
+for the UI design work unless the reporter says otherwise.** Open and unscheduled: the window/lift
+dependence (the same preset lifts some heads far more than others; deferred, no fix proposed),
+the MediaPipe slowdown in long sessions (landmarks 4.0 -> 19.9ms and inference 15.6 -> 30.5ms per
+frame over five minutes), the still-head per-side lighting split (§4.10), window tracking
+(parked), and the canvas backing-store fix (below). The list follows.
+
 - Preset library scope. Blocks the `style-catalog` skill.
 - Whether Studio consistency across three angles is acceptable, or needs seed/reference pinning.
 - Privacy: Studio sends face images off-device. Consent flow and retention policy required
@@ -1774,7 +1782,10 @@ part of what the project demonstrates.
 
   **THE FIX: PLAN (2026-09-16).**
 
-  **APPROVED (2026-09-16). State at handoff (2026-09-19): steps 1-4 done, step 5 (eye check) next. Anchor 0.354.**
+  **APPROVED (2026-09-16). DONE (2026-09-19): steps 1-5 complete, anchor 0.354. All eight presets
+  judged by eye and accepted; the current ladder is ADR 0006, with its accepted exceptions. No open
+  preset work. Preset values are frozen while UI design work runs, unless the reporter says
+  otherwise.**
 
   **Decisions:** D9 unit slope is **frame space**. The anchor **0.349 raw is provisional**: re-read
   the number in step 3 from the smoothed raw span step 2 produces (reason below). Silver takes
