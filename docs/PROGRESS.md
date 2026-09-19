@@ -77,7 +77,13 @@ threshold.
 - Cold start is 59–69 s from restart to RUNNING. The first call is no slower than a warm one.
   `preload_from_hub` made restarts worse (101 and 111.5 s) and was reverted.
 - Curtains identity over six seeds is 0.68–0.80, so the 0.70 was not a one-off.
-- Stating lengths in centimetres is the wording that kept curtains at ear length.
+- Curtains wording, six seeds each, judged by the worst result (spike doc section 10; length
+  0 = eye level, 1.0 = chin):
+  - original: 1.04–1.16, never a different cut;
+  - cm: 0.22–0.88, 1 of 6 a different cut;
+  - landmarks: 0.20–0.75, 5 of 6 a different cut;
+  - short-back: dropped by the reporter.
+  The seed does much of the work. Which wording wins is the reporter's call.
 - **Held until asked:** angles, failure inputs, the logged-out drain. Only the reporter's own face
   is ever uploaded.
 
@@ -790,7 +796,8 @@ handoff at the top.
    frame).
 3. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
-4. **Studio spike: the reporter judges the curtains sheet** (spike doc section 10). Then, if
+4. **Studio spike: the reporter picks a curtains wording from the six-seed sheet** (spike doc
+   section 10: original, always too long, or cm, right length 5 in 6). Then, if
    asked, the held runs: three angles, failure inputs, logged-out drain. No app code until then.
    Read the `gpu-budget` and `privacy-boundary` skills first.
 

@@ -3,7 +3,8 @@
 **Status: second cut (2026-09-19). Pick: FLUX.2-klein-4B** (section 5). Covered: the model
 survey; how ZeroGPU actually behaves; 3 generations per model on one front photo, judged by the
 developer; where klein's wait goes (section 7); cold-start options (section 8); identity spread
-over six seeds (section 9); prompt wording for length (section 10). The angle set, failure modes
+over six seeds (section 9); prompt wording for length, six seeds per wording, judged by the
+worst result (section 10). The angle set, failure modes
 and the logged-out drain test have **not** been run.
 
 This is measurement, not architecture. No decision in `docs/SPEC.md` is proposed or amended here.
@@ -320,35 +321,106 @@ attempt failed on upload ("write operation timed out", charged 0 s), and it was 
 
 **The 0.70 was not a one-off.** Mean 0.73, range 0.68–0.80: consistently below buzz and crop fade
 (0.86–0.89 in the first cut) and around the level of the developer's own three-quarter views.
-Identity rises as the hair gets shorter. The curtains-wording images in section 10 score 0.77–0.91,
-and the shortest score highest. That fits hair over the forehead and cheeks lowering the ArcFace
+Identity rises as the hair gets shorter. The landmarks and cm images in section 10 score
+0.77–0.91, and the shortest score highest. That fits hair over the forehead and cheeks lowering the ArcFace
 score, rather than the face itself changing, but the score cannot tell those apart. The
 developer's eye has to.
 
 ## 10. Prompt wording for length (curtains)
 
-Three rewordings of `curtains`, two seeds each (`run.py` `STYLES`). Length is measured with the
-same segmentation model Mirror uses (`hair_length.py`): the lowest hair row, relative to the eyes
-(0) and the chin (1.0). The input photo measures 0.24.
+### The length scale
 
-| Wording | Prompt (then the same keep-everything suffix) | Length s0 / s1 | Identity s0 / s1 | By eye (Claude, for the developer to confirm) |
-|---|---|---|---|---|
-| original `curtains` | "medium-length curtain hair parted in the middle, falling to his ears" | 1.05–1.18 over six seeds | 0.68–0.80 | Jaw-length on every seed; longer than asked |
-| `curtains-landmarks` | "...The fringe ends at his cheekbones, the sides end halfway down his ears, and no hair reaches his jaw." | 0.27 / 0.76 | 0.77 / 0.87 | Inconsistent: seed 0 is a straight fringe with no middle part; seed 1 is ear-length curtains |
-| `curtains-short-back` | "...short curtains haircut: middle parting, fringe to his eyebrows, short back and sides with the ears showing." | 0.15 / 0.20 | 0.88 / 0.91 | Too short: both read as a short fringe or crop, not curtains |
-| `curtains-cm` | "...about 10 centimetres long on top and 3 centimetres on the sides." | **0.80 / 0.84** | 0.77 / 0.85 | **Both are middle-parted curtains at about ear length** |
+**Length is measured on one scale throughout this doc: 0 = eye level, 1.0 = chin.** It is
+`(lowest hair row − eye row) / (chin row − eye row)`, where:
+- the hair mask comes from the segmentation model Mirror uses (`selfie_multiclass_256x256`,
+  category hair);
+- the eye row is the mean of the two eye centres from insightface's detector;
+- the chin row is the lowest point of insightface's 106-point face contour;
+- the lowest hair row is the lowest row with at least 12 hair pixels.
 
-**Best length control: stating lengths in centimetres** (`curtains-cm`). Both seeds landed at ear
-length (0.80 and 0.84) and kept the curtains shape. Naming landmarks was inconsistent across seeds.
-"Short back and sides" controlled length but lost the style. Two seeds per wording is a small
-sample. The length metric disagrees with the eye on `curtains-landmarks` seed 0, where the side
-hair is visible but measures 0.27, so read the metric alongside the images, not instead of them.
+Negative would be above the eyes, and above 1.0 is below the chin. Script: `hair_length.py`.
+
+**Correction (2026-09-19).** The second cut used the detector's face-box bottom as the chin. That
+sits 5–8 px above the contour chin in these images, so every length it reported was 0.1–2.6%
+too high. All lengths in this doc are now recomputed on the scale above. The second cut's commit
+message (`5be510d`) quotes the old values. Old → new:
+
+| | Old | New |
+|---|---|---|
+| Input photo | 0.24 | 0.23 |
+| Original `curtains`, six seeds | 1.05–1.18 | 1.04–1.16 |
+| `curtains-landmarks` s0 / s1 | 0.27 / 0.76 | 0.26 / 0.75 |
+| `curtains-short-back` s0 / s1 | 0.15 / 0.20 | 0.15 / 0.19 |
+| `curtains-cm` s0 / s1 | 0.80 / 0.84 | 0.78 / 0.83 |
+| First cut, klein buzz / crop fade / curtains (seed 0) | 0.10 / 0.11 / 1.08 | 0.09 / 0.11 / 1.07 |
+| First cut, Qwen buzz / crop fade / curtains (seed 0) | 0.14 / 0.09 / 1.32 | 0.14 / 0.08 / 1.30 |
+
+### Wordings
+
+Rewordings of `curtains` (`run.py` `STYLES`), each followed by the same keep-everything suffix:
+
+| Wording | Prompt |
+|---|---|
+| original `curtains` | "medium-length curtain hair parted in the middle, falling to his ears" |
+| `curtains-landmarks` | "...The fringe ends at his cheekbones, the sides end halfway down his ears, and no hair reaches his jaw." |
+| `curtains-cm` | "...about 10 centimetres long on top and 3 centimetres on the sides." |
+| `curtains-short-back` (**dropped**) | "...short curtains haircut: middle parting, fringe to his eyebrows, short back and sides with the ears showing." |
+
+**`curtains-short-back` is dropped.** The developer judged seeds 0 and 1 and liked neither:
+seed 1 looks like all the hair combed forward. It was not run further. Its two results (length
+0.15 / 0.19, identity 0.88 / 0.91) stay recorded here, and it is off the sheet.
+
+**Developer's judgement of seeds 0 and 1:**
+- original: seed 1 best; all six close to each other.
+- landmarks: seed 1 much better; seed 0 too plain.
+- cm: seed 1 best, close to landmarks seed 1 but slightly longer; seed 0 a good shorter curtains.
+
+Seed 1 won in three of the four rows, so the seed is doing much of the work, not only the wording.
+That is why the remaining wordings were run on the same six seeds and are judged by their worst
+result: a user gets one image and cannot pick the seed.
+
+### Six seeds each, judged by the worst result
+
+Seeds 0–5 on the front photo. landmarks and cm seeds 2–5 were run for this. cm seed 5 failed twice
+on upload (a client timeout, charged 0 s); it ran after the client timeout was raised to 120 s.
+
+| Wording | Seed 0 | Seed 1 | Seed 2 | Seed 3 | Seed 4 | Seed 5 | Length spread | Identity range |
+|---|---|---|---|---|---|---|---|---|
+| original | 1.07 | 1.16 | 1.10 | 1.11 | 1.04 | 1.14 | **1.04–1.16** | 0.68–0.80 |
+| landmarks | 0.26 | 0.75 | 0.23 | 0.20 | 0.24 | 0.21 | **0.20–0.75** | 0.77–0.91 |
+| cm | 0.78 | 0.83 | 0.88 | 0.22 | 0.83 | 0.82 | **0.22–0.88** | 0.77–0.89 |
+
+Seeds that produced a clearly different haircut. These are Claude's flags from the labelled sheet,
+for the developer to confirm:
+
+- **original: none.** All six are middle-parted curtains at about jaw length. They consistently
+  miss the asked length ("to his ears") by the same amount. Seed 3 has strands across the face
+  (identity 0.69).
+- **landmarks: 5 of 6.** Only seed 1 (0.75) is curtains. Seeds 0 and 2 are a straight fringe with
+  no middle part, seeds 3 and 4 a short textured crop, and seed 5 a short swept fringe. All five
+  sit at 0.20–0.26, the input's own length (0.23), which is well short of the 0.75 curtains.
+- **cm: 1 of 6.** Seed 3 (0.22) is a short textured cut with no curtains. The other five are
+  middle-parted curtains at about ear length (0.78–0.88). The gap between 0.22 and the next
+  shortest, 0.78, is how the metric shows it.
+
+**By the worst result:**
+- **original** is the only wording that never produced a different haircut. Its worst is a
+  curtains cut that is too long, on every seed.
+- **cm** hits the asked length on 5 of 6, but its worst (1 in 6) is not curtains at all.
+- **landmarks** produced curtains on 1 of 6. It is the worst wording on this rule.
+
+Whether "always curtains, always too long" is better than "right length 5 in 6, wrong cut 1 in 6"
+is the developer's call. Six seeds per wording is still a small sample: a 1-in-6 rate here is
+consistent with anything from rare to common.
+
+An earlier version of this section said the length metric disagreed with the eye on landmarks
+seed 0. On the labelled sheet its sides end near the top of the ear, which is consistent with its
+0.26. That statement is withdrawn.
 
 **Images (local only):** `tools/studio-spike/generated/curtains-sheet.jpg`, built by
-`sheet.py curtains`. There is one row per wording and one column per seed (0–5, the same order
-in every row), with the input first. Every tile is labelled on the sheet with its wording and
-seed, with its length and identity printed under it. Seeds a wording was not run on are empty
-cells marked "not run".
+`sheet.py curtains`. There is one row per wording (original, landmarks, cm) and one column per
+seed (0–5, the same order in every row), with the input first. Every tile is labelled on the
+sheet with its wording and seed, and has its length and identity printed under it.
 
 ## Not done
 
@@ -357,4 +429,4 @@ shorter cut, simulated lighting), other seeds for the other styles, and the logg
 
 The Spaces `Delta247/haircut-spike-klein` and `Delta247/haircut-spike-qwen` are private and left
 running. Idle ZeroGPU Spaces cost nothing, and they sleep after 48 h. Quota left today at the end
-of the second cut: 118 s of 300 s.
+of the third cut: 79 s of 300 s.

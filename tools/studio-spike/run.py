@@ -50,6 +50,10 @@ STYLES = {
 PLANS = {
     # First cut, before any larger run: 3 generations on the front still, one per style.
     "first": [("front", s, 0) for s in ("buzz", "cropfade", "curtains")],
+    # Seeds 2-5 for the two surviving rewordings, so each has the same six seeds as the original.
+    # (curtains-short-back was dropped by the developer after judging seeds 0 and 1.)
+    "wording-more": [("front", s, seed) for s in ("curtains-landmarks", "curtains-cm")
+                     for seed in (2, 3, 4, 5)],
     # One generation, for timing a cold start.
     "one": [("front", "buzz", 0)],
     # Same prompt, five more seeds: is the 0.70 identity of curtains seed 0 a one-off?
@@ -79,7 +83,10 @@ def log(rec):
 
 def client(space, anon):
     # anon: no token is sent, so ZeroGPU bills the unauthenticated per-IP quota.
-    return Client(space, token=False if anon else get_token(), verbose=False)
+    # This machine's uplink is ~0.5 Mbit/s: a 930 KB PNG takes 15-27 s, and httpx's default
+    # timeout failed 3 uploads ("The write operation timed out", charged 0 s). Allow 120 s.
+    return Client(space, token=False if anon else get_token(), verbose=False,
+                  httpx_kwargs={"timeout": 120})
 
 
 def quota_text(err):

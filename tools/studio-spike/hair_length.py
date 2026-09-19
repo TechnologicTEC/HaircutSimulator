@@ -1,13 +1,15 @@
 """Hair length relative to the face, local CPU only.
 
 Hair mask: MediaPipe selfie_multiclass_256x256 (the model Mirror uses; category 1 = hair), from
-public/models/. Face: insightface buffalo_l detection (eye keypoints, face box).
+public/models/. Face: insightface buffalo_l (eye centres from the detector's keypoints; chin from
+the 106-point landmark model, its lowest contour point).
 
-    drop = (lowest hair row - eye row) / (face-box bottom - eye row)
+    drop = (lowest hair row - eye row) / (chin row - eye row)
 
-0 is hair ending at eye level, 1.0 is hair reaching the chin (face-box bottom), above 1.0 is
-below the chin (shoulder-length hair lands around 1.8-2.2 in these 1024 crops). The lowest hair
-row ignores hair connected to nothing: rows with fewer than MIN_PX hair pixels are dropped.
+0 is hair ending at eye level, 1.0 is hair reaching the chin, above 1.0 is below the chin.
+(Until 2026-09-19 the chin was the detector's face-box bottom, which sits 5-8 px above the
+landmark chin in these images, overstating every length by 0.1-2.6%.) The lowest hair
+row is the lowest row with at least MIN_PX hair pixels, so a few stray mask pixels do not count.
 
     python tools/studio-spike/hair_length.py <image.png> [...]
 """
@@ -51,7 +53,7 @@ def measure(path):
         return {"image": str(path), "drop": None}
     f = max(faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
     eye_y = float((f.kps[0][1] + f.kps[1][1]) / 2)
-    chin_y = float(f.bbox[3])
+    chin_y = float(f.landmark_2d_106[:, 1].max())
     return {"image": str(path), "drop": round((rows.max() - eye_y) / (chin_y - eye_y), 2),
             "hair_px": int(hair.sum())}
 

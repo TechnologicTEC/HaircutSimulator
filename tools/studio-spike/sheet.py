@@ -27,17 +27,16 @@ ROW_LABEL_W = 250
 SHEETS = {
     # (row label, space dir, style, seeds) ; seeds are the columns after the input
     "curtains": {
-        "title": "klein, curtains: prompt wording x seed.  Length: 0 = eyes, 1.0 = chin (input 0.24).",
+        "title": "klein, curtains: prompt wording x seed.  Length: 0 = eye level, 1.0 = chin.",
         "columns": [0, 1, 2, 3, 4, 5],
         "rows": [
             ("original: \"falling to his ears\"", "haircut-spike-klein", "curtains"),
             ("landmarks: cheekbones / half the ears / not the jaw", "haircut-spike-klein", "curtains-landmarks"),
-            ("short-back: fringe to brows, short back and sides", "haircut-spike-klein", "curtains-short-back"),
             ("cm: 10 cm on top, 3 cm on the sides", "haircut-spike-klein", "curtains-cm"),
         ],
     },
     "first-cut": {
-        "title": "First cut, seed 0.  Length: 0 = eyes, 1.0 = chin.",
+        "title": "First cut, seed 0.  Length: 0 = eye level, 1.0 = chin.",
         "columns": ["buzz", "cropfade", "curtains"],
         "rows": [
             ("FLUX.2-klein-4B", "haircut-spike-klein", None),
