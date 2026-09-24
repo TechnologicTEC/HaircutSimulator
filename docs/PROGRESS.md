@@ -129,9 +129,17 @@ threshold.
   the Space reports `analytics_enabled: False`). It had been on for every earlier run, sending
   config metadata and error text to `api.gradio.app`, a third-party endpoint the `privacy-boundary`
   skill does not allow. No image data was ever sent.
-- Privacy note open items now include the unresolved v1 deployment path (a private Space needs a
-  secret token; a static frontend cannot hold one) and the chosen password gate, recorded as
-  deterrence rather than security.
+- **v1 deployment: option B decided** (docs/studio-privacy-decisions.md). Public Space, because
+  the quota then bills each visitor as SPEC §6 assumes; local-only and a token-holding proxy both
+  spend the reporter's own 5 min/day, and the proxy would see every image. **Order: consent copy
+  and privacy statement first, the Space goes public last** (SPEC §8's condition). A public Space
+  answers direct calls, so the password gate protects the site, not the images, and the copy must
+  not imply otherwise.
+- **Consent copy and privacy statement are DRAFTED for the reporter's review** in that note, not in
+  any UI and not implemented. Every claim is tagged to spike doc section 13; the "two to three
+  minutes" deletion is flagged as read from source and not yet measured.
+- **Pre-launch checklist still open:** self-hosted models and fonts (unchecked), and the camera-path
+  grep for the forbidden list (never run). Both can be done without the Space or any generation.
 - **The token-reading endpoint has been removed** from the klein Space. It stays private: SPEC §8
   blocks public deployment of anything taking face images. A separate public Space with no image
   input is planned (not built) to answer whose quota a logged-out call uses (section 12).
