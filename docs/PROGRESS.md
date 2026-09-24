@@ -118,9 +118,20 @@ threshold.
   it is sent, results are download-only in v1, and the app is adults only. **Mirror's rule is
   untouched, and Studio's capture path must not reuse Mirror's frames** — the two paths stay
   separate in the code.
-- The 2026-09-24 retention investigation (what the Space and the client write to disk, and for how
-  long) was reported in conversation only and is **not yet in any doc**; the retention policy needs
-  it written down first.
+- **What is retained is now recorded** (spike doc section 13), each item labelled source / docs /
+  measured: both images are written to the Space's disk and pruned after about 2-3 minutes, nothing
+  survives a restart (a 19 Sep file now 403s), no image is ever committed, and Hugging Face
+  documents neither log retention nor whether request contents are stored. The 44 MB local Gradio
+  cache is the reporter's own machine, created by the Python client the spike uses — **not a
+  visitor-side fact**. Everything in the spike was measured through that Python client, so
+  **browser behaviour is unmeasured**.
+- **Gradio telemetry is off** (`GRADIO_ANALYTICS_ENABLED=False` on the Space and in `run.py`;
+  the Space reports `analytics_enabled: False`). It had been on for every earlier run, sending
+  config metadata and error text to `api.gradio.app`, a third-party endpoint the `privacy-boundary`
+  skill does not allow. No image data was ever sent.
+- Privacy note open items now include the unresolved v1 deployment path (a private Space needs a
+  secret token; a static frontend cannot hold one) and the chosen password gate, recorded as
+  deterrence rather than security.
 - **The token-reading endpoint has been removed** from the klein Space. It stays private: SPEC §8
   blocks public deployment of anything taking face images. A separate public Space with no image
   input is planned (not built) to answer whose quota a logged-out call uses (section 12).

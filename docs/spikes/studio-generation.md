@@ -7,7 +7,8 @@ over six seeds (section 9); prompt wording for length, six seeds per wording, ju
 worst result (section 10); the curtains decision (section 10); a plan for the three-angle set
 (section 11, **run**: 9 of 9, 31 s, judged by the developer, with like-for-like same-angle
 baselines); whose quota the drain test would use, and a plan for a separate public Space with no
-image input to answer it (section 12). The failure-mode inputs and
+image input to answer it (section 12); what is actually retained when an image is sent
+(section 13). The failure-mode inputs and
 the logged-out drain test have **not** been run.
 
 This is measurement, not architecture. No decision in `docs/SPEC.md` is proposed or amended here.
@@ -778,6 +779,81 @@ consent to or retain.
 **What it would answer:** whether a logged-out call is billed to an IP allowance, to nothing, or is
 refused outright; whether draining the IP allowance touches the account's 5 minutes; and what a
 visitor sees when the allowance is gone.
+
+## 13. What is retained when an image is sent (investigated 2026-09-24)
+
+Written so the retention policy can be drafted from facts rather than assumptions. Every item is
+labelled **[source]** (read in the library's code), **[docs]** (Hugging Face's own documentation)
+or **[measured]** (observed here). Nothing was generated for this section.
+
+**Everything in this doc was measured through the Python `gradio_client`, never a browser.** Every
+upload, every end-to-end timing and every file path below came from a script. Real visitors would
+use a browser, whose upload path, caching and timing are **unmeasured**. Where browser behaviour
+differs, this section says so.
+
+### On the Space
+
+| What | Finding | Source |
+|---|---|---|
+| The uploaded photo | **Written to the Space's disk** at `<GRADIO_TEMP_DIR or /tmp>/gradio/<hash>/<name>` before the handler runs | **[source]** `gradio/routes.py:2091` (`upload_file` to `app.uploaded_file_dir`, then `move_uploaded_files_to_cache`); the directory is `gradio/utils.py:1666` |
+| The uploaded photo, seen | The Space's own reply to an upload was `["/tmp/gradio/76cfcd2b…/front.png"]` — its path on the Space's disk, keeping the original filename | **[measured]** 2026-09-19, a `curl` POST to `/gradio_api/upload` |
+| The generated image | **Also written to disk** before it is returned: `<cache>/<hash>/image.png` | **[source]** `gradio/processing_utils.py:191` (`save_pil_to_cache`), cache set at `gradio/blocks.py:155` |
+| Our own app | Writes nothing itself: no file-writing call anywhere in it | **[source]** `tools/studio-spike/space/app.py`. Its header comment used to claim nothing was written to disk at all, which was misleading; corrected 2026-09-24 |
+| How long they stay | `delete_cache=(60, 120)`: a background task runs every 60 s and deletes files older than 120 s, so **roughly 2–3 minutes on disk**. Both images are covered: the uploaded-file set is in the deletion list | **[source]** `gradio/route_utils.py:1106` and `:1079`; `gradio/blocks.py:1443`. **Not measured** — confirming it would need a generation |
+| On restart | "The cache will be deleted entirely when the server restarts" | **[source]** `gradio/blocks.py:1363` |
+
+### On the visitor's machine
+
+| What | Finding | Source |
+|---|---|---|
+| The Python client (`gradio_client`) | Saves **every downloaded result** to `GRADIO_TEMP_DIR` or `<system temp>/gradio`, and nothing in our code cleans it up | **[source]** `gradio_client/client.py:56, 89, 137, 1487-1509` |
+| That cache, on this machine | **40 files, 44 MB** under the developer's local temp directory, dated 19 and 24 September | **[measured]** 2026-09-24 |
+| **Who this applies to** | **The developer's own machine only.** That cache exists because the spike drives the Space with the Python client. A visitor using a browser has no such cache: the browser holds the result in the page, plus whatever the user chooses to download. **This is not a visitor-side fact and must not be written into the retention policy as one** | **[measured]** here; browser behaviour is **unmeasured** |
+| Sending a file | Makes no extra local copy | **[source]** `gradio_client/utils.py:1344` |
+
+### Hugging Face's side
+
+| What | Finding | Source |
+|---|---|---|
+| Space disk | "This disk space is ephemeral, meaning its content will be lost if your Space restarts or is stopped." The overview page calls it "50GB of (not persistent) disk space" | **[docs]** https://huggingface.co/docs/hub/spaces-storage and https://huggingface.co/docs/hub/spaces-overview |
+| The privacy policy | **Says nothing specific about Spaces.** It covers general logging — "information about your Use of the Services, your session (date, location), your IP address" — and retention only as "as long as necessary to deliver the Services". **Whether request contents to a Space are stored, and for how long, is not stated** | **[docs]** https://huggingface.co/privacy |
+| Log retention | The docs describe streaming build and container logs but **never state how long they are kept**. No retention period was found | **[docs]** absence; the logs endpoints are documented at https://huggingface.co/docs/hub/spaces-gpus |
+| What the Space's own log holds | **0 of 103 lines** mention a request, an upload or a filename: only model progress bars and the app's startup line | **[measured]** 2026-09-24 |
+
+### What survives a restart
+
+| What | Finding | Source |
+|---|---|---|
+| Images | **Nothing.** The file the Space wrote on 19 September returns **403** after the restarts since | **[measured]** 2026-09-24. A 403 proves it is unreachable, not that the bytes were erased |
+| The disk generally | Every container start re-downloads all 16 GB of weights, which is the same fact from the other side | **[measured]**, run logs |
+| The repo | Persists, but holds only code. **No image has ever been committed** | **[measured]**, `.gitignore` plus the staged-file check before every commit here |
+
+### Gradio telemetry: was on, now off
+
+**[source]** `gradio/analytics.py:31, 42-46`: Gradio posts to `https://api.gradio.app/` unless
+`GRADIO_ANALYTICS_ENABLED=False`. It sends version, component and event metadata
+(`analytics.py:117-195`) and **error message text** (`analytics.py:263`). No image content, but an
+error string can carry a filename or a path.
+
+**[measured]** On 2026-09-24 the Space reported `analytics_enabled: True` — it was on for every run
+recorded in this doc.
+
+**Turned off on 2026-09-24**, on the Space (a `GRADIO_ANALYTICS_ENABLED=False` Space variable set by
+`deploy.py`, plus an `os.environ.setdefault` before `gradio` is imported in `app.py`) and in the
+local client (`run.py`). **[measured]** the Space now reports `analytics_enabled: False`.
+
+**Why:** the `privacy-boundary` skill forbids third-party endpoints in this project, and requires
+that no frame goes "to any third-party endpoint not named in the consent copy". `api.gradio.app` is
+a third-party endpoint that nothing names, and its error-text payload is the kind of thing that
+leaks paths. It was never sending image data, so this is a precaution, not a breach found.
+
+### What this cannot cover
+
+- **Hugging Face's own infrastructure logs** — proxy, CDN, request records — are invisible from
+  here, and their retention is undocumented. A retention promise can only cover what the app and
+  the Space container do, not what Hugging Face keeps.
+- **Deletion timing is from the source, not measured.**
+- **Browser behaviour is unmeasured**, as stated at the top of this section.
 
 ## Not done
 

@@ -19,6 +19,8 @@ api.create_repo(space, repo_type="space", space_sdk="gradio", space_hardware="ze
 api.add_space_variable(space, "MODEL", model)
 api.add_space_variable(space, "GPU_DURATION", duration)
 api.add_space_variable(space, "GPU_SIZE", sys.argv[4] if len(sys.argv) > 4 else "")
+# No telemetry to api.gradio.app: third-party endpoint, privacy-boundary skill.
+api.add_space_variable(space, "GRADIO_ANALYTICS_ENABLED", "False")
 api.upload_folder(repo_id=space, repo_type="space",
                   folder_path=pathlib.Path(__file__).resolve().parent / "space")
 print(api.get_space_runtime(space))

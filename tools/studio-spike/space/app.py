@@ -6,13 +6,21 @@
 #   MODEL=qwen   Qwen-Image-Edit-2511 + Lightning 8-step LoRA   (Apache-2.0)
 #   MODEL=klein  FLUX.2-klein-4B, distilled 4-step              (Apache-2.0)
 #
-# Nothing is written to disk by this file. Gradio's upload cache is pruned by delete_cache.
+# This file writes nothing itself, but Gradio does on its behalf: the uploaded image and the
+# generated image are both written to Gradio's cache dir (/tmp/gradio/<hash>/) before and after
+# the call. delete_cache=(60, 120) prunes them every 60s once they are older than 120s, and a
+# restart clears the cache entirely. See docs/spikes/studio-generation.md, "What is retained".
 #
 # Every generate call reports where its server-side time went: the scheduler round trip, the
 # weight move onto the granted GPU (only when a new worker was forked), and the pipeline.
 
 import os
 import time
+
+# Gradio phones home to https://api.gradio.app/ unless this is set, which the privacy-boundary
+# skill forbids (no third-party endpoint that is not named in the consent copy). Set before gradio
+# is imported, because Blocks reads it at construction. The Space also sets it as a variable.
+os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
 
 import gradio as gr
 import spaces

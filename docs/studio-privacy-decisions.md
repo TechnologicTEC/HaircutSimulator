@@ -38,7 +38,19 @@ about.
 - What the approval step looks like, and whether a rejected frame is discarded immediately.
 - Whether the three views are captured in one flow or one at a time, and what the quota cost of
   three generations is told to the user (see the spike doc, sections 6 and 11).
-- **Retention facts were investigated on 2026-09-24** — what the Space writes to disk, for how
-  long, what the client caches locally, and what Hugging Face documents — but that investigation
-  was reported in conversation only and is **not yet written into any doc**. The retention policy
-  cannot be drafted from memory of it.
+- **Retention facts** are recorded in `docs/spikes/studio-generation.md`, section 13: what the
+  Space writes to disk and for how long, what survives a restart, what Hugging Face documents and
+  what it does not. The consent copy has to match those facts, and the honest gap in them is that
+  Hugging Face's own infrastructure logs are invisible from here.
+
+- **The v1 deployment path is unresolved.** The Space is private, so every call to it needs a
+  secret token, and a static frontend cannot hold a secret: anything shipped to the browser is
+  readable by whoever loads the page. Making the Space public is blocked for anything that takes
+  face images (SPEC §8). So how a deployed Studio reaches the GPU at all is an open question, not a
+  detail. Not solved here.
+
+- **Access control: a simple password gate is the reporter's choice.** Recorded as decided.
+  **A password checked in the browser is deterrence, not security** — the check, and anything it
+  guards that the page already holds, are both in the user's hands. It keeps casual visitors out;
+  it does not protect a secret token and it is not an authentication boundary. What it can and
+  cannot be relied on for is open.

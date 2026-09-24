@@ -11,11 +11,15 @@ generated/ is gitignored. No automatic retries: a failure is recorded as a failu
 """
 
 import json
+import os
 import pathlib
 import re
 import socket
 import sys
 import time
+
+# No telemetry from the local client either (gradio_client shares gradio's analytics switch).
+os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
 
 # This machine's IPv6 route to huggingface.co times out (8s) while IPv4 connects in 0.07s, and
 # Python tries IPv6 first. Resolve IPv4 only, before any HTTP client is imported.
