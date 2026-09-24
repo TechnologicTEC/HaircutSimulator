@@ -1619,7 +1619,10 @@ target is selected — so the second block is a superset of the first rather tha
 
 ZeroGPU quota, current as of writing: unauthenticated visitors 2 min/day, free accounts
 5 min/day, PRO 40 min/day. Free personal accounts may host up to 2 ZeroGPU Spaces
-(verified email, account older than 30 days). Spaces sleep after 48h idle on free CPU.
+(verified email, account older than 30 days). **A paused ZeroGPU Space still counts, and a free
+account cannot host a Gradio Space on CPU** (402, measured 2026-09-24,
+`docs/spikes/studio-generation.md` §12), so every Gradio Space on the account takes one of the two
+slots. *Amended 2026-09-24.* Spaces sleep after 48h idle on free CPU.
 
 ---
 

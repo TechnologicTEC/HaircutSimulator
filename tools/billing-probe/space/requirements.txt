@@ -1,0 +1,2 @@
+# Nothing to install: gradio and spaces come with the ZeroGPU Space, and the probe loads no model.
+# (This file replaces the qwen spike's requirements when its Space is reused for the probe.)

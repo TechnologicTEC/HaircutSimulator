@@ -2,7 +2,9 @@
 
     python tools/billing-probe/deploy.py create     # step 0: create PRIVATE, then ask for ZeroGPU
     python tools/billing-probe/deploy.py free-slot  # only if create was refused: qwen -> CPU, re-paused
+    python tools/billing-probe/deploy.py reuse      # rename the paused qwen Space to the probe (private)
     python tools/billing-probe/deploy.py upload     # push space/ (no image input anywhere in it)
+    python tools/billing-probe/deploy.py start      # unpause, wait for RUNNING, check analytics is off
     python tools/billing-probe/deploy.py public     # flip to public, needed for R1-R4 (logged out)
     python tools/billing-probe/deploy.py private    # teardown: back to private
     python tools/billing-probe/deploy.py status
@@ -71,12 +73,48 @@ def free_slot():
     show(QWEN)
 
 
+def reuse():
+    # Step 0 found no free slot (studio-generation.md section 12), and qwen may not be deleted or
+    # moved to CPU. So its Space is renamed and its code replaced; its history keeps the qwen app.
+    # It stays private here. Telemetry off is set before any code of ours runs on it.
+    print("before:", api.space_info(QWEN).sha)
+    api.move_repo(from_id=QWEN, to_id=PROBE, repo_type="space")
+    api.add_space_variable(PROBE, "GRADIO_ANALYTICS_ENABLED", "False")
+    print("variables:", {k: v.value for k, v in api.get_space_variables(PROBE).items()})
+    show(PROBE)
+
+
+def start():
+    # Unpause, wait for RUNNING, then read Gradio's own config to confirm telemetry is off,
+    # while the Space is still private (so the token is needed to read it).
+    import time
+    import httpx
+    from huggingface_hub import get_token
+
+    api.restart_space(PROBE)
+    t0 = time.time()
+    while (rt := api.get_space_runtime(PROBE)).stage != "RUNNING":
+        if rt.stage in ("RUNTIME_ERROR", "BUILD_ERROR"):
+            raise SystemExit(f"{rt.stage}: {rt.raw.get('errorMessage')}")
+        time.sleep(5)
+    print(f"RUNNING after {time.time() - t0:.1f}s")
+    host = "https://" + PROBE.lower().replace("/", "-").replace("_", "-") + ".hf.space"
+    r = httpx.get(f"{host}/config", headers={"Authorization": f"Bearer {get_token()}"}, timeout=60)
+    cfg = r.json()
+    print(f"{host}/config -> {r.status_code}; analytics_enabled: {cfg.get('analytics_enabled')!r}; "
+          f"gradio {cfg.get('version')}")
+
+
 def main():
     cmd = sys.argv[1]
     if cmd == "create":
         create()
     elif cmd == "free-slot":
         free_slot()
+    elif cmd == "reuse":
+        reuse()
+    elif cmd == "start":
+        start()
     elif cmd == "upload":
         api.upload_folder(repo_id=PROBE, repo_type="space",
                           folder_path=pathlib.Path(__file__).resolve().parent / "space")

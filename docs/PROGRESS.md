@@ -120,7 +120,10 @@ threshold.
   untested.**
 - End-to-end times vary with the reporter's uplink (28–34 s vs 8.5–12.8 s for the same file five
   days apart), so **the UI should show progress, not a time estimate**. No UI work proposed or done.
-- `haircut-spike-qwen` is **paused, not deleted** (2026-09-24), meant to free one of the two ZeroGPU
+- **`haircut-spike-qwen` is now `haircut-billing-probe`** (2026-09-24): renamed and reused for the
+  billing probe, nothing deleted. qwen's code is in git and in the Space's history, its results in
+  the spike doc, and the restore steps are at the end of the spike doc ("Where qwen went"). Before
+  that it was paused, meant to free one of the two ZeroGPU
   slots. **Whether a paused Space still counts against the limit is not documented** (spike doc
   section 12: the only statement found is a 2023 staff intention). **The account's compute usage
   page still lists qwen as ZeroGPU hardware (paused), klein as Active, $0.00 each.** **Confirmed by
@@ -536,7 +539,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
-| Studio mode | **Spike, fifth cut; klein picked; privacy decided, copy drafted; billing probe built, not run** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
+| Studio mode | **Spike, fifth cut; klein picked; privacy decided, copy drafted; billing probe deployed and public, not yet called** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
 visibly sharper. **The flat colour blocks are accepted, not gone.** They came back on the four
@@ -893,7 +896,7 @@ handoff at the top.
    frame).
 3. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
-4. **Studio: the no-image billing probe. BUILT, not deployed, not run** (2026-09-24,
+4. **Studio: the no-image billing probe. Deployed and public, no endpoint called yet** (2026-09-24,
    `tools/billing-probe/`, spike doc section 12). A public ZeroGPU Space with no image input, plus a
    static page on Cloudflare Pages that calls it from a browser, to measure whom a browser call is
    billed to, whether CORS works from a third-party site, and what a logged-out visitor gets per
@@ -901,17 +904,38 @@ handoff at the top.
    blocked:** a third ZeroGPU Space is refused ("Free users are limited to 2 ZeroGPU Spaces"), so
    the paused qwen still holds its slot; the qwen-to-CPU fallback is refused ("Without a PRO
    subscription, you can't downgrade this Space to cpu-basic"); and a free account cannot host a
-   Gradio Space on CPU at all. Nothing changed on the account. **Freeing a slot means deleting or
-   reusing a ZeroGPU Space: the reporter's decision.** Then R1-R4,
-   **each approved separately by the reporter.** R2's cookie result is "this browser only".
+   Gradio Space on CPU at all. **Resolved by the reporter: qwen's Space is reused, renamed
+   `haircut-billing-probe`.** Uploaded, started (RUNNING after 95.3 s, Gradio 6.28.0, no image or
+   file input), telemetry off checked three ways and `/config` reporting `analytics_enabled: False`
+   before and after going public, and **public since 2026-09-24**. No endpoint called yet. **Next:
+   the reporter deploys `tools/billing-probe/page/` to Cloudflare Pages, then R1 and R2 only, then
+   stop.** R3 and R4 each need separate approval. R2's cookie result is "this browser only".
    **R4 drains the logged-out allowance for the reporter's whole home IP: anyone else on that
    network is affected for 24 hours.** If R1 shows a browser call carries no quota token, option B
    is sunk and R3/R4 are pointless. The failure-mode inputs stay held.
 5. **SPEC amended (2026-09-24, approved by the reporter):** §6's model row is now FLUX.2-klein-4B
    (instruction-based, not Stable-Hair class); §3's Mirror bullet and §7's v1 line now say no colour
    suggestion in v1, matching D7/D11; §8's three-angle item is resolved (acceptable, no pinning;
-   §3's UI caveat stands). Each amended line carries its date and what it replaced.
-6. **Studio privacy, pre-launch** (`docs/studio-privacy-decisions.md`), none started, each needing
+   §3's UI caveat stands). Later the same day, §6's quota note: a paused ZeroGPU Space still
+   counts, and a free account cannot host a Gradio Space on CPU (402, measured). Each amended line
+   carries its date.
+6. **Open, not solved: the production Studio Space needs a ZeroGPU slot** (recorded 2026-09-24). A
+   free account has two, every Gradio Space takes one (SPEC §6), and today they hold klein (the
+   spike) and the billing probe. The choices:
+   - **Reuse klein**: turn `haircut-spike-klein` into the Studio server (instrumentation stripped,
+     decision 5's deletion built, the three styles, then public last). Costs: no new slot; but the
+     spike Space is gone as a measuring instrument, so any later model or timing test has to share
+     the production Space or wait for the probe's slot. Its repo history, including the removed
+     token endpoint, becomes part of a public Space.
+   - **Replace klein**: delete it and create a fresh production Space from `server/`. Costs: a
+     clean repo and a name that says what it is; loses nothing measured (all in the spike doc and
+     git), but deletion is irreversible, and the rebuild and first cold start (~60-100 s, 16 GB of
+     weights) are paid again.
+   - **Free a slot**: after the probe runs, delete or reuse the probe Space (ex-qwen) for
+     production, keeping klein as the spike. Costs: qwen can then only come back by giving up
+     another slot; while production and klein coexist, there is no slot for any other test Space.
+   - PRO (10 slots) is excluded by the zero-cost constraint.
+7. **Studio privacy, pre-launch** (`docs/studio-privacy-decisions.md`), none started, each needing
    the reporter's say-so:
    - checklist items 4 and 5 (self-hosted fonts and scripts; the camera-path grep), which need no
      Space and no generation;

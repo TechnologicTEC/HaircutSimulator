@@ -839,8 +839,25 @@ consent to or retain.
 
   Afterwards: the probe Space does not exist; klein RUNNING, ZeroGPU, private; qwen PAUSED,
   requested hardware ZeroGPU, private. **On a free account, the only way to free a slot is to
-  delete a ZeroGPU Space** (or to reuse one: swap its code). Neither has been done. It needs the
-  developer's decision.
+  delete a ZeroGPU Space** (or to reuse one: swap its code).
+- **Decided (developer, 2026-09-24): reuse qwen's Space, renamed to `haircut-billing-probe`.**
+  Nothing deleted; how to restore qwen is under "Where qwen went" at the end of this doc. Done the
+  same day, in this order, all by `tools/billing-probe/deploy.py`:
+  1. `reuse`: renamed while paused and private; `GRADIO_ANALYTICS_ENABLED=False` set as a Space
+     variable before any probe code reached it (qwen's Space had never had it).
+  2. `upload`: the probe's `space/`, including a `requirements.txt` that installs nothing, so the
+     qwen dependencies are not built.
+  3. `start`: unpaused; **RUNNING after 95.3 s**, still private. Hardware ZeroGPU. Gradio
+     **6.28.0**, API prefix `/gradio_api`. Endpoints `identity`, `quota_check`, `burn`; components
+     button, JSON and Markdown only, **no image or file input**. It started without torch.
+  4. **Telemetry off, checked the same three ways as klein:** the Space variable; `setdefault`
+     before `gradio` is imported in the probe's `app.py`; `setdefault` in the local client
+     (`control.py`). **[measured]** `/config` reports `analytics_enabled: False`, read with the
+     token while private and again **without a token after going public**.
+  5. `public`: public, RUNNING. The page's Space address (`delta247-haircut-billing-probe.hf.space`)
+     needed no change, because the rename kept the planned name.
+
+  No probe endpoint has been called yet. R1 is next and needs the page on Cloudflare Pages.
 
   **Consequence beyond the probe:** the Space that serves Studio under option B also needs one of
   the two slots, and any helper Space (a keep-awake target, say) cannot be a CPU Gradio Space on
@@ -851,7 +868,7 @@ consent to or retain.
 refused outright; whether draining the IP allowance touches the account's 5 minutes; and what a
 visitor sees when the allowance is gone.
 
-### Built (2026-09-24), not deployed, not run: `tools/billing-probe/`
+### Built and deployed (2026-09-24), no endpoint called yet: `tools/billing-probe/`
 
 The plan above, plus a static page on Cloudflare Pages that calls the Space from a browser. That
 adds two questions the Python client cannot answer: **whether CORS works from a third-party site**,
@@ -999,11 +1016,38 @@ time is recorded here.
 **Spaces.**
 - `Delta247/haircut-spike-klein`: private, running, declares 20 s, no token-reading endpoint
   (removed 2026-09-24). Idle ZeroGPU Spaces cost nothing, and they sleep after 48 h.
-- `Delta247/haircut-spike-qwen`: **paused on 2026-09-24, not deleted**, meant to free one of the two
-  ZeroGPU slots a free account may host. Whether pausing does free it is not documented (section 12).
-  A paused Space keeps its repo and settings, and only its owner can restart it. **Every Qwen
-  measurement in this doc stands** (sections 1, 2, 5 and 6); nothing depended on the Space running.
+- `Delta247/haircut-billing-probe`, **formerly `Delta247/haircut-spike-qwen`**: paused on
+  2026-09-24, then (the same day) renamed and reused for the billing probe, because a paused Space
+  still holds its ZeroGPU slot and a free account cannot move it to CPU (section 12, step 0).
+  **Public, running, no image input.** Nothing was deleted. See "Where qwen went" below.
 
-Neither Space is public. Under option B (`docs/studio-privacy-decisions.md`) the Space that serves
+**klein is not public.** The billing probe is public and takes no image, so SPEC §8's bar does not
+apply to it (section 12). Under option B (`docs/studio-privacy-decisions.md`) the Space that serves
 Studio goes public only after the consent flow is built and the privacy statement is published, as
 SPEC §8 requires.
+
+### Where qwen went, and how to restore it
+
+**Every Qwen result stays in this doc** (sections 1, 2, 5 and 6), and nothing depended on the Space
+running. **Its code stays in two places:**
+- **Git:** `tools/studio-spike/space/` is the spike app for both models, chosen by the `MODEL`
+  variable; `tools/studio-spike/deploy.py` deploys it. This is the current version, with telemetry
+  off.
+- **The Space's own history:** commit `65fe5cacaec3760b46522b286aec17432c8aac59` in
+  `Delta247/haircut-billing-probe` is the last qwen commit (`app.py`, `README.md`,
+  `requirements.txt`), exactly as qwen last ran. The probe's code was uploaded on top as
+  `b60c396b9e66246b5c5ff6bbcc3322a20fa95c38`.
+
+**qwen's Space variables were left in place** on the renamed Space, unused by the probe:
+`MODEL=qwen`, `GPU_DURATION=60`, `GPU_SIZE=xlarge` (plus `GRADIO_ANALYTICS_ENABLED=False`, added for
+the probe).
+
+**To restore it** (it needs a ZeroGPU slot, which on this account means this one):
+1. Make the Space private again: `python tools/billing-probe/deploy.py private`.
+2. Upload the spike app over the probe: `python tools/studio-spike/deploy.py
+   Delta247/haircut-billing-probe qwen 60 xlarge`. That sets the same variables and uploads
+   `tools/studio-spike/space/`. Or revert the Space repo to `65fe5cac…` for the exact old files.
+3. Optionally rename it back with `HfApi().move_repo(from_id="Delta247/haircut-billing-probe",
+   to_id="Delta247/haircut-spike-qwen", repo_type="space")`.
+4. Expect the full cold start: every start re-downloads 57.7 GB, and a restart measured 148.3 s to
+   RUNNING (section 5).
