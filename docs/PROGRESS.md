@@ -10,13 +10,20 @@ significant call, including the rejected approaches — those are load-bearing a
 dead weight.
 
 **The one-line state:** Mirror mode works end to end at the camera frame rate. Studio mode
-is at spike stage: two models measured on ZeroGPU, no app code (`docs/spikes/studio-generation.md`). Everything in this project is decided by measurement, and the measurement
+is at spike stage: FLUX.2-klein-4B picked, three angles judged acceptable, privacy decisions and
+the v1 deployment path (option B) recorded, consent and privacy copy drafted, no app code
+(`docs/spikes/studio-generation.md`, `docs/studio-privacy-decisions.md`). Everything in this project is decided by measurement, and the measurement
 being wrong has been the most expensive failure mode by a wide margin — hence the traps
 section below.
 
 ---
 
-## Handoff (2026-09-19)
+## Handoff (updated 2026-09-24)
+
+Two threads: the colour work, closed on 2026-09-19, and the Studio spike and privacy work,
+2026-09-19 to 2026-09-24. Studio is the more recent.
+
+### Colour work: closed (2026-09-19)
 
 **The colour work is closed. UI design work is starting, so preset values are FROZEN: do not
 change any preset value unless the reporter says otherwise.**
@@ -62,6 +69,8 @@ threshold.
    causes are the accepted black patches.
 5. **Canvas backing-store fix.** The backing store is sized from the video rather than displayed
    size x `devicePixelRatio`. Scoped in SPEC §8, not started, independent of the colour work.
+
+### Studio: spike and privacy (2026-09-19 to 2026-09-24)
 
 **Studio spike, second cut (2026-09-19). Pick: FLUX.2-klein-4B**, recorded in
 `docs/spikes/studio-generation.md` (tools in `tools/studio-spike/`; images gitignored and local).
@@ -111,15 +120,18 @@ threshold.
   untested.**
 - End-to-end times vary with the reporter's uplink (28–34 s vs 8.5–12.8 s for the same file five
   days apart), so **the UI should show progress, not a time estimate**. No UI work proposed or done.
-- `haircut-spike-qwen` is **paused, not deleted** (2026-09-24), freeing one ZeroGPU slot. All Qwen
-  results stay in the spike doc.
+- `haircut-spike-qwen` is **paused, not deleted** (2026-09-24), meant to free one of the two ZeroGPU
+  slots. **Whether a paused Space still counts against the limit is not documented** (spike doc
+  section 12: the only statement found is a 2023 staff intention). All Qwen results stay in the
+  spike doc.
 - **Studio privacy decisions recorded** in `docs/studio-privacy-decisions.md` (not in SPEC, not
   implemented): Studio captures the three views itself, each frame is approved by the user before
   it is sent, results are download-only in v1, and the app is adults only. **Mirror's rule is
   untouched, and Studio's capture path must not reuse Mirror's frames** — the two paths stay
   separate in the code.
 - **What is retained is now recorded** (spike doc section 13), each item labelled source / docs /
-  measured: both images are written to the Space's disk and pruned after about 2-3 minutes, nothing
+  measured: on the spike Space as it stands (decision 5 below replaces this for Studio), both images
+  are written to the Space's disk and pruned after about 2-3 minutes, nothing
   survives a restart (a 19 Sep file now 403s), no image is ever committed, and Hugging Face
   documents neither log retention nor whether request contents are stored. The 44 MB local Gradio
   cache is the reporter's own machine, created by the Python client the spike uses — **not a
@@ -136,13 +148,31 @@ threshold.
   answers direct calls, so the password gate protects the site, not the images, and the copy must
   not imply otherwise.
 - **Consent copy and privacy statement are DRAFTED for the reporter's review** in that note, not in
-  any UI and not implemented. Every claim is tagged to spike doc section 13; the "two to three
-  minutes" deletion is flagged as read from source and not yet measured.
+  any UI and not implemented. Every claim is tagged to spike doc section 13 or a decision in the
+  note. Revised 2026-09-24 for the four decisions below.
+- **Four more decisions recorded (2026-09-24)** in `docs/studio-privacy-decisions.md`:
+  - **5. Retention:** the Space deletes both the uploaded and the generated file in the handler,
+    immediately after generation, so the `privacy-boundary` rule holds as written. The drafts no
+    longer claim 2–3 minutes. **Constraint found:** Gradio writes the generated image to disk
+    *after* the handler returns, so the handler cannot delete it as the Space stands; the output
+    has to avoid Gradio's file cache. How is open. Must be measured before the copy ships.
+  - **6. Consent once per session** before the first send; **frame approval separately, every
+    frame.** The drafts are now two screens.
+  - **7. SPEC §3's UI caveat on angle consistency stands**: the angle judgement was one person, one
+    clip, one seed.
+  - **8. The copy states the photo is processed overseas** (Hugging Face's servers are in the US:
+    **[docs]** plus an inference, not measured; spike doc section 13), as a fact, not a legal opinion.
+- **"Restarting the server wipes it" is [source], not [measured].** What was measured is a 403,
+  which proves the file is unreachable, not that it was erased. Relabelled in the claims tables.
+- **The `gpu-budget` skill is updated (2026-09-24)** on three stale points: a page-load warmup ping
+  cannot hide a >14-minute wake, so the daily keep-awake ping is the main defence; three angles
+  cost 10–21 s of a logged-out 120 s, measured; the client-side result cache is in memory only.
 - **Pre-launch checklist still open:** self-hosted models and fonts (unchecked), and the camera-path
   grep for the forbidden list (never run). Both can be done without the Space or any generation.
-- **The token-reading endpoint has been removed** from the klein Space. It stays private: SPEC §8
-  blocks public deployment of anything taking face images. A separate public Space with no image
-  input is planned (not built) to answer whose quota a logged-out call uses (section 12).
+- **The token-reading endpoint has been removed** from the klein Space. The Space is private today.
+  SPEC §8's condition is that consent and retention come **before** any public deployment of
+  something taking face images; under option B it goes public last. A separate public Space with no
+  image input is planned (not built) to answer whose quota a logged-out call uses (section 12).
 - **Held until asked:** angles, failure inputs, the logged-out drain. Only the reporter's own face
   is ever uploaded.
 
@@ -499,7 +529,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
-| Studio mode | **Spike, second cut; klein picked** | No app code; `src/studio/` and `server/` are empty. Measurements in `docs/spikes/studio-generation.md` |
+| Studio mode | **Spike, fifth cut; klein picked; privacy decided, copy drafted** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
 visibly sharper. **The flat colour blocks are accepted, not gone.** They came back on the four
@@ -733,8 +763,9 @@ is kept because it records why two of them sit where they do.
 
 - **Studio mode is unbuilt.** It is the half of the product that handles shorter cuts, which
   Mirror structurally cannot: covering hair is cheap, deleting it is not. See the `gpu-budget`
-  and `privacy-boundary` skills before starting — visitors have 2–5 minutes of daily GPU quota,
-  and Studio is the only place a frame legitimately leaves the device.
+  and `privacy-boundary` skills and `docs/studio-privacy-decisions.md` before starting — visitors
+  have 2–5 minutes of daily GPU quota, and Studio is the only place a frame legitimately leaves the
+  device.
 - **Five failure modes have no fixture**: coily/afro hair, bald, dark hair on a dark background,
   fast movement, and a static subject. Do not describe any of these as tested. The coily result
   in §4 is n=1. **The static-subject row stays open despite the local clip below** — that clip is
@@ -855,8 +886,25 @@ handoff at the top.
    frame).
 3. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
-4. **Studio spike: the reporter decides on the separate no-image Space** for the drain question
-   (spike doc section 12). Not built. The drain test stays held, as do the failure-mode inputs.
+4. **Studio: the no-image billing probe.** A separate public ZeroGPU Space with no image input,
+   plus a minimal static page on Cloudflare Pages that calls it from a browser, to measure whom a
+   browser call is billed to, whether CORS works from a third-party site, and what a logged-out
+   visitor gets per day. Option B rests on that billing, and it is unmeasured. **Plan proposed
+   2026-09-24, not approved, not built.** First step: find out whether the paused qwen Space still
+   holds a slot. The failure-mode inputs stay held.
+5. **Studio: SPEC amendments proposed, not applied** (2026-09-24): §6's model line (FLUX.2-klein-4B,
+   instruction-based, not Stable-Hair class), §3/§7 against D11 on the colour suggestion, and §8's
+   three-angle item. Waiting on the reporter's approval.
+6. **Studio privacy, pre-launch** (`docs/studio-privacy-decisions.md`), none started, each needing
+   the reporter's say-so:
+   - checklist items 4 and 5 (self-hosted fonts and scripts; the camera-path grep), which need no
+     Space and no generation;
+   - decision 5's implementation for the generated image, then one generation to measure that both
+     files are gone;
+   - review of the two drafts (consent + frame approval, privacy statement);
+   - promoting decisions 1–8 from the note to SPEC or an ADR;
+   - still open: how "adults only" is asserted, what a rejected frame does, one flow or three, the
+     privacy contact.
 
 **Parked or dropped, so they are not picked up by accident:** the extension bound is dropped.
 Window tracking is parked. The still-head per-side lighting split is open but not scheduled.

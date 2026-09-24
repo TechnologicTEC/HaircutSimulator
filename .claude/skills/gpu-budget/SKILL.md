@@ -32,25 +32,43 @@ never on debounce, never on mount.
 **Sliders never trigger generation.** They set parameters. An Apply button spends the quota.
 This is why v2 sliders are specified with an explicit Apply rather than live drag.
 
-**Cache aggressively and keyed correctly.** Same input frame plus same style plus same
-parameters returns the cached result without touching the GPU. Cache client-side; a user
-flipping back to a style they already tried should cost nothing.
+**Cache aggressively and keyed correctly, in memory only.** Same input frame plus same style
+plus same parameters returns the cached result without touching the GPU. Cache client-side; a
+user flipping back to a style they already tried should cost nothing. **The cache lives in
+page memory and dies with the tab**: never `localStorage`, `IndexedDB`, Cache Storage, a
+service worker or the clipboard. The `privacy-boundary` skill forbids writing frames to
+storage, and the privacy statement promises we keep no copy; a persisted cache would break
+both. The only way a result reaches disk is the user's own download (v1 is download-only).
 
 **No blind retries.** A failure is surfaced to the user with a retry they choose. An automatic
 retry loop can drain a quota in seconds and the user never sees why.
 
-**Multi-angle costs three generations.** Front, left ¾, right ¾ is three-quarters of an
-unauthenticated visitor's entire daily budget in one action. Make that cost visible before
-they commit, and consider making the extra angles opt-in rather than default.
+**Multi-angle costs three generations.** Measured on klein at 20 s declared: 3.4–7.0 s of
+quota per image, so front, left ¾ and right ¾ together cost **about 10–21 s of an
+unauthenticated visitor's 120 s** a day (spike doc, sections 6 and 11; the low end is when
+the runtime reuses the worker, which the app does not control). That is a sixth of the day at
+worst, not most of it, but it is still three generations for one press. Make the cost visible
+before they commit, and consider making the extra angles opt-in rather than default. **The
+pre-flight check is stricter than the charge:** each call needs its requested duration (20 s
+declared × 1.5 = 30 s) left before it is admitted, so a visitor can be refused with quota
+still showing.
 
 ## States to build
 
 Quota exhaustion is a designed state, not an error. Each of these needs real copy and a real
 screen:
 
-- **Cold start.** The Space was asleep. First request can take a while. Fire a warmup ping on
-  page load so the wait overlaps with the user reading the page rather than waiting on a
-  spinner. A reviewer who hits a cold start with no explanation closes the tab.
+- **Cold start.** The Space was restarted or asleep. A restart measured 59–69 s to RUNNING and
+  about 100 s to the first image. **A wake from real sleep was far worse:** after 5 days idle the
+  one observed wake sat in `APP_STARTING` for more than 14 minutes and never came up (spike doc
+  section 8; one observation). So **a warmup ping on page load cannot hide a cold start** (the
+  visitor reaches Studio long before the Space would be ready), and it would also tell Hugging
+  Face that every visitor loaded the app, Mirror-only visitors included. **The main defence is a
+  daily keep-awake ping** to a non-GPU endpoint, run from outside the visitor's browser, so the
+  48 h sleep timer never fires. It is **still untested**. The cold-start screen is still needed for
+  restarts Hugging Face triggers itself. Show progress, not a time estimate: end-to-end times for
+  the same file varied 8.5–34 s with the uplink alone. A reviewer who hits a cold start with no
+  explanation closes the tab.
 - **Queue.** ZeroGPU queues, and remaining quota affects priority. Show position if available.
 - **Quota exhausted.** Explain what happened, when it resets (24h from first use, not
   midnight), and that signing in to Hugging Face raises the limit. Do not present this as a

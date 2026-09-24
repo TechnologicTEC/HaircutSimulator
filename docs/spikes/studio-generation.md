@@ -205,7 +205,8 @@ Things noted before that judgement (not measured):
 ### Pick: FLUX.2-klein-4B
 
 **klein is the pick on these numbers:** 3 of 3, every cut matching its name by eye, 7.3 s of quota
-per image on `large` (1x billing), and about 11 logged-out images a day as deployed.
+per image on `large` (1x billing), and about 11 logged-out images a day as deployed at the time
+(30 s declared). **Superseded:** at the current 20 s setting it is 13–19 a day (section 6).
 
 Qwen-Image-Edit-2511 is kept as a note only:
 - it needs `@spaces.GPU(size="xlarge")` set explicitly (0 of 3 without it, and the failures are billed);
@@ -222,7 +223,9 @@ This is computed from:
   seconds left. Requested is the declared duration x1.5 on `large` and x2 on `xlarge`.
 
 When this section was written, klein declared 30 s (45 s requested) and Qwen declared 60 s
-(120 s requested). **klein now declares 20 s (30 s requested)**: see "Settings" below.
+(120 s requested). **klein now declares 20 s (30 s requested)**: see "Settings" below. **The klein
+rows of the next table are superseded** by the per-setting table after it: 13–19 logged-out images a
+day at 20 s. They are kept because the first cut's commits quote them.
 
 | | Charge per image | Logged out (120 s) | Free account (300 s) |
 |---|---|---|---|
@@ -275,8 +278,11 @@ Caveats:
   generation that fails is still billed.
 
 **Can a friend without a Hugging Face account use Studio?**
-- **With klein: yes, on these numbers.** About 11 images a day. Each takes about 28 s warm, or
-  about 100 s if the Space was asleep.
+- **With klein: yes, on these numbers.** 13–19 images a day at 20 s declared (arithmetic, above).
+  Each took 8.5–34 s end to end warm, depending on the uplink that evening (sections 7 and 11).
+  **After a restart**, restart to first image was about 100 s (section 5). **After real sleep** it
+  can be much worse: the one observed wake sat in `APP_STARTING` for more than 14 minutes and never
+  came up (section 8). So "about 100 s if asleep" was a restart figure, not a sleep figure.
 - **With Qwen as deployed: no.** One image a day at most, possibly none.
 
 Two unmeasured things could change the klein answer: whether a logged-out browser visitor is
@@ -615,7 +621,8 @@ three-quarter results are restated against them.
 **Corrected reading:** with a real same-angle bar, buzz and crop fade are at or above it at both
 three-quarters, and only Long curtains falls below. See "Same-angle baselines" next.
 
-**Consistency across the three angles (Claude's reading, for the developer to confirm):** within
+**Consistency across the three angles (Claude's reading, since confirmed by the developer; see
+his judgement below):** within
 each style the three angles look like the same haircut. Buzz is short and even at all three angles.
 Crop fade keeps its faded sides and textured top. Long curtains keeps its middle part and
 jaw-length fall, and its darker-than-input colour, at all three angles.
@@ -678,6 +685,11 @@ acceptable, or needs seed/reference pinning": **acceptable as is, no pinning nee
 person's judgement of one clip. SPEC §8 still lists it as open; amending it is a separate task and
 has not been done here.
 
+### The plan as written before the run
+
+Kept for the quota plan and the run rules, which still describe how the run was guarded. Its
+identity bars are **superseded** by the same-angle baselines above.
+
 **Quota planned at 20 s declared (30 s requested per call):** expected 9 x 5.5–7.0 s = 50–63 s,
 worst case 9 x 10 s = 90 s. **Actual: 31 s.**
 
@@ -693,25 +705,16 @@ been billed (38 s for 7 Qwen OOM calls), so assume a killed call can cost up to 
 - A style row is only started if its three calls fit: at least 3 x 10 s + 30 s = 60 s left.
 - A row cut short is reported as incomplete, not filled in later without asking.
 
-**Identity: each angle against the developer's real photo from the same angle.** Every image is
-scored against `captures/front.png` with ArcFace, and then compared with what the developer's own
-real frame at that angle scores against the same front reference. It is not compared with the front
-ceiling.
+**Identity, as planned (superseded).** The plan scored every image against `captures/front.png`
+and used the developer's real frames at each angle, scored against that same front reference, as
+the bars: front 0.94, left three-quarter 0.67, right three-quarter 0.73. **Those bars are not
+like-for-like** (a real three-quarter frame against a front reference carries a head-turn penalty
+that a same-angle score does not), and they are replaced by the same-angle baselines above. The
+second view the plan added, each output against its own input frame, is the `id(same angle)`
+column in the results; its ceiling is real neighbouring frames, 0.95–0.98 (n±1 and n±2,
+near-duplicates of the input, so "same capture" rather than an independent photo).
 
-| Angle | Real frame at that angle vs front.png (the bar for this angle) |
-|---|---|
-| front (motion clip frame 30) | 0.94 |
-| left three-quarter (frame 12) | 0.67 |
-| right three-quarter (frame 56) | 0.73 |
-
-A three-quarter output near 0.67–0.73 is as recognisable as a real photo of him at that angle; the
-front bar is 0.94. As a second, same-angle view, each output will also be scored against its own
-input frame. The ceiling for that is real neighbouring frames at the same angle: 0.97–0.98 at the
-front, 0.95–0.98 at left, and 0.95–0.97 at right (frames n±1 and n±2, measured locally). Those
-neighbours are near-duplicates of the input, so read that ceiling as "same capture", not as an
-independent photo.
-
-**Consistency across angles** (the original question 5) is judged by eye on a labelled sheet: one
+**Consistency across angles** (SPEC §8's open question on three-angle consistency) is judged by eye on a labelled sheet: one
 row per style and one column per angle, each output next to its input, with length and both
 identity scores printed under each image. Length on three-quarter views uses the same metric, but
 the chin and eye points move with the head turn, so lengths are comparable within an angle more
@@ -746,9 +749,11 @@ separate from the developer's account's 5 minutes. Two things are unverified:
   logged-in token carries it).
 
 **The token endpoint has been removed** from the klein Space (2026-09-24) at the developer's
-instruction, and the klein Space **stays private**: SPEC §8 requires a consent flow and retention
-policy before any public deployment of something that takes face images, and the `privacy-boundary`
-skill says the same. Nothing that accepts a face image goes public.
+instruction. The klein Space is **private today**. SPEC §8's condition is that a consent flow and
+retention policy come **before** any public deployment of something that takes face images, and
+the `privacy-boundary` skill says the same. Option B is decided
+(`docs/studio-privacy-decisions.md`): the Space goes public **last**, after the consent flow is
+built and the privacy statement published. Not before.
 
 ### Planned: a separate public Space to answer the quota question (not built)
 
@@ -773,8 +778,12 @@ consent to or retain.
   a refused call costs (0 s so far).
 - The developer's account: **0 s**, unless a logged-in call is made deliberately to compare. One
   logged-in probe costs 0 s; one logged-in 6 s call would cost about 6 s.
-- The 2 ZeroGPU Spaces a free account may host are both in use (klein and qwen), so this would mean
-  pausing or deleting the qwen Space first. That needs the developer's say-so.
+- A free account may host 2 ZeroGPU Spaces. qwen was **paused on 2026-09-24** to make room.
+  **Whether a paused Space still counts against the limit is not documented.** The ZeroGPU docs
+  state only the limit. The one statement found is from Hugging Face staff in December 2023 ("In the
+  future we will probably only count the active ones so you'd only have to pause a ZeroGPU Space
+  to get one more", zero-gpu-explorers/README discussion 4), which is an intention, not current
+  policy. Unverified until a second ZeroGPU Space is actually created.
 
 **What it would answer:** whether a logged-out call is billed to an IP allowance, to nothing, or is
 refused outright; whether draining the IP allowance touches the account's 5 minutes; and what a
@@ -785,6 +794,11 @@ visitor sees when the allowance is gone.
 Written so the retention policy can be drafted from facts rather than assumptions. Every item is
 labelled **[source]** (read in the library's code), **[docs]** (Hugging Face's own documentation)
 or **[measured]** (observed here). Nothing was generated for this section.
+
+**This section describes the spike Space as it is.** Decided since (2026-09-24, decision 5 in
+`docs/studio-privacy-decisions.md`): the Space that serves Studio deletes both the uploaded and the
+generated file in the handler, immediately after generation, rather than leaving them to Gradio's
+2–3 minute cache pruning. Not built.
 
 **Everything in this doc was measured through the Python `gradio_client`, never a browser.** Every
 upload, every end-to-end timing and every file path below came from a script. Real visitors would
@@ -819,6 +833,7 @@ differs, this section says so.
 | The privacy policy | **Says nothing specific about Spaces.** It covers general logging — "information about your Use of the Services, your session (date, location), your IP address" — and retention only as "as long as necessary to deliver the Services". **Whether request contents to a Space are stored, and for how long, is not stated** | **[docs]** https://huggingface.co/privacy |
 | Log retention | The docs describe streaming build and container logs but **never state how long they are kept**. No retention period was found | **[docs]** absence; the logs endpoints are documented at https://huggingface.co/docs/hub/spaces-gpus |
 | What the Space's own log holds | **0 of 103 lines** mention a request, an upload or a filename: only model progress bars and the app's startup line | **[measured]** 2026-09-24 |
+| Where the Space runs | **In the United States.** For accounts not on a Team or Enterprise plan, "repositories are always stored in the US", and for Spaces "both Spaces's storage and runtime use the chosen region". A personal account has no region to choose, so the runtime is the US default. That last step is an inference from two sentences of the docs, not something the docs state for personal Spaces | **[docs]** https://huggingface.co/docs/hub/storage-regions (read 2026-09-24). Not measured |
 
 ### What survives a restart
 
@@ -861,13 +876,18 @@ Held until the developer asks: the failure-mode inputs (profiles, the 480p short
 lighting), other seeds for the other styles and angles, and the logged-out drain test, which needs
 the separate no-image Space planned in section 12.
 
-The Spaces `Delta247/haircut-spike-klein` and `Delta247/haircut-spike-qwen` are private and left
-running. Idle ZeroGPU Spaces cost nothing, and they sleep after 48 h. Quota left today at the end
-of the fifth cut: 267 s of 300 s (the day's quota reset before this cut).
+Quota left at the end of the fifth cut (2026-09-24): 267 s of 300 s. The day's quota had reset
+before this cut; it resets 24 h after the first GPU call of the day (section 3), so no fixed reset
+time is recorded here.
 
-**Spaces.** `haircut-spike-klein` is private, running, declares 20 s, and has no token-reading
-endpoint (removed 2026-09-24). `haircut-spike-qwen` was **paused on 2026-09-24, not deleted**, to
-free one of the two ZeroGPU slots a free account may host. A paused Space keeps its repo and
-settings and only its owner can restart it. **Every Qwen measurement in this doc stands** —
-sections 1, 2, 5 and 6 — and nothing depended on the Space still running. Neither Space is public,
-and neither will be while it takes face images (SPEC §8). It resets at about 18:47 on 2026-09-20.
+**Spaces.**
+- `Delta247/haircut-spike-klein`: private, running, declares 20 s, no token-reading endpoint
+  (removed 2026-09-24). Idle ZeroGPU Spaces cost nothing, and they sleep after 48 h.
+- `Delta247/haircut-spike-qwen`: **paused on 2026-09-24, not deleted**, meant to free one of the two
+  ZeroGPU slots a free account may host. Whether pausing does free it is not documented (section 12).
+  A paused Space keeps its repo and settings, and only its owner can restart it. **Every Qwen
+  measurement in this doc stands** (sections 1, 2, 5 and 6); nothing depended on the Space running.
+
+Neither Space is public. Under option B (`docs/studio-privacy-decisions.md`) the Space that serves
+Studio goes public only after the consent flow is built and the privacy statement is published, as
+SPEC §8 requires.
