@@ -1149,6 +1149,48 @@ and cannot spend, to measure what the failure cost. Every call and an `r3-summar
 Estimated **25–40 s of the account's 300 s** (an estimate: this is what R3 measures). The readings
 and the two refusals should cost nothing; R3 checks that too.
 
+### R3 result (run 2026-09-24, 23:27:44–23:28:38 NZST): complete, 30 s spent
+
+Run with `control.py r3`, logged in, on the developer's account. No stop. Every reading is a quota
+check requesting 300 s, refused, stating the seconds left. **Charges are whole seconds**, read as the
+drop between the readings either side.
+
+| Step | Call | Requested | Outcome | GPU held | Handler time | Seconds left after | **Charged** |
+|---|---|---|---|---|---|---|---|
+| start | reading | 300 s | refused | – | – | 267 | – |
+| 1 | burn, declared 400 | 600 s | **refused: illegal duration** | – | 0.05 s | 267 | **0 s** |
+| 2 | burn, declared 178 (reading burn) | 267 s | **refused: "267s requested vs. 267s left"** | – | 0.06 s | 267 | **0 s** |
+| 3a | ordinary burn, declared 10 | 15 s | ran | 6.00 s | 7.05 s | 260 | **7 s** |
+| 3b | ordinary burn, declared 10 | 15 s | ran | 6.01 s | 7.43 s | 253 | **7 s** |
+| 3c | ordinary burn, declared 10 | 15 s | ran | 6.01 s | 8.77 s | 244 | **9 s** |
+| 4 | burn declared 100, admitted | 150 s | ran | 6.01 s | 12.57 s | 237 | **7 s** |
+
+Handler time is the Space's own clock around the GPU call (scheduling, dispatch, the hold). **Total
+spent: 30 s** (267 → 237), inside the 25–40 s estimate. The account resets 24 h after the day's
+first GPU call; the refusal said "Try again in 21:37:30" at 23:28:38, so about 21:06 on 25 September.
+
+**What it shows (one run, one sample per test except the ordinary burns):**
+- **An illegal-duration refusal costs nothing** (step 1: 0 s). The drain's rung search is free.
+- **A burn can read the quota for free.** Step 2 stated exactly what the quota check read (267 s)
+  and cost 0 s. It is also a **second observation that a request equal to what is left is refused**
+  (267 vs 267; the first was 298 vs 298, section 3).
+- **Identical burns are not charged the same: 7, 7 and 9 s for the same ~6.0 s hold.** The runtime
+  bills 1–3 s over the hold. So the developer's caution was right: a drain cannot take one burn's
+  cost and multiply.
+- **Declaring high did not change the charge** (step 4: 7 s, inside the ordinary burns' 7–9 s). But
+  its handler time was 12.57 s against 7.05–8.77 s: about 4–5 s more wall time that was **not
+  billed**. The likeliest reading is queueing (Hugging Face's docs say shorter declared durations get
+  better queue priority), but nothing here separates the scheduler's wait from the rest, so it is
+  unexplained. For the drain it means reading burns admitted before the first reading may be slower,
+  not dearer.
+- **The charge does not follow the handler time either:** 9 s for 8.77 s, but 7 s for 12.57 s. What
+  sets the 1–3 s overhead is not measured.
+
+**Both assumptions the drain rests on held** (illegal refusals are free; an admitted high-declared
+burn costs what an ordinary burn does), on one sample each. On the account tier, at these numbers,
+an ordinary burn is **7–9 s** (mean 7.7 s over three). That is the account tier; R4 costs the IP
+tier's burns in the drain itself.
+
 **Restart times of the probe Space**, for the record: 95.3 s (first start), 122.3 s and 421.4 s
 (after re-uploads). No weights are loaded, so the spread is the platform's.
 

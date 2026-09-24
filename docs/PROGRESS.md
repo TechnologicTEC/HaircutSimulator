@@ -943,8 +943,15 @@ handoff at the top.
    - **R3 redefined and built** (`control.py r3`, logged in only, account quota, never the IP's):
      illegal-refusal cost, reading-burn check, three ordinary burns and one high-declared admitted
      burn, each bracketed by free readings; same stop rule; needs 60 s of account quota to start.
-     Estimated 25-40 s of the account's 300 s. **R3 runs before R4, not instead of it.** Both wait
-     for the reporter's go-ahead; R4 on a day this network's allowance is not needed.
+     Estimated 25-40 s of the account's 300 s. **R3 runs before R4, not instead of it.**
+   - **R3 run 2026-09-24, complete, 30 s spent** (267 → 237 s; spike doc section 12, "R3 result").
+     Illegal-duration refusal **0 s**; reading burn stated 267 s, the same as the quota check, **0 s**
+     (and a second observation that requested = left is refused); ordinary burns charged **7, 7
+     and 9 s** for the same ~6.0 s hold, so burns are not charged alike; a burn declared 100 s but
+     admitted charged **7 s**, so declaring high did not change the charge, though its handler took
+     12.57 s against 7.05-8.77 s (unbilled, unexplained, likely queueing). Both drain assumptions
+     held, one sample each. **R4 waits for the reporter's go-ahead** on a day this network's
+     allowance is not needed.
    - **Product fact, not a bug: the allowance is per IP**, so everyone on one network shares it; two
      friends on the same wifi share one day's images. Consequences for Studio (visitors arriving
      with the day spent, shared IPs at offices, cafés and mobile carriers, the reset being the
