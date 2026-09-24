@@ -1,0 +1,5 @@
+# Cloudflare Pages response headers. No camera, no microphone, no referrer sent to the Space.
+/*
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff

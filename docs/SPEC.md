@@ -43,7 +43,7 @@ This is why the product has two modes rather than one.
 Real-time camera preview. Runs entirely in the browser. No network calls, no server, no quota.
 
 - Multi-tone hair recolouring, tracking the head at any angle
-- Current hair colour detection with a correctable suggestion
+- Current hair colour detection. No suggestion in v1: the picker opens unselected (D7, D11)
 - Framing and quality guidance
 - (v2) 3D overlay styles that are *longer* than the user's current hair
 
@@ -1615,7 +1615,7 @@ target is selected — so the second block is a superset of the first rather tha
 | Pixel pipeline | Raw WebGL2 fragment shaders | D1. Not three.js — this is 2D compositing in v1 |
 | Frontend host | Cloudflare Pages or GitHub Pages | Static, free, HTTPS (required for `getUserMedia`) |
 | Studio backend | Hugging Face Space, ZeroGPU | Only free source of real GPU; quota bills the *visitor* |
-| Model | Diffusion hair transfer (Stable-Hair class) | Confirmed viable in Spike 1 |
+| Model | FLUX.2-klein-4B (Apache-2.0): instruction-based image editing, 4-step distilled, runs on ZeroGPU `large` at 1× quota | Picked in the Studio spike (`docs/spikes/studio-generation.md` §5): 3 of 3, cuts match by eye, 3.4–7.0 s of quota per image at 20 s declared. Not a hair-transfer model; the Stable-Hair class was not tested. *Amended 2026-09-24; was "Diffusion hair transfer (Stable-Hair class), confirmed viable in Spike 1".* |
 
 ZeroGPU quota, current as of writing: unauthenticated visitors 2 min/day, free accounts
 5 min/day, PRO 40 min/day. Free personal accounts may host up to 2 ZeroGPU Spaces
@@ -1626,7 +1626,9 @@ ZeroGPU quota, current as of writing: unauthenticated visitors 2 min/day, free a
 ## 7. Scope
 
 **v1** — Mirror mode with colour. Studio mode with preset cuts. Multi-angle capture.
-Colour detection with correctable suggestion.
+Colour picker with no suggestion (D11, resolved by D7). Any future suggestion must be
+correctable (D11). *Amended 2026-09-24, with the §3 Mirror bullet; both said "correctable
+suggestion", which D7 and D11 had already ruled out for v1.*
 
 **v2** — Sliders (length, curl, thickness, mess, volume), implemented as prompt weights with
 an explicit Apply, not live drag. 3D overlay styles for longer-than-current hair.
@@ -1648,7 +1650,10 @@ frame over five minutes), the still-head per-side lighting split (§4.10), windo
 (parked), and the canvas backing-store fix (below). The list follows.
 
 - Preset library scope. Blocks the `style-catalog` skill.
-- Whether Studio consistency across three angles is acceptable, or needs seed/reference pinning.
+- ~~Whether Studio consistency across three angles is acceptable, or needs seed/reference
+  pinning.~~ **Resolved 2026-09-24: judged acceptable by eye, no seed or reference pinning**
+  (`docs/spikes/studio-generation.md` §11). One person, one clip, one seed, so §3's UI caveat
+  stands.
 - Privacy: Studio sends face images off-device. Consent flow and retention policy required
   before any public deployment. See the `privacy-boundary` skill.
 

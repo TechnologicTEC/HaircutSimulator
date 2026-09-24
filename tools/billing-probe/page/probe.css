@@ -1,0 +1,8 @@
+body { font: 15px/1.45 system-ui, sans-serif; max-width: 60rem; margin: 1.5rem auto; padding: 0 1rem; }
+h1 { font-size: 1.4rem; }
+h2 { font-size: 1.05rem; margin-top: 1.5rem; }
+.buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+button { font: inherit; padding: .4rem .8rem; }
+pre { background: #f3f3f3; padding: .75rem; overflow-x: auto; white-space: pre-wrap; font-size: 13px; }
+#state { font-weight: 600; }
+.halted { color: #a00; }

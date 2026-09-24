@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The page may talk to the probe Space and nothing else. No camera, no images, no third party. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://delta247-haircut-billing-probe.hf.space; base-uri 'none'; form-action 'none'">
+<title>Billing probe</title>
+<link rel="stylesheet" href="probe.css">
+</head>
+<body>
+<h1>Billing probe</h1>
+<p>Measurement page for the Studio spike (section 12). It sends no image and uses no camera.
+  Each button is one call, except <b>Drain</b>, which asks first.</p>
+
+<section>
+  <h2>This browser</h2>
+  <pre id="browser">reading…</pre>
+</section>
+
+<section>
+  <h2>Calls</h2>
+  <div class="buttons">
+    <button id="identity">Identity (twice: without and with cookies)</button>
+    <button id="quota">Quota check (always refused)</button>
+    <button id="burn">Burn once (~6 s of GPU)</button>
+    <button id="drain">Drain to refusal…</button>
+  </div>
+  <p id="state"></p>
+</section>
+
+<section>
+  <h2>Log (this tab only; nothing is stored)</h2>
+  <div class="buttons">
+    <button id="copy">Copy log as JSON</button>
+  </div>
+  <pre id="log"></pre>
+</section>
+
+<script src="probe.js"></script>
+</body>
+</html>

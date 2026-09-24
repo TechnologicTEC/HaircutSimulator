@@ -105,7 +105,7 @@ threshold.
   **Judged by the reporter: all three angles look like him and like the same haircut, for all three
   styles.** That answers the SPEC §8 open question on three-angle consistency — **acceptable as is,
   no seed or reference pinning** — on one person and one clip, which is all the consent covers.
-  SPEC §8 still lists it as open; amending it is a separate task.
+  SPEC §8 was amended to match on 2026-09-24; §3's UI caveat stands.
 - The first identity bars were not like-for-like (real ¾ frames scored against the *front*
   reference, from the reporter's 2026-09-19 instruction). Measured since, same angle vs same angle:
   right ¾ 0.87–0.90 within the clip, and 0.69–0.70 (left) / 0.74–0.76 (right) across clips. Against
@@ -122,8 +122,14 @@ threshold.
   days apart), so **the UI should show progress, not a time estimate**. No UI work proposed or done.
 - `haircut-spike-qwen` is **paused, not deleted** (2026-09-24), meant to free one of the two ZeroGPU
   slots. **Whether a paused Space still counts against the limit is not documented** (spike doc
-  section 12: the only statement found is a 2023 staff intention). All Qwen results stay in the
-  spike doc.
+  section 12: the only statement found is a 2023 staff intention). **The account's compute usage
+  page still lists qwen as ZeroGPU hardware (paused), klein as Active, $0.00 each**, so both slots
+  are likely taken. All Qwen results stay in the spike doc.
+- **Two quota instruments, not to be mixed** (spike doc section 3): the probe reads seconds *left*;
+  the account page shows minutes *used* (0.6 of 5 when read on 2026-09-24).
+- **The quota probe is not always refused** (found in the spike log, section 3): 298 s requested was
+  **granted** at a fresh 300 s and cost 2 s; 298 vs 298 was refused. A call is admitted only when
+  requested < left. The billing probe's quota check is designed on that (section 12).
 - **Studio privacy decisions recorded** in `docs/studio-privacy-decisions.md` (not in SPEC, not
   implemented): Studio captures the three views itself, each frame is approved by the user before
   it is sent, results are download-only in v1, and the app is adults only. **Mirror's rule is
@@ -529,7 +535,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
-| Studio mode | **Spike, fifth cut; klein picked; privacy decided, copy drafted** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
+| Studio mode | **Spike, fifth cut; klein picked; privacy decided, copy drafted; billing probe built, not run** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
 visibly sharper. **The flat colour blocks are accepted, not gone.** They came back on the four
@@ -886,22 +892,25 @@ handoff at the top.
    frame).
 3. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
-4. **Studio: the no-image billing probe.** A separate public ZeroGPU Space with no image input,
-   plus a minimal static page on Cloudflare Pages that calls it from a browser, to measure whom a
-   browser call is billed to, whether CORS works from a third-party site, and what a logged-out
-   visitor gets per day. Option B rests on that billing, and it is unmeasured. **Plan proposed
-   2026-09-24, not approved, not built.** First step: find out whether the paused qwen Space still
-   holds a slot. The failure-mode inputs stay held.
-5. **Studio: SPEC amendments proposed, not applied** (2026-09-24): §6's model line (FLUX.2-klein-4B,
-   instruction-based, not Stable-Hair class), §3/§7 against D11 on the colour suggestion, and §8's
-   three-angle item. Waiting on the reporter's approval.
+4. **Studio: the no-image billing probe. BUILT, not deployed, not run** (2026-09-24,
+   `tools/billing-probe/`, spike doc section 12). A public ZeroGPU Space with no image input, plus a
+   static page on Cloudflare Pages that calls it from a browser, to measure whom a browser call is
+   billed to, whether CORS works from a third-party site, and what a logged-out visitor gets per
+   day. Option B rests on that billing, and it is unmeasured. Order: step 0 (`deploy.py create`,
+   private: is a third ZeroGPU slot granted? if refused, qwen to CPU, never deleted), then R1-R4,
+   **each approved separately by the reporter.** R2's cookie result is "this browser only". The
+   failure-mode inputs stay held.
+5. **SPEC amended (2026-09-24, approved by the reporter):** §6's model row is now FLUX.2-klein-4B
+   (instruction-based, not Stable-Hair class); §3's Mirror bullet and §7's v1 line now say no colour
+   suggestion in v1, matching D7/D11; §8's three-angle item is resolved (acceptable, no pinning;
+   §3's UI caveat stands). Each amended line carries its date and what it replaced.
 6. **Studio privacy, pre-launch** (`docs/studio-privacy-decisions.md`), none started, each needing
    the reporter's say-so:
    - checklist items 4 and 5 (self-hosted fonts and scripts; the camera-path grep), which need no
      Space and no generation;
    - decision 5's implementation for the generated image, then one generation to measure that both
      files are gone;
-   - review of the two drafts (consent + frame approval, privacy statement);
+   - review of the drafts (consent, frame approval, privacy statement);
    - promoting decisions 1–8 from the note to SPEC or an ADR;
    - still open: how "adults only" is asserted, what a rejected frame does, one flow or three, the
      privacy contact.

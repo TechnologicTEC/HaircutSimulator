@@ -113,6 +113,34 @@ Refusal texts, from `client.py`:
 Measured: the reset time given at 18:49:31 ("Try again in 23:57:42") points to 18:47:13, the
 first GPU call of the day. That confirms the reset is 24 h from first use, not a fixed clock time.
 
+### Two ways to read quota, counting from opposite ends
+
+- **The probe (this doc's instrument): seconds *left*.** A GPU call declared above what is left is
+  refused, and the refusal states "(Ns requested vs. Ms left)". Every quota figure in this doc is
+  this reading.
+- **The account page (read by the developer, 2026-09-24): minutes *used*.** It showed ZeroGPU
+  quota as **0.6 of 5 minutes used**. That is a second instrument, counting up from zero rather
+  than down from 300 s, and rounded to a tenth of a minute (6 s). **Do not mix the two** in one
+  calculation or one table. If read on the same quota day as the fifth cut's 267 s left (33 s
+  used), 0.6 min (36 s) agrees within that rounding; the page read's time was not recorded, so
+  this is a consistency check, not a second measurement.
+
+### What the probe does at a full allowance (found in the log, 2026-09-24)
+
+**The probe is not always refused.** `generated/log.jsonl`, 52 probe records:
+- 2026-09-24 21:06:10: declared 199 s (298 s requested) at the start of a fresh day. It was
+  **granted**. The next probe read 298 s left, so the granted probe **cost 2 s**.
+- 21:07:03: **298 s requested vs 298 s left: refused.** So a request **equal** to what is left is
+  refused. One observation of the equality case.
+- Requests of 315, 450 and 600 s: refused as "larger than the maximum allowed", with no numbers.
+  298 s was never refused that way. So on a free account the per-task maximum is **between 298 and
+  314 s**.
+
+Read together: a call is **admitted only when requested < left**. A probe is always refused only if
+its requested duration is **at least the whole allowance** and **no more than the per-task
+maximum**. 298 s met that for a 300 s account only once some quota had been spent. Earlier lines in
+this doc that say the probe "is always refused" are true only after the first spend of the day.
+
 ## 4. Identity score calibration
 
 ArcFace (insightface buffalo_l, local CPU) cosine against `captures/front.png`. Real frames only:
@@ -175,8 +203,9 @@ which 4–6 s was inside the GPU function. A refused probe round-trips in 1.7 s,
 latency is not the cause. The candidates are uploading and downloading two 1024 PNGs, waiting for
 a GPU slice, and moving the weights onto the granted GPU. This cut does not separate them.
 
-**GPU seconds charged**, read from the remaining-quota probe. The probe declares 298 s and is
-always refused, and a refused call spends nothing.
+**GPU seconds charged**, read from the remaining-quota probe. The probe requests 298 s and a
+refused call spends nothing. (It is refused whenever less than 300 s is left. On a fresh 300 s
+day it was once granted and cost 2 s: see section 3, "What the probe does at a full allowance".)
 
 | Span | Quota left, before → after | Charged |
 |---|---|---|
@@ -682,8 +711,8 @@ identity holds; the score is reading hair over the face, not a changed face. Tha
 
 **This answers the SPEC §8 open question** "whether Studio consistency across three angles is
 acceptable, or needs seed/reference pinning": **acceptable as is, no pinning needed**, on one
-person's judgement of one clip. SPEC §8 still lists it as open; amending it is a separate task and
-has not been done here.
+person's judgement of one clip. **SPEC §8 was amended to match on 2026-09-24**; SPEC §3's UI caveat
+on consistency stands (one person, one clip, one seed).
 
 ### The plan as written before the run
 
@@ -784,10 +813,59 @@ consent to or retain.
   future we will probably only count the active ones so you'd only have to pause a ZeroGPU Space
   to get one more", zero-gpu-explorers/README discussion 4), which is an intention, not current
   policy. Unverified until a second ZeroGPU Space is actually created.
+- **The account's compute usage page (read by the developer, 2026-09-24)** lists both Spaces with
+  ZeroGPU hardware: klein **Active**, qwen **Paused, still ZeroGPU**. Cost $0.00 for both. Pausing
+  did not change the hardware type, so **both slots are likely still taken** and a third ZeroGPU
+  Space will likely be refused. "Likely": the page shows hardware, not slot accounting. If creating
+  the probe Space is refused, qwen is switched to CPU hardware, **not deleted**, and whether that
+  frees the slot is recorded here.
 
 **What it would answer:** whether a logged-out call is billed to an IP allowance, to nothing, or is
 refused outright; whether draining the IP allowance touches the account's 5 minutes; and what a
 visitor sees when the allowance is gone.
+
+### Built (2026-09-24), not deployed, not run: `tools/billing-probe/`
+
+The plan above, plus a static page on Cloudflare Pages that calls the Space from a browser. That
+adds two questions the Python client cannot answer: **whether CORS works from a third-party site**,
+and **whether a browser call carries a quota token at all**.
+
+- `space/app.py`: three endpoints, no image input, telemetry off, nothing written or printed per
+  request. **Identity** (CPU): `user` / `ip` / `none`, plus the calling origin and the Gradio and
+  `spaces` versions. **Quota check**: always refused (below). **Burn**: declared 10 s (15 s
+  requested), holds ~6 s with no model. On identity `none` neither GPU endpoint calls the GPU.
+- `page/`: plain HTML and `fetch` against Gradio's HTTP API, no build, no dependencies. A
+  Content-Security-Policy allows connections to the probe Space only; camera and microphone are
+  disabled by header. It shows the browser and its version, and keeps its log in the tab (copied
+  only on a button press). Identity is called twice, without and with cookies. **Drain** asks
+  first, runs only on identity `ip`, and stops at the first refusal, any failure, or 40 burns.
+- `deploy.py`: one command per step. `create` makes the Space **private** and asks for ZeroGPU
+  separately, so the slot question is answered before anything is public. `free-slot` switches
+  qwen to CPU basic and re-pauses it (never deletes). `public` / `private` flip visibility.
+- `control.py`: the same identity and quota calls through the Python client, logged in and
+  logged out. The known path, as the control for the browser runs. No burn.
+
+**The quota check is always refused, and why.** Section 3 measured that a call is admitted only
+when requested < left, and that a request above the per-task maximum is refused with no numbers.
+So a check that requests **at least the caller's whole allowance** is refused at every point in a
+drain, fresh day included, because what is left never exceeds the allowance. The old probe's 298 s
+is wrong in both directions: on the developer's 300 s account it was granted on a fresh day (section
+3), and for a 120 s visitor it is far above an allowance whose per-task maximum may itself be about
+120 s, in which case every check is refused as "illegal duration" and reads nothing. The Space
+therefore picks the request **from the token on the same request**, not from the page:
+- `ip`: requests **120 s** (declared 80 s x 1.5), the documented logged-out allowance;
+- `user`: requests **300 s** (declared 200 s), the documented free-account allowance;
+- `none`: no GPU call.
+If the maximum for that caller is below the request, the refusal is "illegal duration" with no
+numbers: still refused, but unread. **What would break it:** a caller whose allowance is larger
+than documented (PRO, or a more generous logged-out tier than the docs state). The check would then
+be admitted. It returns at once (the one granted probe so far cost 2 s), says `GRANTED`, and the
+page halts.
+
+**R2's cookie result is for one browser only.** Whether a Hugging Face sign-in carries to a call
+from another site depends on the browser's third-party cookie policy, which differs between
+browsers and versions. The page prints the browser and version, and R2 is recorded as "this
+browser only", naming them.
 
 ## 13. What is retained when an image is sent (investigated 2026-09-24)
 
