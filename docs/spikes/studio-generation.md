@@ -89,8 +89,10 @@ speed cost. It is not unproven, but it is only workable with `size="xlarge"` in 
 remaining quota from 278 s to 240 s: 38 s, about 5.4 s each, for no image.
 
 Consequence for the official Qwen Space as written: it declares `duration=180`, which on `xlarge`
-is 360 s requested. That is more than a logged-out visitor's whole day (120 s) and more than a
-free account's (300 s), so neither can start a generation there.
+is 360 s requested. That is more than a free account's whole day (300 s), so a free account cannot
+start a generation there. It was also said to exceed a logged-out visitor's day (120 s); **that rests
+on the documented 2 min, which R1 showed does not describe an IP-token caller (section 12), so for a
+logged-out visitor it is unknown.**
 
 ## 3. ZeroGPU quota — documented
 
@@ -242,34 +244,45 @@ Things noted before that judgement (not measured):
 ### Pick: FLUX.2-klein-4B
 
 **klein is the pick on these numbers:** 3 of 3, every cut matching its name by eye, 7.3 s of quota
-per image on `large` (1x billing), and about 11 logged-out images a day as deployed at the time
-(30 s declared). **Superseded:** at the current 20 s setting it is 13–19 a day (section 6).
+per image on `large` (1x billing), and "about 11 logged-out images a day" as deployed at the time
+(30 s declared). **Logged-out per-day figures are now unknown** (section 6): they rested on a
+120 s allowance that R1 showed does not describe an IP-token caller (section 12).
 
 Qwen-Image-Edit-2511 is kept as a note only:
 - it needs `@spaces.GPU(size="xlarge")` set explicitly (0 of 3 without it, and the failures are billed);
 - it bills 2x;
-- it gives about 1 logged-out generation a day as deployed;
+- it gave "about 1 logged-out generation a day" on the 120 s assumption (now unknown, section 6);
 - its crop fade read as a different cut.
 
 ## 6. Generations per visitor per day
 
+**Every logged-out figure in this section is UNKNOWN (corrected 2026-09-24).** They were computed
+from the documented 2 min/day (120 s). On 24 September a quota check requesting 120 s was
+**granted** to an IP-token caller twice, from Chrome on a third-party site and from the Python client
+logged out (section 12, R1). A call is admitted only when requested < left (section 3), so that
+caller had more than 120 s left, and the documented 2 min does not describe it. How much more is not
+measured. The old numbers stay below in brackets, as the record of what was claimed; none of them
+should be quoted. The free-account column is unaffected: 267 s left was read on the account after
+both grants.
+
 This is computed from:
 - the measured charges above;
-- the documented allowances (logged out 120 s, free account 300 s);
+- the documented allowances (logged out 120 s, **now known not to apply to an IP-token caller**;
+  free account 300 s);
 - the pre-flight rule in section 3: a call is refused when its requested duration is more than the
   seconds left. Requested is the declared duration x1.5 on `large` and x2 on `xlarge`.
 
 When this section was written, klein declared 30 s (45 s requested) and Qwen declared 60 s
 (120 s requested). **klein now declares 20 s (30 s requested)**: see "Settings" below. **The klein
-rows of the next table are superseded** by the per-setting table after it: 13–19 logged-out images a
-day at 20 s. They are kept because the first cut's commits quote them.
+rows of the next table are superseded** by the per-setting table after it. They are kept because
+the first cut's commits quote them.
 
-| | Charge per image | Logged out (120 s) | Free account (300 s) |
+| | Charge per image | Logged out | Free account (300 s) |
 |---|---|---|---|
-| klein at 30 s declared (first-cut charges) | 7.3 s | **11** | **35** |
-| Qwen `xlarge` at 60 s declared | 27 s first, then about 12 s | **1** | **14** |
-| klein, if the declared duration were tight (untested when written) | 7.3 s | 16 | 41 |
-| Qwen, if the declared duration were tight (not tested) | 27 s first, then about 12 s | 8 | 23 |
+| klein at 30 s declared (first-cut charges) | 7.3 s | **unknown** [11 at 120 s] | **35** |
+| Qwen `xlarge` at 60 s declared | 27 s first, then about 12 s | **unknown** [1 at 120 s] | **14** |
+| klein, if the declared duration were tight (untested when written) | 7.3 s | **unknown** [16] | 41 |
+| Qwen, if the declared duration were tight (not tested) | 27 s first, then about 12 s | **unknown** [8] | 23 |
 
 ### Settings: which reserved GPU time each number was measured at
 
@@ -286,45 +299,49 @@ needs `declared x 1.5` seconds left on `large` (x2 on `xlarge`), and is charged 
 | Quota probes: refused, 0 s, except once: granted on a fresh 300 s day, 2 s (section 3). No reported charge includes it | 199 s (298 s) | all |
 | Upload timeouts (client side, 3 of them): 0 s | 30 s (45 s) | sections 7, 10 |
 | Per-day counts in the table above | klein 30 s, Qwen 60 s | this section |
-| Per-day counts in section 7 (13 logged out / 43 free, at a 6.0 s mean) | 30 s (45 s) | section 7 |
+| Per-day counts in section 7 (logged out unknown [13 at 120 s] / 43 free, at a 6.0 s mean) | 30 s (45 s) | section 7 |
+| Billing-probe quota checks, IP-token caller: **granted twice**, cost not measured (probably a couple of seconds each, as the one measured grant cost 2 s) | 80 s (120 s) | section 12 |
 
 **Per day, each setting at its own measured mean charge** (arithmetic, like every per-day figure
 here):
 
-| Setting | Measured charge | Logged out (120 s) | Free account (300 s) |
+| Setting | Measured charge | Logged out | Free account (300 s) |
 |---|---|---|---|
-| 30 s declared (45 s requested) | 5.55 s mean, 20 calls | **14** | **46** |
-| 20 s declared (30 s requested), 19 Sep only | 7.0 s mean, 6 calls | **13** | 39 |
-| 20 s declared, all 15 calls to date | 4.87 s mean | **19** | 56 |
-| 20 s declared, the 9 angle calls of 24 Sep | 3.4 s mean | 27 | 79 |
+| 30 s declared (45 s requested) | 5.55 s mean, 20 calls | **unknown** [14 at 120 s] | **46** |
+| 20 s declared (30 s requested), 19 Sep only | 7.0 s mean, 6 calls | **unknown** [13] | 39 |
+| 20 s declared, all 15 calls to date | 4.87 s mean | **unknown** [19] | 56 |
+| 20 s declared, the 9 angle calls of 24 Sep | 3.4 s mean | **unknown** [27] | 79 |
 
-**At 20 s, call it 13–19 logged-out images a day.** The 7.0 s mean that gives 13 comes from the six
-calls of 19 September and **includes a cold call** (10 s, the first after a restart). The nine angle
-calls of 24 September cost 3.4 s each, because the runtime reused the worker on 8 of 9, which is its
-decision and not something the app controls. The spread between 13 and 27 is worker reuse, not the
-setting.
+**Logged-out images a day at 20 s: unknown.** The old "13–19" rested on 120 s. Measured: an IP-token
+caller has more than 120 s, so it is at least that many, but how many more is not measured and is
+not guessed here. The per-image charge spread still holds: the 7.0 s mean comes from the six calls of
+19 September and **includes a cold call** (10 s, the first after a restart); the nine angle calls of
+24 September cost 3.4 s each, because the runtime reused the worker on 8 of 9, which is its decision
+and not something the app controls.
 
 20 s has now run 15 of 15, one of them cold (section 10). Still one cold sample.
 
 Caveats:
-- **The logged-out column is arithmetic, not measurement.** No logged-out generation has been run.
-- **Qwen's "1"** assumes the check admits a request exactly equal to what is left (120 vs 120). If
-  the check is strict, it is 0.
+- **The logged-out column is unknown.** No logged-out generation has been run, and the allowance it
+  was computed from does not apply (above).
+- **Qwen's old "1"** assumed the check admits a request exactly equal to what is left (120 vs 120).
+  On the account tier it does not (298 vs 298 was refused, section 3).
 - **The "tight" rows are untested.** They assume the declared duration could be cut to just above
   the cold call's GPU-held time (13.5 s for Qwen) without the runtime killing the call. Every
   generation that fails is still billed.
 
 **Can a friend without a Hugging Face account use Studio?**
-- **With klein: yes, on these numbers.** 13–19 images a day at 20 s declared (arithmetic, above).
-  Each took 8.5–34 s end to end warm, depending on the uplink that evening (sections 7 and 11).
+- **With klein: yes.** A browser on a third-party site is billed to its own network's IP allowance
+  (section 12, R1). **How many images a day: unknown**, more than the old 13–19, which rested on
+  120 s. Each took 8.5–34 s end to end warm, depending on the uplink that evening (sections 7 and 11).
   **After a restart**, restart to first image was about 100 s (section 5). **After real sleep** it
   can be much worse: the one observed wake sat in `APP_STARTING` for more than 14 minutes and never
   came up (section 8). So "about 100 s if asleep" was a restart figure, not a sleep figure.
 - **With Qwen as deployed: no.** One image a day at most, possibly none.
 
-Two unmeasured things could change the klein answer: whether a logged-out browser visitor is
-really billed per IP at 120 s, and what a call arriving with no ZeroGPU token is billed to
-(section 3).
+Of the two unmeasured things that could have changed the klein answer, one is now measured: a
+browser visitor on a third-party site **is** billed per IP (Chrome 153, one network; section 12).
+The IP allowance is not 120 s and its size is unknown. A call with no token has not been seen.
 
 ## 7. Where klein's 28 s goes (second cut, 2026-09-19)
 
@@ -371,7 +388,8 @@ from the parts, not a measurement.
 
 **Quota per image, from 12 more charges:** 6–9 s when weights moved (9 calls), and **3 s when the
 worker was reused** (3 calls). The mean is 6.0 s. At 6.0 s and klein's 45 s requested duration,
-that is 13 logged-out or 43 free-account images a day (section 6 used 7.3 s and gave 11 and 35).
+that is 43 free-account images a day (section 6 used 7.3 s and gave 35). The logged-out figure given
+here (13) rested on 120 s and is **unknown** (section 6).
 A failed upload (a client-side "write operation timed out") was charged 0 s.
 
 ## 8. Cold start: what it is, and what reduces or hides it
@@ -779,11 +797,15 @@ cannot be billed to one. What it is billed to instead is not verified. The piece
   is the runtime's own message when a token has an error).
 
 **So:** a logged-out drain from this machine should use the logged-out allowance tied to this IP,
-separate from the developer's account's 5 minutes. Two things are unverified:
-- whether a logged-out *script* call gets an IP token at all, or arrives with none and lands on the
-  "Space app has reached its GPU limit" path;
-- whether spending the IP's logged-out allowance affects the account (both share the IP, and the
-  logged-in token carries it).
+separate from the developer's account's 5 minutes. Two things were unverified:
+- whether a logged-out *script* call gets an IP token at all. **Answered 2026-09-24: it does**
+  (`identity` = `ip`, "R1 and the controls" below);
+- whether spending the IP's logged-out allowance affects the account. **Partly answered:** after
+  two granted IP-token checks the account still read 267 s, unchanged. That covers two small spends,
+  not a drain.
+
+**The documented 2 min/day does not describe an IP-token caller** (R1, below): a 120 s request was
+admitted, so that caller had more than 120 s left.
 
 **The token endpoint has been removed** from the klein Space (2026-09-24) at the developer's
 instruction. The klein Space is **private today**. SPEC §8's condition is that a consent flow and
@@ -809,10 +831,12 @@ consent to or retain.
 - It would host no weights, so cold start should be seconds, not minutes.
 
 **Quota it would use, if the drain is later approved:**
-- The identity check and the probes: **0 s**, they never reach a GPU.
-- A logged-out drain from this machine: it should stop when the logged-out allowance runs out, so
-  about **120 s of the logged-out (IP) allowance**, roughly 15–20 calls at ~6 s each, plus whatever
-  a refused call costs (0 s so far).
+- The identity check: **0 s**, it never reaches a GPU. A *refused* quota check: 0 s. **A granted
+  quota check is not free:** the one measured grant cost 2 s (section 3), and two IP-token checks
+  were granted on 24 September, cost unmeasured (R1, below).
+- A logged-out drain from this machine: it stops when the IP allowance runs out, **whose size is
+  unknown** (more than 120 s: R1). The old "about 120 s, roughly 15–20 calls" rested on the
+  documented 2 min and does not hold.
 - The developer's account: **0 s**, unless a logged-in call is made deliberately to compare. One
   logged-in probe costs 0 s; one logged-in 6 s call would cost about 6 s.
 - A free account may host 2 ZeroGPU Spaces. qwen was **paused on 2026-09-24** to make room.
@@ -857,7 +881,8 @@ consent to or retain.
   5. `public`: public, RUNNING. The page's Space address (`delta247-haircut-billing-probe.hf.space`)
      needed no change, because the rename kept the planned name.
 
-  No probe endpoint has been called yet. R1 is next and needs the page on Cloudflare Pages.
+  R1 and R2 have since been run, with Python controls: see "R1 and R2, with the Python controls"
+  below.
 
   **Consequence beyond the probe:** the Space that serves Studio under option B also needs one of
   the two slots, and any helper Space (a keep-awake target, say) cannot be a CPU Gradio Space on
@@ -868,7 +893,7 @@ consent to or retain.
 refused outright; whether draining the IP allowance touches the account's 5 minutes; and what a
 visitor sees when the allowance is gone.
 
-### Built and deployed (2026-09-24), no endpoint called yet: `tools/billing-probe/`
+### Built and deployed (2026-09-24), R1 and R2 run: `tools/billing-probe/`
 
 The plan above, plus a static page on Cloudflare Pages that calls the Space from a browser. That
 adds two questions the Python client cannot answer: **whether CORS works from a third-party site**,
@@ -889,7 +914,10 @@ and **whether a browser call carries a quota token at all**.
 - `control.py`: the same identity and quota calls through the Python client, logged in and
   logged out. The known path, as the control for the browser runs. No burn.
 
-**The quota check is always refused, and why.** Section 3 measured that a call is admitted only
+**The quota check was designed to be always refused. R1 broke that for `ip` callers** (below): the
+120 s request was granted. The design as written, kept because R1 is read against it:
+
+Section 3 measured that a call is admitted only
 when requested < left, and that a request above the per-task maximum is refused with no numbers.
 So a check that requests **at least the caller's whole allowance** is refused at every point in a
 drain, fresh day included, because what is left never exceeds the allowance. The old probe's 298 s
@@ -921,6 +949,89 @@ pointless.
 from another site depends on the browser's third-party cookie policy, which differs between
 browsers and versions. The page prints the browser and version, and R2 is recorded as "this
 browser only", naming them.
+
+### R1 and R2, with the Python controls (run 2026-09-24)
+
+**Setup.** The page was deployed by the developer through Cloudflare's dashboard and served from a
+`*.workers.dev` address on his Cloudflare account; every call's `origin` field shows that address,
+so every call was cross-site. **Browser: Google Chrome 153.0.8010.53, Windows** (the page's
+`fullVersionList`). Network: the developer's home connection. Times are NZST.
+
+| # | When | Path | Call | Credentials | Result |
+|---|---|---|---|---|---|
+| R1 | 22:51 | Chrome, incognito, not signed in | identity | omit | **`ip`**, `token_error` false; 1198 ms; Gradio 6.28.0, `spaces` 0.51.3 |
+| R1 | 22:51 | same | identity | include | **fetch failed** ("TypeError: Failed to fetch"), 198 ms |
+| R1 | 22:51 | same | quota check | omit | identity `ip`, requested 120 s (declared 80): **GRANTED**. The page halted |
+| R2 | 22:52 | Chrome, normal window, signed in to Hugging Face | identity | omit | **`ip`**, `token_error` false; 1080 ms |
+| R2 | 22:52 | same | identity | include | **fetch failed**, 199 ms |
+| control | 22:56 | Python client, token | identity | n/a | **`user`** |
+| control | 22:56 | Python client, no token | identity | n/a | **`ip`** |
+| control | 22:56 | Python client, token | quota check | n/a | refused: **"(300s requested vs. 267s left)"**, tier "free ZeroGPU" |
+| control | 22:56 | Python client, no token | quota check | n/a | requested 120 s: **GRANTED** |
+| control | 22:56 | Python client, token | quota check | n/a | refused: **"(300s requested vs. 267s left)"**, again |
+| check | 22:57 | `curl`, CORS preflight from the page's origin | `OPTIONS` on `/gradio_api/call/identity` | n/a | 200; `access-control-allow-origin` = the page's origin; `allow-methods: POST`; `allow-headers: content-type`; **no `access-control-allow-credentials`** |
+
+**What the controls rule out.**
+- **A broken endpoint.** `identity` returns `user` with a token and `ip` without, from the same
+  machine, so it discriminates. The browser's `ip` is a real reading, not a default.
+- **A wrong duration factor.** The logged-in refusal prints "300s requested" for 200 s declared, so
+  this Space multiplies by 1.5 as klein does. R1's check really did request 120 s, not 80 s.
+- **A browser-only effect.** The logged-out Python call was granted too.
+- **Spending from the account.** The account read 267 s before and after both grants: the same
+  figure as at the end of the fifth cut. The grants came out of the IP allowance.
+
+**Conclusions (the developer's, 2026-09-24, checked against the controls):**
+1. **A browser call from a third-party site carries an IP token, so a visitor is billed to their own
+   network.** Option B's assumption holds, **for this origin, this browser (Chrome 153.0.8010.53 on
+   Windows) and this network.** Other browsers, networks and countries are untested.
+2. **`credentials: include` fails at CORS, so a visitor's Hugging Face sign-in cannot reach the
+   Space from our site.** The preflight shows why: the Space (Gradio and Hugging Face's front end,
+   not our code) echoes the origin but sends no `Access-Control-Allow-Credentials`, and a browser
+   refuses a credentialed response without it. **R2 did not test what it was meant to test.** It
+   never got as far as a third-party cookie policy, because the request was refused before any cookie
+   could matter. So R2's reading is **"this browser only" (Chrome 153.0.8010.53, Windows), and says
+   only that a signed-in visitor using a plain cross-site `fetch` is billed as `ip`.** Everyone
+   calling from our site is billed as an IP. Carrying a sign-in would need Hugging Face OAuth, which
+   nothing has planned.
+3. **The IP allowance is more than 120 s,** so the documented "logged out 2 min/day" does not
+   describe an IP-token caller. This follows from the admission rule measured on the account tier
+   (admitted only when requested < left). If the IP tier admitted a request equal to what is left,
+   it would be "at least 120 s". Its size is **unknown**. Every per-day figure that rested on 120 s
+   is marked unknown (sections 5, 6, 7 and this one).
+
+**Granted checks are not free.** Two IP-token quota checks were granted (R1 and the logged-out
+control). Their cost was not measured; going by the one measured grant (2 s, section 3), each
+probably spent a couple of seconds of the home IP's allowance. The quota check's "0 s" holds only
+when it is refused.
+
+### How the probe could read an IP caller's remaining seconds (not built)
+
+Asking for the documented allowance no longer guarantees a refusal, so the design has to change
+before R3 or R4. Measured so far: a request **above the per-task maximum** is refused as "illegal
+duration", with no numbers and, as far as the account tier shows, no cost. A request **at or above
+what is left, but within the maximum**, is refused with "Ms left". A request **below what is left**
+is granted and costs a couple of seconds. The IP tier's maximum and its allowance are both unknown.
+
+- **Search downwards from above the maximum.** Request, say, 600 s, then step down (450, 300,
+  240, 180, 150). Each "illegal duration" is a refusal that spends nothing. The first answer that
+  is not "illegal" is either a refusal with "Ms left", which is the reading wanted and also bounds the
+  maximum, or a grant, which says left is above that request and costs a couple of seconds. It needs
+  the request chosen by the caller for this search, not by the Space from the token, so it would be
+  a separate, explicitly named endpoint. **It fails when the allowance exceeds the maximum** (as on
+  the account tier's fresh day, section 3): then every legal request is below what is left and is
+  granted. That case cannot be read without spending.
+- **Read it after spending.** Once some of the allowance has gone, left is below the maximum and
+  the search above reads it. The drain itself does this: after the first burns, a check at the
+  bound the search found is refused with numbers.
+- **Count the drain instead of reading it.** Burn until refused and sum what was held. That gives
+  the allowance to within the per-call rounding, without any check, but only by spending all of it,
+  which is R4's cost for the whole home IP.
+- **Read "Try again in".** Every "exceeded" refusal gives the reset time, which dates the IP's first
+  spend of the day. It says when, not how much.
+
+The page's drain text ("about 120 s", a 40-burn cap sized as 240 s) and the Space's `ALLOWANCE_S`
+for `ip` both rest on 120 s. **They must be revised before R3 or R4 runs.** Neither has been changed
+yet.
 
 ## 13. What is retained when an image is sent (investigated 2026-09-24)
 

@@ -176,7 +176,8 @@ threshold.
   which proves the file is unreachable, not that it was erased. Relabelled in the claims tables.
 - **The `gpu-budget` skill is updated (2026-09-24)** on three stale points: a page-load warmup ping
   cannot hide a >14-minute wake, so the daily keep-awake ping is the main defence; three angles
-  cost 10–21 s of a logged-out 120 s, measured; the client-side result cache is in memory only.
+  cost 10–21 s, measured (what share of a visitor's day is unknown: the IP allowance is more than
+  120 s, below); the client-side result cache is in memory only.
 - **Pre-launch checklist still open:** self-hosted models and fonts (unchecked), and the camera-path
   grep for the forbidden list (never run). Both can be done without the Space or any generation.
 - **The token-reading endpoint has been removed** from the klein Space. The Space is private today.
@@ -539,7 +540,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
-| Studio mode | **Spike, fifth cut; klein picked; privacy decided, copy drafted; billing probe deployed and public, not yet called** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
+| Studio mode | **Spike, fifth cut; klein picked; privacy decided, copy drafted; billing probe: R1/R2 run, visitors billed by IP (Chrome 153), IP allowance > 120 s, size unknown** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
 visibly sharper. **The flat colour blocks are accepted, not gone.** They came back on the four
@@ -896,7 +897,7 @@ handoff at the top.
    frame).
 3. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
-4. **Studio: the no-image billing probe. Deployed and public, no endpoint called yet** (2026-09-24,
+4. **Studio: the no-image billing probe. R1 and R2 run, with Python controls; R3 and R4 held** (2026-09-24,
    `tools/billing-probe/`, spike doc section 12). A public ZeroGPU Space with no image input, plus a
    static page on Cloudflare Pages that calls it from a browser, to measure whom a browser call is
    billed to, whether CORS works from a third-party site, and what a logged-out visitor gets per
@@ -909,7 +910,25 @@ handoff at the top.
    file input), telemetry off checked three ways and `/config` reporting `analytics_enabled: False`
    before and after going public, and **public since 2026-09-24**. No endpoint called yet. **Next:
    the reporter deploys `tools/billing-probe/page/` to Cloudflare Pages, then R1 and R2 only, then
-   stop.** R3 and R4 each need separate approval. R2's cookie result is "this browser only".
+   stop.** **Done 2026-09-24** (spike doc section 12, "R1 and R2, with the Python controls"):
+   - **A browser call from a third-party site carries an IP token**: visitors are billed to their
+     own network. Option B's assumption holds for this origin, Chrome 153.0.8010.53 on Windows,
+     and this network. Controls: `identity` gives `user` with a token and `ip` without, so the
+     endpoint discriminates.
+   - **`credentials: include` fails at CORS** (the Space sends no
+     `Access-Control-Allow-Credentials`), so a visitor's Hugging Face sign-in never reaches the
+     Space from our site. R2 did not test what it was meant to; recorded as "this browser only".
+     Everyone is billed as an IP. `gpu-budget`'s "sign in to raise the limit" is corrected: it
+     would need HF OAuth, which nothing has planned.
+   - **The IP allowance is more than 120 s**: a 120 s quota check was granted twice (browser and
+     Python, logged out; the logged-in control confirms the 1.5 factor, so it really was 120 s).
+     The documented 2 min does not describe an IP-token caller. **Every per-day figure that
+     rested on 120 s is marked unknown.** The account read 267 s before and after, unchanged.
+   - **Granted checks are not free**: each probably spent a couple of seconds of the home IP's
+     allowance (unmeasured).
+   - **Before R3 or R4:** the quota check has to be redesigned to read an IP caller's seconds
+     (options in the spike doc, not built), and the page's drain text and 40-burn cap, and the
+     Space's `ALLOWANCE_S`, rest on 120 s and must be revised. R3 and R4 each need separate approval. R2's cookie result is "this browser only".
    **R4 drains the logged-out allowance for the reporter's whole home IP: anyone else on that
    network is affected for 24 hours.** If R1 shows a browser call carries no quota token, option B
    is sunk and R3/R4 are pointless. The failure-mode inputs stay held.

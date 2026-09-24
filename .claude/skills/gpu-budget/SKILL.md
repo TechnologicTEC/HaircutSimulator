@@ -9,14 +9,19 @@ Studio mode runs on Hugging Face ZeroGPU. The quota is small, and it bills the *
 not the project owner. That is good — a reviewer trying the demo spends their own allowance,
 not yours — but it means every visitor arrives with only a few minutes.
 
-Current quotas: unauthenticated 2 min/day, free account 5 min/day, PRO 40 min/day. Free
+Documented quotas: unauthenticated 2 min/day, free account 5 min/day, PRO 40 min/day. **Our
+visitors are billed by IP, and the IP allowance is not 2 min:** from our site a browser call
+carries an IP token (never the visitor's sign-in, see "Quota exhausted" below), and a 120 s
+request was admitted for one, so it has more than 120 s. How much more is **unknown** (spike doc
+section 12, measured 2026-09-24 in Chrome 153 on one network). Do not size anything on 2 min. Free
 personal accounts may host up to 2 ZeroGPU Spaces. **A paused ZeroGPU Space still holds its
 slot, and a free account can neither move it to CPU nor host any Gradio Space on CPU**
 (measured 2026-09-24, spike doc section 12: all three refused with 402). So on a free account,
 every Gradio Space, helpers included, takes one of the two ZeroGPU slots. Spaces sleep after 48h
 idle. Verify these before relying on them; they change.
 
-At realistic generation times that is roughly a handful of images per visitor per day.
+How many images that is per visitor per day is **unknown** until the IP allowance is measured;
+at 3.4–7.0 s per image it is more than the 13–19 the documented 2 min would give.
 
 ## The default to resist
 
@@ -47,10 +52,11 @@ both. The only way a result reaches disk is the user's own download (v1 is downl
 retry loop can drain a quota in seconds and the user never sees why.
 
 **Multi-angle costs three generations.** Measured on klein at 20 s declared: 3.4–7.0 s of
-quota per image, so front, left ¾ and right ¾ together cost **about 10–21 s of an
-unauthenticated visitor's 120 s** a day (spike doc, sections 6 and 11; the low end is when
-the runtime reuses the worker, which the app does not control). That is a sixth of the day at
-worst, not most of it, but it is still three generations for one press. Make the cost visible
+quota per image, so front, left ¾ and right ¾ together cost **about 10–21 s** (spike doc,
+sections 6 and 11; the low end is when the runtime reuses the worker, which the app does not
+control). What fraction of a visitor's day that is is **unknown**, because the IP allowance is
+more than the documented 120 s by an unmeasured amount (it was once put at "a sixth of the day
+at worst" on 120 s; that no longer holds). It is still three generations for one press. Make the cost visible
 before they commit, and consider making the extra angles opt-in rather than default. **The
 pre-flight check is stricter than the charge:** each call needs its requested duration (20 s
 declared × 1.5 = 30 s) left before it is admitted, so a visitor can be refused with quota
@@ -73,9 +79,13 @@ screen:
   the same file varied 8.5–34 s with the uplink alone. A reviewer who hits a cold start with no
   explanation closes the tab.
 - **Queue.** ZeroGPU queues, and remaining quota affects priority. Show position if available.
-- **Quota exhausted.** Explain what happened, when it resets (24h from first use, not
-  midnight), and that signing in to Hugging Face raises the limit. Do not present this as a
-  failure of the app.
+- **Quota exhausted.** Explain what happened and when it resets (24h from first use, not
+  midnight). Do not present this as a failure of the app. **Do not tell visitors that signing in
+  to Hugging Face raises the limit: from our site it does not.** A cross-site call with cookies
+  fails at CORS (the Space sends no `Access-Control-Allow-Credentials`), so a signed-in visitor is
+  still billed as their IP (spike doc section 12, Chrome 153). Carrying a sign-in would need
+  Hugging Face OAuth, which nothing has planned. Also say the allowance is shared by everyone on
+  the visitor's network: it is tied to the IP, not the person.
 - **Generation failed.** Distinguish from quota. Offer a chosen retry.
 
 Mirror mode remains fully available in all of these. It costs nothing and has no quota. When
