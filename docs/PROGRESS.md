@@ -113,6 +113,14 @@ threshold.
   days apart), so **the UI should show progress, not a time estimate**. No UI work proposed or done.
 - `haircut-spike-qwen` is **paused, not deleted** (2026-09-24), freeing one ZeroGPU slot. All Qwen
   results stay in the spike doc.
+- **Studio privacy decisions recorded** in `docs/studio-privacy-decisions.md` (not in SPEC, not
+  implemented): Studio captures the three views itself, each frame is approved by the user before
+  it is sent, results are download-only in v1, and the app is adults only. **Mirror's rule is
+  untouched, and Studio's capture path must not reuse Mirror's frames** — the two paths stay
+  separate in the code.
+- The 2026-09-24 retention investigation (what the Space and the client write to disk, and for how
+  long) was reported in conversation only and is **not yet in any doc**; the retention policy needs
+  it written down first.
 - **The token-reading endpoint has been removed** from the klein Space. It stays private: SPEC §8
   blocks public deployment of anything taking face images. A separate public Space with no image
   input is planned (not built) to answer whose quota a logged-out call uses (section 12).

@@ -11,6 +11,8 @@ image input to answer it (section 12). The failure-mode inputs and
 the logged-out drain test have **not** been run.
 
 This is measurement, not architecture. No decision in `docs/SPEC.md` is proposed or amended here.
+Privacy decisions the reporter has taken about Studio's capture, approval and download flow are in
+`docs/studio-privacy-decisions.md`, also outside SPEC.
 
 Tools: `tools/studio-spike/` (`space/` is the Space, `run.py` drives it, `identity.py` scores it,
 `hair_length.py` measures length, `sheet.py` builds labelled sheets, `prep_inputs.py` cuts
