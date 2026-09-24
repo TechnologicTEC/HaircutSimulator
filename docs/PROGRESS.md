@@ -93,15 +93,26 @@ threshold.
   doc note only; no UI or code has changed. Curtains wording work has stopped. No wording reached
   the earlobe: cm's 0.78–0.88 is below it (bigger = lower).
 - **Three angles, run 2026-09-24 (spike doc section 11): 9 of 9, 31 s of quota, 3.4 s per image.**
-  Within each style the three angles look like the same haircut (Claude's reading, unjudged).
-  Every image scores below its angle's identity bar: buzz and crop fade by 0.05–0.14, Long curtains
-  by 0.18–0.23 (0.49–0.50 at the three-quarters against bars of 0.67 / 0.73). Length is not
-  comparable across angles: a turned head puts the back of the hair lower in frame.
+  **Judged by the reporter: all three angles look like him and like the same haircut, for all three
+  styles.** That answers the SPEC §8 open question on three-angle consistency — **acceptable as is,
+  no seed or reference pinning** — on one person and one clip, which is all the consent covers.
+  SPEC §8 still lists it as open; amending it is a separate task.
+- The first identity bars were not like-for-like (real ¾ frames scored against the *front*
+  reference, from the reporter's 2026-09-19 instruction). Measured since, same angle vs same angle:
+  right ¾ 0.87–0.90 within the clip, and 0.69–0.70 (left) / 0.74–0.76 (right) across clips. Against
+  those, buzz and crop fade clear the cross-clip bar at both ¾ angles; Long curtains is at it on the
+  left and below on the right. Length is not comparable across angles.
 - **End to end was 8.5–12.8 s on 24 Sep**, against 28–34 s on 19 Sep. The difference is the
   reporter's upload speed that evening, not the model or the Space.
 - **A wake from real sleep is much worse than a restart:** after 5 days idle, a request woke the
   Space but it sat in APP_STARTING for over 14 minutes and never reached RUNNING; a redeploy fixed
-  it in 233 s. One observation, outcome unknown.
+  it in 233 s. One observation, outcome unknown, and it needs a second. It undermines hiding cold
+  start with a page-load wake; **the daily keep-awake ping is now the main defence, and is still
+  untested.**
+- End-to-end times vary with the reporter's uplink (28–34 s vs 8.5–12.8 s for the same file five
+  days apart), so **the UI should show progress, not a time estimate**. No UI work proposed or done.
+- `haircut-spike-qwen` is **paused, not deleted** (2026-09-24), freeing one ZeroGPU slot. All Qwen
+  results stay in the spike doc.
 - **The token-reading endpoint has been removed** from the klein Space. It stays private: SPEC §8
   blocks public deployment of anything taking face images. A separate public Space with no image
   input is planned (not built) to answer whose quota a logged-out call uses (section 12).
@@ -817,8 +828,8 @@ handoff at the top.
    frame).
 3. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
-4. **Studio spike: the reporter judges the three-angle sheet** (spike doc section 11), and decides
-   on the separate no-image Space for the drain question (section 12). The drain test stays held.
+4. **Studio spike: the reporter decides on the separate no-image Space** for the drain question
+   (spike doc section 12). Not built. The drain test stays held, as do the failure-mode inputs.
 
 **Parked or dropped, so they are not picked up by accident:** the extension bound is dropped.
 Window tracking is parked. The still-head per-side lighting split is open but not scheduled.

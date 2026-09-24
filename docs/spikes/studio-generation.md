@@ -5,8 +5,9 @@ survey; how ZeroGPU actually behaves; 3 generations per model on one front photo
 developer; where klein's wait goes (section 7); cold-start options (section 8); identity spread
 over six seeds (section 9); prompt wording for length, six seeds per wording, judged by the
 worst result (section 10); the curtains decision (section 10); a plan for the three-angle set
-(section 11, **run**: 9 of 9, 31 s); whose quota the drain test would use, and a plan for a
-separate public Space with no image input to answer it (section 12). The failure-mode inputs and
+(section 11, **run**: 9 of 9, 31 s, judged by the developer, with like-for-like same-angle
+baselines); whose quota the drain test would use, and a plan for a separate public Space with no
+image input to answer it (section 12). The failure-mode inputs and
 the logged-out drain test have **not** been run.
 
 This is measurement, not architecture. No decision in `docs/SPEC.md` is proposed or amended here.
@@ -353,8 +354,8 @@ options below were measured against restarts, so they understate the problem thi
 | Option | Numbers | Status |
 |---|---|---|
 | `preload_from_hub` (weights baked into the image at build time) | In-app load 34–45 s → **4.7 s**, but restart to RUNNING **101.0 s and 111.5 s**, against 59.4 and 68.8 s without. Build time 86 s → 276 s | **Measured: worse.** Pulling a 16 GB larger image costs more than the download it saves. Reverted |
-| Hide it: wake the Space when the page loads, so the start overlaps with the visitor using Mirror | 59–69 s to RUNNING, measured. Hidden in full if the visitor spends that long before asking Studio for an image | Documented behaviour ("anyone visiting your Space will restart it"). Not tested: whether a plain HTTP request to the Space URL, rather than opening the Space page, wakes it |
-| Keep it from sleeping: any request within 48 h resets the idle timer | The documented timer is 48 h. A request once a day would mean visitors never meet a sleep. It uses no GPU quota: a non-GPU endpoint such as `/boot` spends nothing | Documented timer; the ping itself is not tested. Restarts that Hugging Face triggers for its own reasons would still happen, at an unknown rate |
+| Hide it: wake the Space when the page loads, so the start overlaps with the visitor using Mirror | 59–69 s to RUNNING **on a restart**. But the one real wake from sleep ran past 14 minutes and never came up (above) | **Undermined by that observation.** A request does wake a sleeping Space, but if waking can take minutes, a page-load ping cannot hide it: the visitor reaches Studio long before the Space is ready. One observation; it needs a second before this option is written off |
+| Keep it from sleeping: any request within 48 h resets the idle timer | The documented timer is 48 h. A request once a day would mean visitors never meet a sleep at all. It uses no GPU quota: a non-GPU endpoint such as `/boot` spends nothing | **Now the main defence**, since hiding a wake-up is unreliable. **Still untested:** neither the ping nor its effect on the timer has been tried. Restarts Hugging Face triggers for its own reasons would still happen, at an unknown rate |
 | Smaller weights (an fp8 klein-4B) | The download is most of the 34–45 s in-app load, so a checkpoint half the size should roughly halve that part | Not tested. No fp8 klein-4B was found in the Hub listing (fp8 exists for klein-9B) |
 | Paid options (replicas, persistent storage, never-sleep hardware) | — | Excluded: the project constraint is zero cost. Persistent storage is also documented as no longer available |
 
@@ -578,6 +579,11 @@ The difference is the upload: the same 930 KB input that took 15–27 s to uploa
 about 3 s tonight. Section 7's breakdown was measured on a congested evening; the link, not the
 model or the Space, is what changed.
 
+**This is network variation on the developer's uplink, and it is large: the same file, the same
+Space and the same model gave 28–34 s and 8.5–12.8 s five days apart.** A visitor's wait cannot be
+predicted from these numbers. **The UI should show progress, not a time estimate.** (Recorded here
+as a measurement consequence; no UI work is proposed or done.)
+
 | Style | Angle | Length | id(front) | Bar for that angle | id(same angle) |
 |---|---|---|---|---|---|
 | buzz | front | 0.15 | 0.81 | 0.94 | 0.84 |
@@ -594,10 +600,17 @@ model or the Space, is what changed.
 at that angle scores against the same reference. `id(same angle)` is against that angle's own input
 frame, where real neighbouring frames reach 0.95–0.98.
 
-**Every generated image scores below its angle's bar.** The shortfall is small for buzz and crop
-fade (0.05–0.14 below) and large for Long curtains (0.18 at the front, 0.18 and 0.23 at the
-three-quarters, landing at 0.49–0.50 against bars of 0.67 and 0.73). That matches section 9: long
-hair over the face lowers the score. Whether it also looks less like him is the developer's call.
+**The bars in the table above are not like-for-like, and the comparison they invite is wrong.**
+0.94, 0.67 and 0.73 are real frames scored **against the front reference**, while `id(same angle)`
+scores a generated image **against a real frame at its own angle**. Comparing the two mixes a
+turn-of-the-head penalty into one side only. The instruction to use those bars came from the
+developer (2026-09-19, "compare identity for each angle against my real photo from the same
+angle... front 0.94, three-quarters 0.67–0.73"); the mismatch is that instruction's, and it was
+followed without being caught here. The like-for-like bars are measured below, and the
+three-quarter results are restated against them.
+
+**Corrected reading:** with a real same-angle bar, buzz and crop fade are at or above it at both
+three-quarters, and only Long curtains falls below. See "Same-angle baselines" next.
 
 **Consistency across the three angles (Claude's reading, for the developer to confirm):** within
 each style the three angles look like the same haircut. Buzz is short and even at all three angles.
@@ -612,7 +625,55 @@ Compare lengths within an angle, not across angles.
 
 **Images (local only):** `tools/studio-spike/generated/angles-sheet.jpg`, built by `sheet.py angles`.
 One row per style, one column per angle, the input frames in the top row, and every tile labelled
-with its length and both identity scores.
+with its length and both identity scores. The sheet prints the old front-reference bars; read them
+with the correction above.
+
+### Same-angle baselines: real photo vs real photo, same angle (2026-09-24)
+
+Measured locally on CPU, no GPU and no quota. Head yaw comes from insightface, so the frames are
+matched by angle rather than by eye: the inputs are yaw −51.7° (left three-quarter) and +53.6°
+(right three-quarter).
+
+| Baseline | Yaw | Score vs the input frame |
+|---|---|---|
+| **Same clip, well separated** — motion frames 124 / 126 / 128 vs the right input (frame 56), ~70 frames and a full head turn apart | +61 / +57 / +52 | **0.87 / 0.90 / 0.89** |
+| Same clip, left three-quarter | — | **Not available.** The clip turns left once only, so every other left-¾ frame is adjacent to the input |
+| **Different clip** — `dark-blonde` frames 41 / 43 / 45 vs the left input | −48 / −52 / −57 | **0.69 / 0.70 / 0.70** |
+| **Different clip** — `dark-blonde` frames 140 / 142 / 144 vs the right input | +51 / +55 / +59 | **0.74 / 0.75 / 0.76** |
+| For scale: `dark-blonde` frame 0 vs `captures/front.png`, both front | −2 | 0.81 |
+| Neighbouring frames (n±1, n±2), same capture | — | 0.95–0.98 |
+
+The different-clip rows are a different day, different lighting **and a different, shorter
+haircut**, so they carry a real-world change of appearance as well as the angle. They are the
+closest thing available to "another photo of him at this angle". The same-clip row is a cleaner
+angle-only baseline but exists for the right side only.
+
+**Three-quarter results restated against these bars:**
+
+| Style | Left ¾ vs its input | Left bar (different clip) | Right ¾ vs its input | Right bars (same clip / different clip) |
+|---|---|---|---|---|
+| buzz | 0.80 | 0.69–0.70 | 0.77 | 0.87–0.90 / 0.74–0.76 |
+| crop fade | 0.86 | 0.69–0.70 | 0.79 | 0.87–0.90 / 0.74–0.76 |
+| Long curtains | 0.71 | 0.69–0.70 | 0.66 | 0.87–0.90 / 0.74–0.76 |
+
+- **buzz and crop fade clear the different-clip bar at both three-quarters** (0.77–0.86 against
+  0.69–0.76): as recognisable as a real photo of him at that angle taken on another day.
+- **They sit below the same-clip right bar** (0.87–0.90), which holds lighting, day and haircut
+  fixed and so is the stricter test.
+- **Long curtains is at the different-clip bar on the left (0.71 against 0.69–0.70) and below it on
+  the right (0.66 against 0.74–0.76).**
+- For scale at the front: a real cross-clip front pair scores 0.81, and the generated fronts score
+  0.81 (buzz) and 0.85 (crop fade) against their own input. Long curtains scores 0.72.
+
+**Developer's judgement of the sheet (2026-09-24): all three angles look like him, and look like
+the same haircut, for all three styles.** Where the scores sit below a bar, his eye says the
+identity holds; the score is reading hair over the face, not a changed face. That judgement is on
+**one person and one clip**, which is all the consent covers.
+
+**This answers the SPEC §8 open question** "whether Studio consistency across three angles is
+acceptable, or needs seed/reference pinning": **acceptable as is, no pinning needed**, on one
+person's judgement of one clip. SPEC §8 still lists it as open; amending it is a separate task and
+has not been done here.
 
 **Quota planned at 20 s declared (30 s requested per call):** expected 9 x 5.5–7.0 s = 50–63 s,
 worst case 9 x 10 s = 90 s. **Actual: 31 s.**
@@ -725,6 +786,10 @@ the separate no-image Space planned in section 12.
 The Spaces `Delta247/haircut-spike-klein` and `Delta247/haircut-spike-qwen` are private and left
 running. Idle ZeroGPU Spaces cost nothing, and they sleep after 48 h. Quota left today at the end
 of the fifth cut: 267 s of 300 s (the day's quota reset before this cut).
-The klein Space declares 20 s, is private, and has no token-reading endpoint: it was removed on
-2026-09-24. The qwen Space is asleep. Neither is public, and neither will be while it takes face
-images (SPEC §8). It resets at about 18:47 on 2026-09-20.
+
+**Spaces.** `haircut-spike-klein` is private, running, declares 20 s, and has no token-reading
+endpoint (removed 2026-09-24). `haircut-spike-qwen` was **paused on 2026-09-24, not deleted**, to
+free one of the two ZeroGPU slots a free account may host. A paused Space keeps its repo and
+settings and only its owner can restart it. **Every Qwen measurement in this doc stands** —
+sections 1, 2, 5 and 6 — and nothing depended on the Space still running. Neither Space is public,
+and neither will be while it takes face images (SPEC §8). It resets at about 18:47 on 2026-09-20.
