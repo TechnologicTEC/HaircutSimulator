@@ -13,7 +13,8 @@
 #   quota_check  Reads the seconds left without spending them, for an account caller only. For an
 #                IP caller it makes no GPU call (see below).
 #   burn         Holds a GPU for ~6 s with no model loaded, so the drain costs what klein costs.
-#                A refused burn states the seconds left, which is how the drain reads its remainder.
+#                Takes a declared duration (10-400 s). A burn refused for asking more than is left
+#                states the seconds left, which is how the drain and R3 read quota.
 
 import os
 
@@ -57,8 +58,15 @@ import spaces
 ALLOWANCE_S = {"user": 300}
 DURATION_FACTOR = 1.5  # `large`, spaces 0.51.3 configs.json
 
-# The burn: declared 10 s (15 s requested), held ~6 s, about klein's measured charge per image.
+# The burn: held ~6 s, about klein's measured charge per image, whatever duration it declares.
+# The declared duration only decides admission (section 6: it "changes the pre-flight check, not
+# the charge"), so a burn can double as a free reading: declared high, it is either admitted and
+# is an ordinary burn, or refused because it asks for more than is left, and the refusal states
+# the seconds left. Declared 10 s (15 s requested) is the ordinary burn. 400 s (600 s requested) is
+# above every per-task maximum seen (free account: 298-314 s requested), so the top of the range
+# is always refused as an illegal duration, which costs nothing.
 BURN_DECLARED_S = 10
+BURN_DECLARED_MAX_S = 400
 BURN_HOLD_S = 6.0
 
 
@@ -143,22 +151,29 @@ def quota_check(request: gr.Request):
                     "It returned at once; halt and report."}
 
 
-@spaces.GPU(duration=BURN_DECLARED_S)
-def _burn_gpu():
+@spaces.GPU(duration=lambda declared_s: declared_s)
+def _burn_gpu(declared_s: int):
     t = time.time()
     time.sleep(BURN_HOLD_S)
     return round(time.time() - t, 2)
 
 
-def burn(request: gr.Request):
+def burn(declared_s: float, request: gr.Request):
     who, _ = _classify(request)
-    rec = {"identity": who, "origin": _origin(request), "declared_s": BURN_DECLARED_S,
-           "requested_s": round(BURN_DECLARED_S * DURATION_FACTOR)}
+    rec = {"identity": who, "origin": _origin(request)}
+    try:
+        declared = int(declared_s)
+    except (TypeError, ValueError):
+        declared = None
+    if declared is None or not BURN_DECLARED_S <= declared <= BURN_DECLARED_MAX_S:
+        return {**rec, "outcome": "bad-request",
+                "note": f"declared_s must be {BURN_DECLARED_S}-{BURN_DECLARED_MAX_S}"}
+    rec.update(declared_s=declared, requested_s=round(declared * DURATION_FACTOR))
     if who == "none":
         return {**rec, "outcome": "not-attempted-no-token"}
     t = time.time()
     try:
-        held = _burn_gpu()
+        held = _burn_gpu(declared)
     except Exception as e:
         return {**rec, "handler_s": round(time.time() - t, 2), **_parse_refusal(str(e))}
     return {**rec, "outcome": "ran", "held_s": held, "handler_s": round(time.time() - t, 2)}
@@ -169,6 +184,7 @@ with gr.Blocks(title="billing probe") as demo:
     out = gr.JSON()
     gr.Button("identity").click(identity, None, out, api_name="identity")
     gr.Button("quota check (account callers only)").click(quota_check, None, out, api_name="quota_check")
-    gr.Button("burn ~6 s of GPU").click(burn, None, out, api_name="burn")
+    declared = gr.Number(value=BURN_DECLARED_S, precision=0, label="burn: declared seconds (10-400)")
+    gr.Button("burn ~6 s of GPU").click(burn, declared, out, api_name="burn")
 
 demo.queue(default_concurrency_limit=1).launch()

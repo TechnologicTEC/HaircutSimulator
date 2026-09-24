@@ -1058,16 +1058,99 @@ page needs re-deploying.
   billed to something far more generous than any free tier, or somewhere unexpected; either way the
   page halts rather than keep spending.
 
-**What the drain can and cannot make exact.** The allowance is **the sum of what each burn was
-charged, plus the seconds left at the refusal.** The remainder is read exactly from the refusal.
-The per-burn *charge* is not observed on the IP tier: the page records the GPU time held inside the
-function (~6 s), but the runtime also bills time outside it (on klein, charges ran above the
-function's own time, section 5). With no weights to move the gap should be small, but it is
-unmeasured on this Space. So R4 gives **N burns and a remainder exactly, and the allowance to
-within the per-burn overhead**, unless that charge is calibrated. It can be calibrated without
-touching the IP allowance: a logged-in burn between two refused 300 s checks (both free) reads
-one burn's charge on the account tier in whole seconds, at about 6–7 s of the account's quota per
-burn. Not built (`control.py` has no burn by design). Proposed as a redefined R3.
+**What the drain can and cannot make exact** (first version, superseded by the next subsection).
+The allowance is **the sum of what each burn was charged, plus the seconds left at the refusal.**
+The per-burn *charge* is not observed on the IP tier by burns alone: the page records the GPU time
+held inside the function (~6 s), but the runtime also bills time outside it (on klein, charges ran
+3–10 s with worker reuse, sections 5–7). So a drain of plain burns gives a burn count, not seconds.
+
+### Second revision (2026-09-24, not yet run): readings inside the drain, R3, a stop rule
+
+The developer's two changes: **don't assume every burn costs the same** (klein's charges varied
+3–10 s with worker reuse), so log the seconds left at every point the drain can read them; and
+**stop on any failed or erroring burn**, because a failed call can still be billed. Plus R3, run
+**before** R4, not instead of it.
+
+**Where an IP caller's seconds left can be read.** Only in a refusal for asking more than is left,
+and a quota check that asks too little is granted and spends. So **the burn itself is now the
+reading instrument.** The burn takes a declared duration (10–400 s). The declared duration decides
+admission, not the charge (section 6), and the burn holds the GPU ~6 s whatever it declares. A burn
+declared high is therefore either:
+- **admitted**: an ordinary burn, one the drain was going to spend anyway; or
+- **refused for asking more than is left**: the refusal states the seconds left, **for free**; or
+- **refused as an illegal duration** (above the per-task maximum): free, no numbers.
+
+This is not the search-down the developer rejected. That one wasted granted checks. Here nothing
+spends except burns, and every admitted call is a burn the drain needed.
+
+**The drain, step by step** (`page/probe.js`):
+1. Identity (CPU, free); it must be `ip`.
+2. **Find the reading rung.** Reading burns declared 400, 300, 200, 160, 120, 100, 80, 60, 40, 20 s
+   (600 down to 30 s requested), highest first. Illegal refusals step down, free. The first rung
+   that is not illegal is kept.
+3. **Each step:** a reading burn at that rung. Admitted: counted as a burn, no reading. Refused
+   with seconds left: a reading, then **one ordinary burn** (declared 10 s), then the next step's
+   reading brackets it.
+4. **End:** when an ordinary burn is refused, its refusal is the final reading.
+5. A `drain-summary` records every burn (declared, held, seconds left before and after where known),
+   every reading, the per-burn costs of every bracketed burn, the count of burns before the first
+   reading, and the wall time.
+
+**What this can and cannot read, plainly:**
+- **Readings exist only once the seconds left fall below the reading rung.** Until then reading
+  burns are admitted, and **those burns can be counted but not costed individually.** Their total is
+  (allowance − first reading), which is unknown unless the allowance is.
+- **From the first reading on, every burn is bracketed by two readings**, so its cost is measured in
+  the drain itself, burn by burn, on the IP tier, rather than taken from R3's sample.
+- **If the IP tier's per-task maximum is at least its allowance**, the first legal rung is refused
+  before anything is spent, and **that first reading is the whole allowance, exactly**, with every
+  burn after it costed. The summary's `allowance_s_if_read_before_spending` says whether this
+  happened.
+- **If it is not** (as on the account tier on a fresh day: 298 s requested was granted with 300 s
+  left, section 3), the burns before the first reading are only counted. Then the allowance is the
+  first reading plus those burns' charges, estimated from the bracketed burns later in the same
+  drain. That is an estimate, and it will be labelled one.
+
+**Stop rule.** Any outcome other than `ran`, `refused-exceeded` or (while stepping down the rungs)
+`refused-illegal-duration`, or any identity other than `ip`, **stops the drain at once**: an error,
+a failed fetch, a Gradio error, a queue timeout, anything unexpected. Nothing more is sent after it,
+because a failed call can still be billed. The page halts and asks for the log.
+
+**The safety limit** (100 burns, reason above) is unchanged. A call limit bounds the loop as well:
+the rungs plus one reading and one burn per burn allowed.
+
+**Two assumptions this rests on, both tested by R3 before R4:**
+- an illegal-duration refusal costs nothing (so the rung search is free);
+- a burn declared high but admitted costs the same as an ordinary burn (so admitted reading burns
+  are ordinary burns).
+
+### R3, redefined: calibrate the burn on the account tier (built 2026-09-24, not run)
+
+`python tools/billing-probe/control.py r3`. **Logged in only**, so it spends the developer's account
+quota and **never** the network's IP allowance. On the account tier a free reading exists at every
+point: a quota check requesting 300 s is always refused for a free account (300 s is legal there:
+the logged-in control of 24 September was refused with "300s requested"). Steps, each followed by
+a free reading:
+1. **Illegal test:** a burn declared 400 s (600 s requested). Expected: refused as illegal. Measures
+   whether that costs anything.
+2. **Reading-burn test:** a burn declared so that it requests at least the seconds left. Expected:
+   refused, stating the same seconds left as the quota check. Validates the burn as a reading
+   instrument.
+3. **Three ordinary burns** (declared 10 s). Each one's cost, and its GPU time held.
+4. **One high-declared burn that is admitted** (declared up to 100 s, requesting less than is
+   left). Its cost against the ordinary ones: does the declared duration change the charge?
+
+It does not start with less than 60 s of account quota left, and it has the **same stop rule**: at
+the first unexpected outcome it stops. It then takes **one more reading**, which is a refused check
+and cannot spend, to measure what the failure cost. Every call and an `r3-summary` go to
+`tools/billing-probe/generated/log.jsonl`.
+
+**Cost:** four burns, about 6 s held each plus whatever the runtime bills outside the function.
+Estimated **25–40 s of the account's 300 s** (an estimate: this is what R3 measures). The readings
+and the two refusals should cost nothing; R3 checks that too.
+
+**Restart times of the probe Space**, for the record: 95.3 s (first start), 122.3 s and 421.4 s
+(after re-uploads). No weights are loaded, so the spread is the platform's.
 
 ### A product fact, not a bug: the allowance belongs to the network, not the person
 

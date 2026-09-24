@@ -16,6 +16,14 @@ const SPACE = "https://delta247-haircut-billing-probe.hf.space";
 // it means the calls are billed to something far more generous than any free tier, or somewhere
 // unexpected, and either way the right move is to stop and look rather than keep spending.
 const DRAIN_CAP = 100;
+// The ordinary burn: declared 10 s, 15 s requested.
+const LOW_DECLARED = 10;
+// Reading-burn rungs, declared seconds, highest first (requested = 1.5x: 600, 450, 300, 240, 180,
+// 150, 120, 90, 60, 30 s). 400 is above every per-task maximum seen, so the top is refused as
+// illegal (free) and the drain steps down to the first legal rung.
+const HIGH_LADDER = [400, 300, 200, 160, 120, 100, 80, 60, 40, 20];
+// Bounds the loop: the ladder, plus at most one reading and one burn per burn allowed.
+const CALL_LIMIT = HIGH_LADDER.length + 2 * DRAIN_CAP + 1;
 
 const log = [];
 let prefix = null; // "/gradio_api" on Gradio 5+, "" on Gradio 4; found on first call
@@ -58,13 +66,13 @@ function parseSse(text) {
   return { event, data };
 }
 
-async function post(api, credentials) {
+async function post(api, credentials, data) {
   const tryPrefix = async (p) =>
     fetch(`${SPACE}${p}/call/${api}`, {
       method: "POST",
       credentials,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ data: [] }),
+      body: JSON.stringify({ data }),
     });
   if (prefix !== null) return [await tryPrefix(prefix), prefix];
   let r = await tryPrefix("/gradio_api");
@@ -74,10 +82,10 @@ async function post(api, credentials) {
 }
 
 // One call to one endpoint. Returns the endpoint's JSON, or a description of what failed.
-async function call(api, credentials = "omit") {
+async function call(api, credentials = "omit", data = []) {
   const t0 = performance.now();
   try {
-    const [r, p] = await post(api, credentials);
+    const [r, p] = await post(api, credentials, data);
     if (!r.ok) {
       return record(api, credentials, { outcome: "http-error", status: r.status, body: (await r.text()).slice(0, 300) },
         Math.round(performance.now() - t0));
@@ -130,22 +138,36 @@ $("quota").onclick = async () => {
 // measures, so the Space no longer makes one (it answers "not-attempted-allowance-unknown").
 $("burn").onclick = async () => {
   setBusy(true);
-  const b = await call("burn");
+  const b = await call("burn", "omit", [LOW_DECLARED]);
   setState(`Burn: ${b.outcome}${b.held_s ? `, ${b.held_s} s held` : ""}, identity ${b.identity}.`);
   setBusy(false);
 };
 
-// Drain and count: burn until the runtime refuses, then read the remainder from that refusal
-// ("(15s requested vs. Ms left)"). The allowance is what the burns were charged plus that
-// remainder. Nothing but burns is sent, so the instrument spends nothing the drain does not.
+// Drain and count, reading the seconds left wherever the runtime will state them.
+//
+// On an IP caller the only free reading is a refusal for asking more than is left. So every step
+// starts with a READING BURN, declared high: admitted, it is an ordinary ~6 s burn (the declared
+// duration decides admission, not the charge); refused, it states the seconds left for free.
+// Declared above the per-task maximum it is refused as illegal (free, no numbers), so the drain
+// steps down HIGH_LADDER to the first legal rung and keeps it.
+//
+// Until the seconds left fall below that rung, reading burns are admitted and no reading exists:
+// those burns can only be counted. From then on each step is reading, ordinary burn, reading, so
+// every later burn is bracketed and its cost is measured in the drain itself. If the first legal
+// rung is refused before anything is spent, that first reading is the whole allowance.
+//
+// Stop rule: any outcome other than ran, refused-exceeded or (while stepping down) refused-illegal,
+// or any identity other than "ip", stops the drain at once. A failed call can still be billed, so
+// nothing more is sent after one.
 $("drain").onclick = async () => {
   const ok = confirm(
-    "Drain: burn ~6 s of GPU at a time until the runtime refuses, then record the refusal.\n\n" +
+    "Drain: burn ~6 s of GPU at a time until the runtime refuses, reading the seconds left " +
+    "wherever the runtime states them.\n\n" +
     "It runs only if the calls are billed as logged out (identity \"ip\"), and spends this " +
     "network's WHOLE logged-out ZeroGPU allowance for the next 24 hours. Its size is unknown " +
     "(more than 120 s). Everyone on this network shares it, and presumably for every ZeroGPU " +
     "Space, not only this one (not measured).\n\n" +
-    `Stops at the first refusal, any failure, or a safety limit of ${DRAIN_CAP} burns. Continue?`);
+    `Stops at the final refusal, at ANY failure, or at a safety limit of ${DRAIN_CAP} burns. Continue?`);
   if (!ok) return;
   setBusy(true);
   // Identity first (CPU only, free). The drain is for the logged-out allowance only: on "user" it
@@ -157,34 +179,74 @@ $("drain").onclick = async () => {
     return;
   }
   const t0 = performance.now();
-  let ran = 0;
-  let held = 0;
+  const burns = [];      // { n, declared, held_s, left_before, left_after }
+  const readings = [];   // { after_burns, left_s, declared }
+  let rung = 0;
+  let high = null;       // the first legal reading rung, once found
+  let lastLeft = null;   // a reading taken since the last burn, if any
+  let calls = 0;
   let stop = null;
-  for (let i = 0; i < DRAIN_CAP; i++) {
-    setState(`Draining: ${ran} burns so far, ${held.toFixed(1)} s held…`);
-    const b = await call("burn");
-    if (b.outcome !== "ran" || b.identity !== "ip") { stop = b; break; }
-    ran += 1;
-    held += b.held_s || 0;
+  let finished = false;
+  const acceptable = (b, allowIllegal) =>
+    b.identity === "ip" &&
+    (b.outcome === "ran" || b.outcome === "refused-exceeded" ||
+     (allowIllegal && b.outcome === "refused-illegal-duration"));
+  const read = (b, declared) => {
+    const last = burns[burns.length - 1];
+    if (last && last.left_after === null && lastLeft === null) last.left_after = b.left_s;
+    readings.push({ after_burns: burns.length, left_s: b.left_s, declared });
+    lastLeft = b.left_s;
+  };
+  const ran = (b, declared) => {
+    burns.push({ n: burns.length + 1, declared, held_s: b.held_s, left_before: lastLeft, left_after: null });
+    lastLeft = null;
+  };
+
+  while (burns.length < DRAIN_CAP && calls < CALL_LIMIT) {
+    setState(`Draining: ${burns.length} burns, ${readings.length} readings…`);
+    const declared = high ?? HIGH_LADDER[rung] ?? LOW_DECLARED;
+    const b = await call("burn", "omit", [declared]); calls++;
+    if (!acceptable(b, high === null && rung < HIGH_LADDER.length)) { stop = b; break; }
+    if (b.outcome === "refused-illegal-duration") { rung++; continue; }
+    if (high === null) high = declared;
+    if (b.outcome === "ran") { ran(b, declared); continue; }
+    read(b, declared);                                   // refused-exceeded: a free reading
+    const lb = await call("burn", "omit", [LOW_DECLARED]); calls++;
+    if (!acceptable(lb, false)) { stop = lb; break; }
+    if (lb.outcome === "refused-exceeded") { read(lb, LOW_DECLARED); finished = true; break; }
+    ran(lb, LOW_DECLARED);
   }
+
+  const bracketed = burns.filter((x) => x.left_before !== null && x.left_after !== null);
   const summary = {
-    burns_ran: ran,
-    held_s_total: Number(held.toFixed(2)),
-    wall_s: Math.round((performance.now() - t0) / 1000),
-    stopped_on: stop ? stop.outcome : `safety limit (${DRAIN_CAP} burns)`,
-    left_s_at_refusal: stop?.left_s ?? null,
-    requested_s_at_refusal: stop?.requested_s_in_message ?? null,
+    finished,
+    stopped_on: finished ? "final refusal" : stop ? `FAILURE: ${stop.outcome}` :
+      calls >= CALL_LIMIT ? `call limit (${CALL_LIMIT})` : `safety limit (${DRAIN_CAP} burns)`,
+    burns_ran: burns.length,
+    held_s_total: Number(burns.reduce((a, x) => a + (x.held_s || 0), 0).toFixed(2)),
+    reading_rung_declared_s: high,
+    burns_before_first_reading: readings.length ? readings[0].after_burns : burns.length,
+    first_reading_left_s: readings.length ? readings[0].left_s : null,
+    final_left_s: finished ? readings[readings.length - 1].left_s : null,
+    // Exact only when the first reading came before any burn: then it is the whole allowance.
+    allowance_s_if_read_before_spending:
+      readings.length && readings[0].after_burns === 0 ? readings[0].left_s : null,
+    per_burn_cost_s: bracketed.map((x) => Number((x.left_before - x.left_after).toFixed(2))),
+    burns,
+    readings,
     retry_in: stop?.retry_in ?? null,
-    tier_in_message: stop?.tier_in_message ?? null,
+    wall_s: Math.round((performance.now() - t0) / 1000),
   };
   record("drain-summary", null, summary, 0);
-  if (!stop) halt(`the drain reached its safety limit of ${DRAIN_CAP} burns without a refusal`);
-  else if (stop.outcome !== "refused-exceeded") {
-    setState(`Drain stopped after ${ran} burns on ${stop.outcome}, not the expected quota refusal. Copy the log and report.`);
+  if (finished) {
+    setState(`Drain finished: ${burns.length} burns, ${readings.length} readings, ` +
+      `${summary.final_left_s} s left at the end. Copy the log.`);
+    setBusy(false);
+  } else if (stop) {
+    halt(`the drain stopped on a failed call (${stop.outcome}); a failed call can still be billed`);
   } else {
-    setState(`Drain finished: ${ran} burns, ${held.toFixed(1)} s held, refused with ${stop.left_s} s left. Copy the log.`);
+    halt(summary.stopped_on);
   }
-  setBusy(false);
 };
 
 $("copy").onclick = async () => {

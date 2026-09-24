@@ -931,11 +931,20 @@ handoff at the top.
      off): the quota check makes no GPU call for an `ip` caller; Burn and Drain send burns only;
      the drain reads the remainder from the refused burn and logs a summary; its cap is a
      **safety limit of 100 burns** (~600 s, twice the largest documented free allowance), not an
-     estimate. **The page must be re-deployed** before any run. R4 gives the burn count and the
-     remainder exactly and the allowance to within the per-burn charge overhead; calibrating that
-     charge on the account tier (a logged-in burn between two free checks, ~6-7 s of account quota)
-     is proposed as a redefined R3, not built. **R3 and R4 wait for the reporter's go-ahead** on a
-     day this network's allowance is not needed.
+     estimate. **The page must be re-deployed** before any run.
+   - **Second revision (2026-09-24, built, not run; Space re-uploaded, telemetry still off,
+     restart 421.4 s):** the burn takes a declared duration, and **the drain reads the seconds
+     left wherever the runtime states them**: a burn declared high is either an ordinary burn
+     (admitted) or a free reading (refused for asking more than is left). Readings exist only once
+     the seconds left fall below the reading rung; burns before that are counted, not costed, and
+     the doc says so plainly. Every burn after the first reading is costed in the drain itself.
+     **Stop rule: any failed or erroring burn stops the drain**, since a failed call can still be
+     billed.
+   - **R3 redefined and built** (`control.py r3`, logged in only, account quota, never the IP's):
+     illegal-refusal cost, reading-burn check, three ordinary burns and one high-declared admitted
+     burn, each bracketed by free readings; same stop rule; needs 60 s of account quota to start.
+     Estimated 25-40 s of the account's 300 s. **R3 runs before R4, not instead of it.** Both wait
+     for the reporter's go-ahead; R4 on a day this network's allowance is not needed.
    - **Product fact, not a bug: the allowance is per IP**, so everyone on one network shares it; two
      friends on the same wifi share one day's images. Consequences for Studio (visitors arriving
      with the day spent, shared IPs at offices, cafés and mobile carriers, the reset being the
