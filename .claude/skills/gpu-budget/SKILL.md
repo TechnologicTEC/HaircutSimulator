@@ -12,16 +12,23 @@ not yours — but it means every visitor arrives with only a few minutes.
 Documented quotas: unauthenticated 2 min/day, free account 5 min/day, PRO 40 min/day. **Our
 visitors are billed by IP, and the IP allowance is not 2 min:** from our site a browser call
 carries an IP token (never the visitor's sign-in, see "Quota exhausted" below), and a 120 s
-request was admitted for one, so it has more than 120 s. How much more is **unknown** (spike doc
-section 12, measured 2026-09-24 in Chrome 153 on one network). Do not size anything on 2 min. Free
+request was admitted for one, and R4 read 178 s left after two runs had already spent from it,
+so it is at least 178 s (spike doc section 12, measured 2026-09-24 in Chrome 153 on one
+network). Do not size anything on 2 min, and see the runs limit below. Free
 personal accounts may host up to 2 ZeroGPU Spaces. **A paused ZeroGPU Space still holds its
 slot, and a free account can neither move it to CPU nor host any Gradio Space on CPU**
 (measured 2026-09-24, spike doc section 12: all three refused with 402). So on a free account,
 every Gradio Space, helpers included, takes one of the two ZeroGPU slots. Spaces sleep after 48h
 idle. Verify these before relying on them; they change.
 
-How many images that is per visitor per day is **unknown** until the IP allowance is measured;
-at 3.4–7.0 s per image it is more than the 13–19 the documented 2 min would give.
+**How many images a logged-out visitor gets per day is unknown, and not derivable from
+seconds.** A logged-out caller also meets a **runs limit** ("You have exceeded your ZeroGPU runs
+limit"): measured 2026-09-24, it stopped one straight after its third admitted GPU run of the day
+with about 170 s still left (spike doc section 12, R4). Whether it is per day or a short window
+is unknown, and it decides whether Studio works for logged-out visitors at all. Every per-day
+image figure derived from seconds (13, 16, 19 and the rest) is **void**. Do not size a flow,
+a quota display or copy on any of them. The runs-limit refusal is its own designed state: it
+states no reset time, unlike a quota refusal.
 
 ## The default to resist
 
@@ -56,7 +63,9 @@ quota per image, so front, left ¾ and right ¾ together cost **about 10–21 s*
 sections 6 and 11; the low end is when the runtime reuses the worker, which the app does not
 control). What fraction of a visitor's day that is is **unknown**, because the IP allowance is
 more than the documented 120 s by an unmeasured amount (it was once put at "a sixth of the day
-at worst" on 120 s; that no longer holds). It is still three generations for one press. Make the cost visible
+at worst" on 120 s; that no longer holds). **It is also three runs**, against a runs limit
+whose size and window are unknown; a logged-out caller met that limit after three admitted runs
+in one day (spike doc section 12, R4). It is still three generations for one press. Make the cost visible
 before they commit, and consider making the extra angles opt-in rather than default. **The
 pre-flight check is stricter than the charge:** each call needs its requested duration (20 s
 declared × 1.5 = 30 s) left before it is admitted, so a visitor can be refused with quota

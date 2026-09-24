@@ -245,18 +245,32 @@ Things noted before that judgement (not measured):
 
 **klein is the pick on these numbers:** 3 of 3, every cut matching its name by eye, 7.3 s of quota
 per image on `large` (1x billing), and "about 11 logged-out images a day" as deployed at the time
-(30 s declared). **Logged-out per-day figures are now unknown** (section 6): they rested on a
-120 s allowance that R1 showed does not describe an IP-token caller (section 12).
+(30 s declared). **Every per-day image figure is VOID** (section 6): they were derived from
+seconds, and R4 found a runs limit that caps a logged-out caller independently of seconds
+(section 12).
 
 Qwen-Image-Edit-2511 is kept as a note only:
 - it needs `@spaces.GPU(size="xlarge")` set explicitly (0 of 3 without it, and the failures are billed);
 - it bills 2x;
-- it gave "about 1 logged-out generation a day" on the 120 s assumption (now unknown, section 6);
+- it gave "about 1 logged-out generation a day" on the 120 s assumption (void, section 6);
 - its crop fade read as a different cut.
 
 ## 6. Generations per visitor per day
 
-**Every logged-out figure in this section is UNKNOWN (corrected 2026-09-24).** They were computed
+**VOID (2026-09-24, R4): every per-day image figure in this section, in both columns.** Each was
+derived from seconds: allowance ÷ charge per image. R4 found that a logged-out caller is also capped
+by a **runs limit**: refused with "You have exceeded your ZeroGPU runs limit" straight after its
+third admitted GPU run of the day, with 178 s left before that run (about 169–171 s after it,
+estimated from R3's account-tier charges; not read) (section 12). A count of runs, not seconds, set how many
+generations it got. So seconds ÷ charge does not give images a day for a logged-out visitor.
+**These are void, not revised: no replacement number is given.** The free-account column is void on
+the same grounds: it is the same derivation, and whether accounts have a runs limit is not known.
+What is known is that the developer's account made at least 14 admitted GPU runs on 24 September
+(nine angle generations, a granted probe, four R3 burns) without meeting one. The old numbers stay
+in brackets as the record of what was claimed; none of them may be quoted.
+
+The earlier correction, kept for its reasoning: **every logged-out figure was already UNKNOWN
+(2026-09-24, R1).** They were computed
 from the documented 2 min/day (120 s). On 24 September a quota check requesting 120 s was
 **granted** to an IP-token caller twice, from Chrome on a third-party site and from the Python client
 logged out (section 12, R1). A call is admitted only when requested < left (section 3), so that
@@ -279,10 +293,10 @@ the first cut's commits quote them.
 
 | | Charge per image | Logged out | Free account (300 s) |
 |---|---|---|---|
-| klein at 30 s declared (first-cut charges) | 7.3 s | **unknown** [11 at 120 s] | **35** |
-| Qwen `xlarge` at 60 s declared | 27 s first, then about 12 s | **unknown** [1 at 120 s] | **14** |
-| klein, if the declared duration were tight (untested when written) | 7.3 s | **unknown** [16] | 41 |
-| Qwen, if the declared duration were tight (not tested) | 27 s first, then about 12 s | **unknown** [8] | 23 |
+| klein at 30 s declared (first-cut charges) | 7.3 s | **void** [was 11] | **void** [was 35] |
+| Qwen `xlarge` at 60 s declared | 27 s first, then about 12 s | **void** [was 1] | **void** [was 14] |
+| klein, if the declared duration were tight (untested when written) | 7.3 s | **void** [was 16] | **void** [was 41] |
+| Qwen, if the declared duration were tight (not tested) | 27 s first, then about 12 s | **void** [was 8] | **void** [was 23] |
 
 ### Settings: which reserved GPU time each number was measured at
 
@@ -299,22 +313,23 @@ needs `declared x 1.5` seconds left on `large` (x2 on `xlarge`), and is charged 
 | Quota probes: refused, 0 s, except once: granted on a fresh 300 s day, 2 s (section 3). No reported charge includes it | 199 s (298 s) | all |
 | Upload timeouts (client side, 3 of them): 0 s | 30 s (45 s) | sections 7, 10 |
 | Per-day counts in the table above | klein 30 s, Qwen 60 s | this section |
-| Per-day counts in section 7 (logged out unknown [13 at 120 s] / 43 free, at a 6.0 s mean) | 30 s (45 s) | section 7 |
+| Per-day counts in section 7 (**void**: were 13 logged out / 43 free, at a 6.0 s mean) | 30 s (45 s) | section 7 |
 | Billing-probe quota checks, IP-token caller: **granted twice**, cost not measured (probably a couple of seconds each, as the one measured grant cost 2 s) | 80 s (120 s) | section 12 |
 
-**Per day, each setting at its own measured mean charge** (arithmetic, like every per-day figure
-here):
+**Per day, each setting at its own measured mean charge** (arithmetic from seconds, like every
+per-day figure here, and **void** for that reason; the charges themselves still stand):
 
 | Setting | Measured charge | Logged out | Free account (300 s) |
 |---|---|---|---|
-| 30 s declared (45 s requested) | 5.55 s mean, 20 calls | **unknown** [14 at 120 s] | **46** |
-| 20 s declared (30 s requested), 19 Sep only | 7.0 s mean, 6 calls | **unknown** [13] | 39 |
-| 20 s declared, all 15 calls to date | 4.87 s mean | **unknown** [19] | 56 |
-| 20 s declared, the 9 angle calls of 24 Sep | 3.4 s mean | **unknown** [27] | 79 |
+| 30 s declared (45 s requested) | 5.55 s mean, 20 calls | **void** [was 14] | **void** [was 46] |
+| 20 s declared (30 s requested), 19 Sep only | 7.0 s mean, 6 calls | **void** [was 13] | **void** [was 39] |
+| 20 s declared, all 15 calls to date | 4.87 s mean | **void** [was 19] | **void** [was 56] |
+| 20 s declared, the 9 angle calls of 24 Sep | 3.4 s mean | **void** [was 27] | **void** [was 79] |
 
-**Logged-out images a day at 20 s: unknown.** The old "13–19" rested on 120 s. Measured: an IP-token
-caller has more than 120 s, so it is at least that many, but how many more is not measured and is
-not guessed here. The per-image charge spread still holds: the 7.0 s mean comes from the six calls of
+**Logged-out images a day at 20 s: void.** The old "13–19" was seconds ÷ charge, and a runs limit
+caps a logged-out caller independently of seconds (section 12, R4). No number replaces it. Whether
+Studio gives a logged-out visitor a usable number of images a day depends on what the runs limit
+counts and over what window, which is unknown. The per-image charge spread still holds: the 7.0 s mean comes from the six calls of
 19 September and **includes a cold call** (10 s, the first after a restart); the nine angle calls of
 24 September cost 3.4 s each, because the runtime reused the worker on 8 of 9, which is its decision
 and not something the app controls.
@@ -322,8 +337,7 @@ and not something the app controls.
 20 s has now run 15 of 15, one of them cold (section 10). Still one cold sample.
 
 Caveats:
-- **The logged-out column is unknown.** No logged-out generation has been run, and the allowance it
-  was computed from does not apply (above).
+- **Both columns are void** (above). No logged-out generation has been run.
 - **Qwen's old "1"** assumed the check admits a request exactly equal to what is left (120 vs 120).
   On the account tier it does not (298 vs 298 was refused, section 3).
 - **The "tight" rows are untested.** They assume the declared duration could be cut to just above
@@ -332,8 +346,9 @@ Caveats:
 
 **Can a friend without a Hugging Face account use Studio?**
 - **With klein: yes.** A browser on a third-party site is billed to its own network's IP allowance
-  (section 12, R1). **How many images a day: unknown**, more than the old 13–19, which rested on
-  120 s. Each took 8.5–34 s end to end warm, depending on the uplink that evening (sections 7 and 11).
+  (section 12, R1). **How many images a day: unknown.** The old 13–19 is void: a runs limit stopped
+  a logged-out caller after its third admitted run of the day (section 12, R4), and whether that
+  limit is per day or a short window is not known. Each took 8.5–34 s end to end warm, depending on the uplink that evening (sections 7 and 11).
   **After a restart**, restart to first image was about 100 s (section 5). **After real sleep** it
   can be much worse: the one observed wake sat in `APP_STARTING` for more than 14 minutes and never
   came up (section 8). So "about 100 s if asleep" was a restart figure, not a sleep figure.
@@ -388,8 +403,9 @@ from the parts, not a measurement.
 
 **Quota per image, from 12 more charges:** 6–9 s when weights moved (9 calls), and **3 s when the
 worker was reused** (3 calls). The mean is 6.0 s. At 6.0 s and klein's 45 s requested duration,
-that is 43 free-account images a day (section 6 used 7.3 s and gave 35). The logged-out figure given
-here (13) rested on 120 s and is **unknown** (section 6).
+that was "43 free-account images a day" (section 6 used 7.3 s and gave 35). **Both that and the
+logged-out figure given here (13) are void** (section 6): derived from seconds, and a runs limit caps
+a logged-out caller independently of them.
 A failed upload (a client-side "write operation timed out") was charged 0 s.
 
 ## 8. Cold start: what it is, and what reduces or hides it
@@ -776,6 +792,20 @@ the chin and eye points move with the head turn, so lengths are comparable withi
 than across angles.
 
 ## 12. The logged-out drain test: whose quota it uses
+
+> **HEADLINE (R4, 2026-09-24): a logged-out caller hit a RUNS limit, not a seconds limit.** The
+> drain ran **one** burn, and the next two calls were refused with **"You have exceeded your ZeroGPU
+> runs limit."** It had 178 s left before that burn (roughly 169–171 s after it, going by R3's 7–9 s
+> charges; not read). That was the IP's **third** admitted GPU run of its day: R1's granted check and
+> the logged-out Python control's granted check came first. **So a count of runs caps a logged-out
+> visitor, not only seconds.** What is counted, and over what window, is unknown. **Every per-day
+> image figure in this doc was derived from seconds and is VOID.** The documented "logged out
+> 2 min/day" is wrong for an IP-token caller: at least 178 s. **Option B assumed visitors get a
+> usable number of images a day; that assumption is now unverified.** Details: "R4 result" below.
+>
+> **The open question, which decides whether Studio works for logged-out visitors at all: is the
+> runs limit per day, or a short-window rate limit?** The developer is testing it by hand with single
+> burns spaced out. Nothing is built for it.
 
 **Short answer: not the developer's account quota.** A logged-out call carries no account, so it
 cannot be billed to one. What it is billed to instead is not verified. The pieces:
@@ -1214,6 +1244,67 @@ first GPU call; the refusal said "Try again in 21:37:30" at 23:28:38, so about 2
 burn costs what an ordinary burn does), on one sample each. On the account tier, at these numbers,
 an ordinary burn is **7–9 s** (mean 7.7 s over three). That is the account tier; R4 costs the IP
 tier's burns in the drain itself.
+
+### R4 result (run 2026-09-24, 23:57:35–23:58:03 NZST): stopped by a runs limit after one burn
+
+Page on the `*.workers.dev` origin, **Chrome 153.0.8010.53, Windows**, the developer's home network,
+logged out. Times below are NZST (the log's are UTC, 12 h earlier).
+
+| # | When | Call | Requested | Outcome | Seconds left stated | Handler |
+|---|---|---|---|---|---|---|
+| 2, 4 | 23:57:02, 23:57:35 | identity (omit) | – | `ip`, `token_error` false | – | – |
+| 3 | 23:57:02 | identity (include) | – | `fetch-rejected` at the POST (as in R1: CORS) | – | – |
+| 5–8 | 23:57:36–38 | reading burns, declared 400 / 300 / 200 / 160 | 600 / 450 / 300 / 240 s | refused: **illegal duration** | – | 0.04–0.05 s |
+| 9 | 23:57:38 | reading burn, declared 120 | 180 s | refused: **"(180s requested vs. 178s left). Try again in 22:53:38"**, tier "ZeroGPU" | **178** | 0.04 s |
+| 10 | 23:58:02 | ordinary burn, declared 10 | 15 s | **ran**, held 6.01 s | – | **23.43 s** |
+| 11 | 23:58:02 | reading burn, declared 120 | 180 s | refused: **"You have exceeded your ZeroGPU runs limit."** | none | 0.04 s |
+| 12 | 23:58:03 | ordinary burn, declared 10 | 15 s | refused: **runs limit**, same text | none | 0.05 s |
+
+**What it shows:**
+- **A runs limit exists for an IP-token caller, separate from seconds.** Both refusals after the burn
+  name runs, not seconds, and give no "Try again in". **[source]** `spaces/zero/client.py`: that text
+  is chosen when Hugging Face's scheduler answers with `wait == 0`, instead of the usual "(Ns
+  requested vs. Ms left). Try again in …". The package does not say what is counted or over what
+  window; the scheduler is Hugging Face's.
+- **It tripped on the IP's third admitted run of its day**: R1's granted quota check (10:51 UTC),
+  the logged-out Python control's granted check (10:56 UTC), then this burn (11:57 UTC). Two of
+  those three held the GPU for almost nothing, so if runs are what is counted, a near-empty run
+  counts. Whether the limit is three a day, three per some window, or something else is not known.
+- **The IP's day began with R1's granted check.** "Try again in 22:53:38" at 11:57:38 UTC points to
+  10:51:16 UTC, which is when R1's quota check was sent. So that grant did spend from the IP, as
+  assumed.
+- **The logged-out allowance is at least 178 s**, read after the two granted checks had already
+  spent something (unmeasured). The documented 2 min/day does not describe this caller.
+- **The logged-out per-task maximum is between 180 and 239 s requested** (180 was legal; 240 was
+  illegal). That is close to the allowance, as on the account tier (maximum 298–314 s, allowance
+  300 s). Not a conclusion, a pattern with one sample.
+- **The one burn's handler time was 23.43 s** for a 6.01 s hold, against 7.05–12.57 s on the account
+  in R3. Logged-out callers have the lowest queue priority (Hugging Face's docs), which fits, but
+  nothing here separates the wait.
+
+**The drain never measured a per-burn cost.** The burn was bracketed on one side only: the reading
+after it was refused by the runs limit, which states no seconds. `per_burn_cost_s` is empty.
+
+**Two instrument faults this run exposed** (recorded; not fixed, per the developer):
+- **The Space files the runs-limit refusal as `refused-exceeded`** (its parser matches "exceeded
+  your"), with no seconds. The drain therefore treated call 12 as its ordinary final refusal and
+  wrote `finished: true, stopped_on: "final refusal"`. **It was not**: it was a different limit.
+  Until this is fixed, a runs-limit refusal must be read from the `message` field, not `outcome`.
+  The fix would be a separate `refused-runs-limit` outcome that stops the drain.
+- **`allowance_s_if_read_before_spending: 178` is mislabelled.** It means "before spending *in
+  this drain*". The IP had already spent on two granted checks that day, so 178 s is a lower bound
+  on the allowance, not the allowance.
+
+**What it would take to get a per-burn cost on the IP tier now.** A burn has to be bracketed by two
+readings, and while the runs limit is in force even a reading is refused (call 11), so the question
+comes first. Once the runs limit's behaviour is known:
+- if it clears after a short window: reading, one burn, wait out the window, reading. Each such
+  cycle costs one run and one burn's seconds, and **only holds if nothing else on the network
+  spends** in between (the allowance is shared);
+- if it is per day: at most two or three bracketed burns a day, one run each, with the reading
+  after the last burn coming from the next reading that the runs limit allows, if any;
+- either way, R3's account-tier costs (7, 7, 9 s) remain the only per-burn charges measured, and
+  they are the account tier's.
 
 **Restart times of the probe Space**, for the record: 95.3 s (first start), 122.3 s and 421.4 s
 (after re-uploads). No weights are loaded, so the spread is the platform's.

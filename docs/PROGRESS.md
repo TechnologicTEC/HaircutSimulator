@@ -540,7 +540,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
-| Studio mode | **Spike, fifth cut; klein picked; privacy decided, copy drafted; billing probe: R1/R2 run, visitors billed by IP (Chrome 153), IP allowance > 120 s, size unknown** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
+| Studio mode | **Spike, fifth cut; klein picked; privacy decided, copy drafted; billing probe: logged-out callers hit a RUNS limit after 3 runs (R4); per-day image figures void** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
 visibly sharper. **The flat colour blocks are accepted, not gone.** They came back on the four
@@ -897,7 +897,8 @@ handoff at the top.
    frame).
 3. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
-4. **Studio: the no-image billing probe. R1 and R2 run, with Python controls; R3 and R4 held** (2026-09-24,
+4. **Studio: the no-image billing probe. R1-R4 run. HEADLINE: a logged-out caller hits a RUNS
+   limit** (2026-09-24,
    `tools/billing-probe/`, spike doc section 12). A public ZeroGPU Space with no image input, plus a
    static page on Cloudflare Pages that calls it from a browser, to measure whom a browser call is
    billed to, whether CORS works from a third-party site, and what a logged-out visitor gets per
@@ -959,6 +960,23 @@ handoff at the top.
      tools/billing-probe/simulate.mjs`** runs the real page against a simulated Space with no
      network (identity, both drain cases, the stop rule): all pass, and it fails on the broken
      page. **The page is ready to re-upload.**
+   - **R4 run 2026-09-24 (23:57 NZST): stopped by a RUNS limit after one burn.** The drain read
+     178 s left (reading burn at 180 s requested; 240 s was illegal, so the logged-out per-task
+     maximum is 180-239 s), ran one burn (held 6.01 s, handler 23.43 s), and the next two calls
+     were refused: **"You have exceeded your ZeroGPU runs limit."**, no seconds, no reset time.
+     It was the IP's third admitted run of its day (R1's and the Python control's granted checks
+     came first; "Try again in" dates the IP's day to R1). **Consequences, recorded:** every
+     per-day image figure (13, 16, 19 and the rest, both columns) was derived from seconds and
+     is **VOID**, not revised; the documented "logged out 2 min/day" is wrong for an IP-token
+     caller (at least 178 s); **option B's assumption that visitors get a usable number of images
+     a day is UNVERIFIED.** The drain measured **no per-burn cost** (the reading after the burn
+     was refused by the runs limit). Two instrument faults found, not fixed: the Space files the
+     runs-limit refusal as `refused-exceeded`, so the drain wrongly logged `finished: true`; and
+     `allowance_s_if_read_before_spending` means "before this drain", not the day.
+   - **OPEN, and it decides whether Studio works for logged-out visitors at all: is the runs
+     limit per day, or a short-window rate limit?** The reporter is testing by hand with single
+     burns spaced out. Nothing is built for it. (Hand-test note: until the parser is fixed, read
+     a refusal's `message`, not its `outcome`.)
    - **Product fact, not a bug: the allowance is per IP**, so everyone on one network shares it; two
      friends on the same wifi share one day's images. Consequences for Studio (visitors arriving
      with the day spent, shared IPs at offices, cafés and mobile carriers, the reset being the
