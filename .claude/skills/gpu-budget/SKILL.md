@@ -85,7 +85,11 @@ screen:
   fails at CORS (the Space sends no `Access-Control-Allow-Credentials`), so a signed-in visitor is
   still billed as their IP (spike doc section 12, Chrome 153). Carrying a sign-in would need
   Hugging Face OAuth, which nothing has planned. Also say the allowance is shared by everyone on
-  the visitor's network: it is tied to the IP, not the person.
+  the visitor's network: it is tied to the IP, not the person. **This is a product fact, not a
+  bug** (spike doc section 12): two friends on one wifi share one day's images, a visitor can
+  arrive with the day already spent by someone else on their network (offices, cafés, mobile
+  carriers behind shared IPs), and the reset time is the network's. Never word this state as
+  "you have used your images". It is not solved; design the screen for it.
 - **Generation failed.** Distinguish from quota. Offer a chosen retry.
 
 Mirror mode remains fully available in all of these. It costs nothing and has no quota. When

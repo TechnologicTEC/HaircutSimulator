@@ -926,9 +926,20 @@ handoff at the top.
      rested on 120 s is marked unknown.** The account read 267 s before and after, unchanged.
    - **Granted checks are not free**: each probably spent a couple of seconds of the home IP's
      allowance (unmeasured).
-   - **Before R3 or R4:** the quota check has to be redesigned to read an IP caller's seconds
-     (options in the spike doc, not built), and the page's drain text and 40-burn cap, and the
-     Space's `ALLOWANCE_S`, rest on 120 s and must be revised. R3 and R4 each need separate approval. R2's cookie result is "this browser only".
+   - **Decided: drain and count, not search down** (a granted check spends ~2 s of the allowance
+     it measures). **Instrument revised and the Space re-uploaded** (2026-09-24, telemetry still
+     off): the quota check makes no GPU call for an `ip` caller; Burn and Drain send burns only;
+     the drain reads the remainder from the refused burn and logs a summary; its cap is a
+     **safety limit of 100 burns** (~600 s, twice the largest documented free allowance), not an
+     estimate. **The page must be re-deployed** before any run. R4 gives the burn count and the
+     remainder exactly and the allowance to within the per-burn charge overhead; calibrating that
+     charge on the account tier (a logged-in burn between two free checks, ~6-7 s of account quota)
+     is proposed as a redefined R3, not built. **R3 and R4 wait for the reporter's go-ahead** on a
+     day this network's allowance is not needed.
+   - **Product fact, not a bug: the allowance is per IP**, so everyone on one network shares it; two
+     friends on the same wifi share one day's images. Consequences for Studio (visitors arriving
+     with the day spent, shared IPs at offices, cafés and mobile carriers, the reset being the
+     network's, the copy) are in the spike doc, section 12. Not solved. R2's cookie result is "this browser only".
    **R4 drains the logged-out allowance for the reporter's whole home IP: anyone else on that
    network is affected for 24 hours.** If R1 shows a browser call carries no quota token, option B
    is sunk and R3/R4 are pointless. The failure-mode inputs stay held.
@@ -936,8 +947,10 @@ handoff at the top.
    (instruction-based, not Stable-Hair class); §3's Mirror bullet and §7's v1 line now say no colour
    suggestion in v1, matching D7/D11; §8's three-angle item is resolved (acceptable, no pinning;
    §3's UI caveat stands). Later the same day, §6's quota note: a paused ZeroGPU Space still
-   counts, and a free account cannot host a Gradio Space on CPU (402, measured). Each amended line
-   carries its date.
+   counts, and a free account cannot host a Gradio Space on CPU (402, measured). Then §6's Studio
+   backend row and quota note: visitors are billed by IP (a browser call from our site never carries
+   a sign-in), and the IP allowance is more than the documented 2 min, size unknown. Each amended
+   line carries its date.
 6. **Open, not solved: the production Studio Space needs a ZeroGPU slot** (recorded 2026-09-24). A
    free account has two, every Gradio Space takes one (SPEC §6), and today they hold klein (the
    spike) and the billing probe. The choices:

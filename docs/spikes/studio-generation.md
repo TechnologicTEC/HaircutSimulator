@@ -893,7 +893,7 @@ consent to or retain.
 refused outright; whether draining the IP allowance touches the account's 5 minutes; and what a
 visitor sees when the allowance is gone.
 
-### Built and deployed (2026-09-24), R1 and R2 run: `tools/billing-probe/`
+### Built and deployed (2026-09-24), R1 and R2 run, revised for drain-and-count: `tools/billing-probe/`
 
 The plan above, plus a static page on Cloudflare Pages that calls the Space from a browser. That
 adds two questions the Python client cannot answer: **whether CORS works from a third-party site**,
@@ -901,13 +901,15 @@ and **whether a browser call carries a quota token at all**.
 
 - `space/app.py`: three endpoints, no image input, telemetry off, nothing written or printed per
   request. **Identity** (CPU): `user` / `ip` / `none`, plus the calling origin and the Gradio and
-  `spaces` versions. **Quota check**: always refused (below). **Burn**: declared 10 s (15 s
+  `spaces` versions. **Quota check**: refused by construction for an account caller; since R1,
+  no GPU call at all for an `ip` caller (revised instrument, below). **Burn**: declared 10 s (15 s
   requested), holds ~6 s with no model. On identity `none` neither GPU endpoint calls the GPU.
 - `page/`: plain HTML and `fetch` against Gradio's HTTP API, no build, no dependencies. A
   Content-Security-Policy allows connections to the probe Space only; camera and microphone are
   disabled by header. It shows the browser and its version, and keeps its log in the tab (copied
   only on a button press). Identity is called twice, without and with cookies. **Drain** asks
-  first, runs only on identity `ip`, and stops at the first refusal, any failure, or 40 burns.
+  first, runs only on identity `ip`, and stops at the first refusal, any failure, or a safety
+  limit (100 burns since the revision below; it was 40, sized on 120 s).
 - `deploy.py`: one command per step. `create` makes the Space **private** and asks for ZeroGPU
   separately, so the slot question is answered before anything is public. `free-slot` switches
   qwen to CPU basic and re-pauses it (never deletes). `public` / `private` flip visibility.
@@ -1004,7 +1006,12 @@ control). Their cost was not measured; going by the one measured grant (2 s, sec
 probably spent a couple of seconds of the home IP's allowance. The quota check's "0 s" holds only
 when it is refused.
 
-### How the probe could read an IP caller's remaining seconds (not built)
+### How the probe could read an IP caller's remaining seconds
+
+**Decided (developer, 2026-09-24): drain and count, not search down.** Each granted check spends
+about 2 s of the very allowance it is measuring, so a search that can be granted eats what it
+measures. Drain-and-count spends only what R4 was always going to spend. The options as they were
+put, for the record:
 
 Asking for the documented allowance no longer guarantees a refusal, so the design has to change
 before R3 or R4. Measured so far: a request **above the per-task maximum** is refused as "illegal
@@ -1029,9 +1036,59 @@ is granted and costs a couple of seconds. The IP tier's maximum and its allowanc
 - **Read "Try again in".** Every "exceeded" refusal gives the reset time, which dates the IP's first
   spend of the day. It says when, not how much.
 
-The page's drain text ("about 120 s", a 40-burn cap sized as 240 s) and the Space's `ALLOWANCE_S`
-for `ip` both rest on 120 s. **They must be revised before R3 or R4 runs.** Neither has been changed
-yet.
+### The instrument, revised for drain-and-count (2026-09-24, not yet run)
+
+Everything that rested on 120 s is changed. The Space was re-uploaded (commit `9f7e21be…`, RUNNING
+after 122.3 s, `/config` still `analytics_enabled: False`, still no image or file component). The
+page needs re-deploying.
+
+- **Space, quota check:** for an `ip` caller it makes **no GPU call** and answers
+  `not-attempted-allowance-unknown`. No request can be known to be refused when the allowance is
+  unknown, and a granted one spends what is being measured. `ALLOWANCE_S` keeps only `user`
+  (300 s), which stays refused by construction for a free account.
+- **Page, Burn once:** one burn, nothing else. The quota checks either side of it are gone.
+- **Page, Drain:** an identity call first (CPU, free; must be `ip`), then burns only, until the
+  runtime refuses. **No quota checks during the drain.** It ends with a `drain-summary` log entry:
+  burns run, total GPU time held, wall time, what it stopped on, and **the seconds left read from the
+  refused burn** ("(15s requested vs. Ms left)"). The confirm dialog says it spends this network's
+  whole allowance for 24 hours, that the size is unknown, and that everyone on the network shares it.
+- **Page, safety limit: 100 burns.** It is a safety limit with a stated reason, not an estimate of
+  the allowance. 100 burns hold about 600 s of GPU, twice the largest free allowance Hugging Face
+  documents (a free account's 300 s), and take about 15 minutes. Reaching it means the calls are
+  billed to something far more generous than any free tier, or somewhere unexpected; either way the
+  page halts rather than keep spending.
+
+**What the drain can and cannot make exact.** The allowance is **the sum of what each burn was
+charged, plus the seconds left at the refusal.** The remainder is read exactly from the refusal.
+The per-burn *charge* is not observed on the IP tier: the page records the GPU time held inside the
+function (~6 s), but the runtime also bills time outside it (on klein, charges ran above the
+function's own time, section 5). With no weights to move the gap should be small, but it is
+unmeasured on this Space. So R4 gives **N burns and a remainder exactly, and the allowance to
+within the per-burn overhead**, unless that charge is calibrated. It can be calibrated without
+touching the IP allowance: a logged-in burn between two refused 300 s checks (both free) reads
+one burn's charge on the account tier in whole seconds, at about 6–7 s of the account's quota per
+burn. Not built (`control.py` has no burn by design). Proposed as a redefined R3.
+
+### A product fact, not a bug: the allowance belongs to the network, not the person
+
+The allowance is **per IP**, so everyone behind one public IP address shares one day's quota.
+**Two friends on the same wifi share one day's images.** What that means for Studio (recorded, not
+solved):
+
+- **A visitor can arrive with the day already spent** by someone else on their network: a flatmate,
+  a colleague, a café's other customers. Their first press can meet "quota exceeded".
+- **Shared public IPs are common.** Offices, schools, universities and cafés put many people behind
+  one address, and mobile carriers often do the same (carrier-grade NAT), so a phone on mobile data
+  may share with strangers. Unmeasured here; it is how those networks are commonly built.
+- **Presumably the pool is shared across all ZeroGPU Spaces**, as an account's quota is, so anyone
+  on the network using any ZeroGPU Space draws from it. Not measured.
+- **The reset time is the network's, not the visitor's**: 24 hours from the IP's first spend of the
+  day, which a visitor may not have made.
+- **Showing Studio to several people on one network** (in person, on one wifi) runs them all from
+  one allowance.
+- **The copy has to say this.** A quota-exhausted screen that says "you have used your images" is
+  wrong for the visitor who has not. It is the network's allowance, not theirs. Signing in does not
+  help from our site (conclusion 2 above).
 
 ## 13. What is retained when an image is sent (investigated 2026-09-24)
 

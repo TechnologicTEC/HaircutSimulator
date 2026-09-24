@@ -10,9 +10,12 @@
 "use strict";
 
 const SPACE = "https://delta247-haircut-billing-probe.hf.space";
-// Sanity cap on the drain. At ~6 s per burn a 120 s allowance runs out in about 18; 40 would be
-// 240 s, so reaching the cap means the allowance is not what the docs say, and the drain stops.
-const DRAIN_CAP = 40;
+// Safety limit on the drain, not an estimate of the allowance (which is unknown: more than 120 s,
+// studio-generation.md section 12). 100 burns hold about 600 s of GPU, twice the largest free
+// allowance Hugging Face documents (a free account's 300 s), and take roughly 15 minutes. Reaching
+// it means the calls are billed to something far more generous than any free tier, or somewhere
+// unexpected, and either way the right move is to stop and look rather than keep spending.
+const DRAIN_CAP = 100;
 
 const log = [];
 let prefix = null; // "/gradio_api" on Gradio 5+, "" on Gradio 4; found on first call
@@ -123,46 +126,64 @@ $("quota").onclick = async () => {
   setBusy(false);
 };
 
+// No quota checks around a burn: for an IP caller any check could be granted and spend what it
+// measures, so the Space no longer makes one (it answers "not-attempted-allowance-unknown").
 $("burn").onclick = async () => {
   setBusy(true);
-  await quotaCheck();
-  if (!halted) await call("burn");
-  if (!halted) await quotaCheck();
-  if (!halted) setState("Burn done.");
+  const b = await call("burn");
+  setState(`Burn: ${b.outcome}${b.held_s ? `, ${b.held_s} s held` : ""}, identity ${b.identity}.`);
   setBusy(false);
 };
 
+// Drain and count: burn until the runtime refuses, then read the remainder from that refusal
+// ("(15s requested vs. Ms left)"). The allowance is what the burns were charged plus that
+// remainder. Nothing but burns is sent, so the instrument spends nothing the drain does not.
 $("drain").onclick = async () => {
   const ok = confirm(
-    "Drain: burn ~6 s at a time until the runtime refuses, with a quota check between burns.\n\n" +
-    "It runs only if the calls are billed as logged out (identity \"ip\"), and spends up to that " +
-    "whole daily allowance, about 120 s tied to this network. Stops at the first refusal, " +
-    `any failure, or ${DRAIN_CAP} burns. Continue?`);
+    "Drain: burn ~6 s of GPU at a time until the runtime refuses, then record the refusal.\n\n" +
+    "It runs only if the calls are billed as logged out (identity \"ip\"), and spends this " +
+    "network's WHOLE logged-out ZeroGPU allowance for the next 24 hours. Its size is unknown " +
+    "(more than 120 s). Everyone on this network shares it, and presumably for every ZeroGPU " +
+    "Space, not only this one (not measured).\n\n" +
+    `Stops at the first refusal, any failure, or a safety limit of ${DRAIN_CAP} burns. Continue?`);
   if (!ok) return;
   setBusy(true);
-  let ran = 0;
-  let held = 0;
-  const first = await quotaCheck();
-  // The drain is for the logged-out allowance only. On "user" it would drain an account's quota.
-  if (halted || first.identity !== "ip") {
-    if (!halted) setState(`Drain not started: it runs only on identity "ip"; the first quota check returned ${first.outcome}, identity ${first.identity}.`);
+  // Identity first (CPU only, free). The drain is for the logged-out allowance only: on "user" it
+  // would drain an account's quota.
+  const who = await call("identity");
+  if (who.identity !== "ip") {
+    setState(`Drain not started: it runs only on identity "ip"; identity returned ${who.identity ?? who.outcome}.`);
     setBusy(false);
     return;
   }
+  const t0 = performance.now();
+  let ran = 0;
+  let held = 0;
   let stop = null;
-  for (let i = 0; i < DRAIN_CAP && !halted; i++) {
-    setState(`Draining: ${ran} burns so far…`);
+  for (let i = 0; i < DRAIN_CAP; i++) {
+    setState(`Draining: ${ran} burns so far, ${held.toFixed(1)} s held…`);
     const b = await call("burn");
     if (b.outcome !== "ran" || b.identity !== "ip") { stop = b; break; }
     ran += 1;
     held += b.held_s || 0;
-    await quotaCheck();
   }
-  if (!halted) {
-    if (!stop) halt(`the drain reached its cap of ${DRAIN_CAP} burns without a refusal`);
-    else setState(`Drain stopped after ${ran} burns (${held.toFixed(1)} s held): ${stop.outcome}.`);
+  const summary = {
+    burns_ran: ran,
+    held_s_total: Number(held.toFixed(2)),
+    wall_s: Math.round((performance.now() - t0) / 1000),
+    stopped_on: stop ? stop.outcome : `safety limit (${DRAIN_CAP} burns)`,
+    left_s_at_refusal: stop?.left_s ?? null,
+    requested_s_at_refusal: stop?.requested_s_in_message ?? null,
+    retry_in: stop?.retry_in ?? null,
+    tier_in_message: stop?.tier_in_message ?? null,
+  };
+  record("drain-summary", null, summary, 0);
+  if (!stop) halt(`the drain reached its safety limit of ${DRAIN_CAP} burns without a refusal`);
+  else if (stop.outcome !== "refused-exceeded") {
+    setState(`Drain stopped after ${ran} burns on ${stop.outcome}, not the expected quota refusal. Copy the log and report.`);
+  } else {
+    setState(`Drain finished: ${ran} burns, ${held.toFixed(1)} s held, refused with ${stop.left_s} s left. Copy the log.`);
   }
-  if (!halted) await quotaCheck();
   setBusy(false);
 };
 

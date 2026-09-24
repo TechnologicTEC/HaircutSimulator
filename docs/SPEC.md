@@ -1614,11 +1614,13 @@ target is selected — so the second block is a superset of the first rather tha
 | Vision | MediaPipe Tasks Vision (Apache-2.0) | In-browser, free, unlimited, no server |
 | Pixel pipeline | Raw WebGL2 fragment shaders | D1. Not three.js — this is 2D compositing in v1 |
 | Frontend host | Cloudflare Pages or GitHub Pages | Static, free, HTTPS (required for `getUserMedia`) |
-| Studio backend | Hugging Face Space, ZeroGPU | Only free source of real GPU; quota bills the *visitor* |
+| Studio backend | Hugging Face Space, ZeroGPU | Only free source of real GPU; quota bills the visitor's *IP*: a browser call from our site carries an IP token, never the visitor's sign-in (CORS, measured 2026-09-24, `docs/spikes/studio-generation.md` §12). *Amended 2026-09-24; was "quota bills the visitor".* |
 | Model | FLUX.2-klein-4B (Apache-2.0): instruction-based image editing, 4-step distilled, runs on ZeroGPU `large` at 1× quota | Picked in the Studio spike (`docs/spikes/studio-generation.md` §5): 3 of 3, cuts match by eye, 3.4–7.0 s of quota per image at 20 s declared. Not a hair-transfer model; the Stable-Hair class was not tested. *Amended 2026-09-24; was "Diffusion hair transfer (Stable-Hair class), confirmed viable in Spike 1".* |
 
-ZeroGPU quota, current as of writing: unauthenticated visitors 2 min/day, free accounts
-5 min/day, PRO 40 min/day. Free personal accounts may host up to 2 ZeroGPU Spaces
+ZeroGPU quota, as documented: unauthenticated visitors 2 min/day, free accounts 5 min/day, PRO
+40 min/day. **Our visitors are billed by IP, and the IP allowance is more than the documented
+2 min, size unknown** (a 120 s request was admitted for an IP-token caller, measured 2026-09-24,
+§12 of the spike doc). *Amended 2026-09-24.* Free personal accounts may host up to 2 ZeroGPU Spaces
 (verified email, account older than 30 days). **A paused ZeroGPU Space still counts, and a free
 account cannot host a Gradio Space on CPU** (402, measured 2026-09-24,
 `docs/spikes/studio-generation.md` §12), so every Gradio Space on the account takes one of the two

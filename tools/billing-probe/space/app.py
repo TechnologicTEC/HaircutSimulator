@@ -10,8 +10,10 @@
 #
 #   identity     CPU only. Which quota a request would bill: "user", "ip" or "none". Never returns,
 #                logs or stores the token, the IP or the user value.
-#   quota_check  Reads the seconds left without spending them. Always refused (see below).
+#   quota_check  Reads the seconds left without spending them, for an account caller only. For an
+#                IP caller it makes no GPU call (see below).
 #   burn         Holds a GPU for ~6 s with no model loaded, so the drain costs what klein costs.
+#                A refused burn states the seconds left, which is how the drain reads its remainder.
 
 import os
 
@@ -28,30 +30,31 @@ from importlib.metadata import version
 import gradio as gr
 import spaces
 
-# --- the quota check: why it is always refused ---------------------------------------------------
+# --- the quota check: refused by construction, or not made at all --------------------------------
 #
 # Measured on the spike Space (studio-generation.md section 3): a call is admitted only when
 # requested < left (298 vs 300 was granted and cost 2 s; 298 vs 298 was refused), and a request
 # above the per-task maximum is refused as an "illegal duration" with no numbers (free account:
 # maximum between 298 and 314 s).
 #
-# So a check is always refused if it requests at least the caller's whole daily allowance: left
-# can never exceed the allowance, so requested >= left at every point, fresh day included. The
-# allowance depends on who is billed, and this handler sees the same token the GPU call will
-# carry, so it picks the request from that token rather than trusting the page:
+# A check is always refused if it requests at least the caller's whole daily allowance, because
+# left never exceeds the allowance. That needs the allowance to be known. This handler sees the
+# same token the GPU call will carry, so it decides from that token, not from the page:
 #
-#   "ip"   -> requests 120 s, the documented logged-out allowance (2 min/day). Declared 80 s,
-#             because the runtime multiplies by 1.5 on `large`. If the logged-out per-task maximum
-#             is below 120 s, the refusal is "illegal duration" with no numbers: still refused.
-#   "user" -> requests 300 s, the documented free-account allowance. Declared 200 s. If the
-#             maximum is 298 or 299 s, same as above: refused, no numbers.
+#   "user" -> requests 300 s, the documented free-account allowance (declared 200 s; the runtime
+#             multiplies by 1.5 on `large`, confirmed on this Space 2026-09-24). Refused with
+#             "Ms left" at every point, fresh day included.
+#   "ip"   -> NO GPU CALL. The IP allowance is more than the documented 120 s, size unknown: a
+#             120 s request was granted twice on 2026-09-24 (section 12, R1). So no request can be
+#             known to be refused, and a granted one spends ~2 s of the allowance being measured.
+#             An IP caller's allowance is read by the drain instead (count the burns, then read the
+#             remainder from the refused burn).
 #   "none" -> no GPU call at all. What a tokenless call is billed to is unknown (it might be the
 #             Space owner), so the probe does not find out by spending.
 #
-# What would break it: a caller whose allowance is larger than assumed (a PRO account, or a
-# logged-out tier more generous than documented). Then the check could be granted. If it is, it
-# returns at once (one earlier granted probe cost 2 s) and says so, and the page halts.
-ALLOWANCE_S = {"ip": 120, "user": 300}
+# If a "user" check is ever granted (a PRO account, say), it returns at once and says so, and the
+# page halts.
+ALLOWANCE_S = {"user": 300}
 DURATION_FACTOR = 1.5  # `large`, spaces 0.51.3 configs.json
 
 # The burn: declared 10 s (15 s requested), held ~6 s, about klein's measured charge per image.
@@ -124,6 +127,10 @@ def quota_check(request: gr.Request):
     rec = {"identity": who, "origin": _origin(request)}
     if who == "none":
         return {**rec, "outcome": "not-attempted-no-token"}
+    if who not in ALLOWANCE_S:
+        return {**rec, "outcome": "not-attempted-allowance-unknown",
+                "note": "an IP caller's allowance is unknown, so any check could be granted and "
+                        "spend what it measures; the drain reads it instead"}
     requested = ALLOWANCE_S[who]
     declared = round(requested / DURATION_FACTOR)
     rec.update(requested_s=requested, declared_s=declared)
@@ -161,7 +168,7 @@ with gr.Blocks(title="billing probe") as demo:
     gr.Markdown("Measurement probe. No image input. Each button is one call.")
     out = gr.JSON()
     gr.Button("identity").click(identity, None, out, api_name="identity")
-    gr.Button("quota check (always refused)").click(quota_check, None, out, api_name="quota_check")
+    gr.Button("quota check (account callers only)").click(quota_check, None, out, api_name="quota_check")
     gr.Button("burn ~6 s of GPU").click(burn, None, out, api_name="burn")
 
 demo.queue(default_concurrency_limit=1).launch()
