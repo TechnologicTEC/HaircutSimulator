@@ -123,8 +123,9 @@ threshold.
 - `haircut-spike-qwen` is **paused, not deleted** (2026-09-24), meant to free one of the two ZeroGPU
   slots. **Whether a paused Space still counts against the limit is not documented** (spike doc
   section 12: the only statement found is a 2023 staff intention). **The account's compute usage
-  page still lists qwen as ZeroGPU hardware (paused), klein as Active, $0.00 each**, so both slots
-  are likely taken. All Qwen results stay in the spike doc.
+  page still lists qwen as ZeroGPU hardware (paused), klein as Active, $0.00 each.** **Confirmed by
+  step 0 (2026-09-24): a paused ZeroGPU Space holds its slot**, and a free account can neither
+  move it to CPU nor host any Gradio Space on CPU. All Qwen results stay in the spike doc.
 - **Two quota instruments, not to be mixed** (spike doc section 3): the probe reads seconds *left*;
   the account page shows minutes *used* (0.6 of 5 when read on 2026-09-24).
 - **The quota probe is not always refused** (found in the spike log, section 3): 298 s requested was
@@ -896,10 +897,16 @@ handoff at the top.
    `tools/billing-probe/`, spike doc section 12). A public ZeroGPU Space with no image input, plus a
    static page on Cloudflare Pages that calls it from a browser, to measure whom a browser call is
    billed to, whether CORS works from a third-party site, and what a logged-out visitor gets per
-   day. Option B rests on that billing, and it is unmeasured. Order: step 0 (`deploy.py create`,
-   private: is a third ZeroGPU slot granted? if refused, qwen to CPU, never deleted), then R1-R4,
-   **each approved separately by the reporter.** R2's cookie result is "this browser only". The
-   failure-mode inputs stay held.
+   day. Option B rests on that billing, and it is unmeasured. **Step 0 ran (2026-09-24) and is
+   blocked:** a third ZeroGPU Space is refused ("Free users are limited to 2 ZeroGPU Spaces"), so
+   the paused qwen still holds its slot; the qwen-to-CPU fallback is refused ("Without a PRO
+   subscription, you can't downgrade this Space to cpu-basic"); and a free account cannot host a
+   Gradio Space on CPU at all. Nothing changed on the account. **Freeing a slot means deleting or
+   reusing a ZeroGPU Space: the reporter's decision.** Then R1-R4,
+   **each approved separately by the reporter.** R2's cookie result is "this browser only".
+   **R4 drains the logged-out allowance for the reporter's whole home IP: anyone else on that
+   network is affected for 24 hours.** If R1 shows a browser call carries no quota token, option B
+   is sunk and R3/R4 are pointless. The failure-mode inputs stay held.
 5. **SPEC amended (2026-09-24, approved by the reporter):** §6's model row is now FLUX.2-klein-4B
    (instruction-based, not Stable-Hair class); §3's Mirror bullet and §7's v1 line now say no colour
    suggestion in v1, matching D7/D11; §8's three-angle item is resolved (acceptable, no pinning;

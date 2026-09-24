@@ -136,6 +136,14 @@ first GPU call of the day. That confirms the reset is 24 h from first use, not a
   298 s was never refused that way. So on a free account the per-task maximum is **between 298 and
   314 s**.
 
+**Does any reported charge include that 2 s? No** (checked against the log, 2026-09-24). The granted
+probe (21:06:10) was followed by a refused probe reading 298 s (21:07:03) *before* the first
+generation, and section 11's charges (13 + 9 + 9 = 31 s) are all read from 298 onwards. The 2 s sits
+in a gap with no generation in it. No probe on 19 September was granted: every numbered probe was
+refused, and the 400 / 300 / 210 s probes were refused as illegal durations. One assumption remains
+in the 19 September figures: section 5's first-cut "300 → 278" takes the day's start as 300 because
+the quota was fresh. No reading was taken before those three generations.
+
 Read together: a call is **admitted only when requested < left**. A probe is always refused only if
 its requested duration is **at least the whole allowance** and **no more than the per-task
 maximum**. 298 s met that for a 300 s account only once some quota had been spent. Earlier lines in
@@ -275,7 +283,7 @@ needs `declared x 1.5` seconds left on `large` (x2 on `xlarge`), and is charged 
 | Qwen on `xlarge`: 27 / 11 / 12 s, 3 of 3 | 60 s (120 s) | section 5 |
 | klein, 20 instrumented images (sections 7, 9 and 10: seeds, wordings, one cold call, and cm/landmarks seeds 2–5): **3–9 s, mean 5.55 s** | 30 s (45 s) | sections 7, 9, 10 |
 | klein, earlobe row: **6–10 s, mean 7.0 s** (10 s on the call after a restart) | **20 s (30 s)** | section 10 |
-| Quota probes: always refused, 0 s | 199 s (298 s) | all |
+| Quota probes: refused, 0 s, except once: granted on a fresh 300 s day, 2 s (section 3). No reported charge includes it | 199 s (298 s) | all |
 | Upload timeouts (client side, 3 of them): 0 s | 30 s (45 s) | sections 7, 10 |
 | Per-day counts in the table above | klein 30 s, Qwen 60 s | this section |
 | Per-day counts in section 7 (13 logged out / 43 free, at a 6.0 s mean) | 30 s (45 s) | section 7 |
@@ -816,9 +824,28 @@ consent to or retain.
 - **The account's compute usage page (read by the developer, 2026-09-24)** lists both Spaces with
   ZeroGPU hardware: klein **Active**, qwen **Paused, still ZeroGPU**. Cost $0.00 for both. Pausing
   did not change the hardware type, so **both slots are likely still taken** and a third ZeroGPU
-  Space will likely be refused. "Likely": the page shows hardware, not slot accounting. If creating
-  the probe Space is refused, qwen is switched to CPU hardware, **not deleted**, and whether that
-  frees the slot is recorded here.
+  Space will likely be refused. "Likely": the page shows hardware, not slot accounting.
+- **Step 0, run 2026-09-24: a third ZeroGPU Space is refused, and the paused one counts.** Three
+  calls, each refused with 402 Payment Required, and nothing changed:
+  1. Creating the probe Space on CPU first (to request ZeroGPU as a second step): **"Static Spaces
+     are free for everyone, but hosting Gradio and Docker Spaces on free cpu-basic requires a PRO
+     subscription."** So **a free account cannot host a Gradio Space on CPU at all.**
+  2. Creating it with ZeroGPU in the create call: **"Free users are limited to 2 ZeroGPU Spaces."**
+     With klein running and qwen paused, that answers the question: **a paused Space still holds
+     its slot.**
+  3. The approved fallback, qwen to CPU basic (not deletion): **"Without a PRO subscription, you
+     can't downgrade this Space to cpu-basic. Pause it instead to stop hardware charges."** So the
+     2023 workaround (move an idle Space to CPU to free its slot) is not open to a free account.
+
+  Afterwards: the probe Space does not exist; klein RUNNING, ZeroGPU, private; qwen PAUSED,
+  requested hardware ZeroGPU, private. **On a free account, the only way to free a slot is to
+  delete a ZeroGPU Space** (or to reuse one: swap its code). Neither has been done. It needs the
+  developer's decision.
+
+  **Consequence beyond the probe:** the Space that serves Studio under option B also needs one of
+  the two slots, and any helper Space (a keep-awake target, say) cannot be a CPU Gradio Space on
+  this account. The keep-awake endpoint has to live inside the ZeroGPU Space it keeps awake, as a
+  CPU-only function (section 8's `/boot`-style endpoint).
 
 **What it would answer:** whether a logged-out call is billed to an IP allowance, to nothing, or is
 refused outright; whether draining the IP allowance touches the account's 5 minutes; and what a
@@ -861,6 +888,17 @@ numbers: still refused, but unread. **What would break it:** a caller whose allo
 than documented (PRO, or a more generous logged-out tier than the docs state). The check would then
 be admitted. It returns at once (the one granted probe so far cost 2 s), says `GRANTED`, and the
 page halts.
+
+**R4 drains the logged-out allowance for the developer's whole home IP** (recorded 2026-09-24,
+before any run). Logged-out ZeroGPU quota is tied to the IP, so for 24 hours after R4 **anyone else
+on that network** who uses any ZeroGPU Space logged out has what is left of that allowance, possibly
+nothing. Logged-in users on the network have their own account quota; whether the account shares
+anything with its IP's allowance is one of the things R4 measures.
+
+**Run order, set by the developer:** step 0, stop; upload and public, stop; R1 and R2 only, stop
+for his judgement before R3 or R4. **If R1 shows a browser call carries no quota token, that sinks
+option B** (a visitor from our site could not be billed for their own quota), and R3 and R4 become
+pointless.
 
 **R2's cookie result is for one browser only.** Whether a Hugging Face sign-in carries to a call
 from another site depends on the browser's third-party cookie policy, which differs between

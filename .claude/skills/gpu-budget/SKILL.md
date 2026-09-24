@@ -10,8 +10,11 @@ not the project owner. That is good — a reviewer trying the demo spends their 
 not yours — but it means every visitor arrives with only a few minutes.
 
 Current quotas: unauthenticated 2 min/day, free account 5 min/day, PRO 40 min/day. Free
-personal accounts may host up to 2 ZeroGPU Spaces. Spaces sleep after 48h idle on free CPU.
-Verify these before relying on them; they change.
+personal accounts may host up to 2 ZeroGPU Spaces. **A paused ZeroGPU Space still holds its
+slot, and a free account can neither move it to CPU nor host any Gradio Space on CPU**
+(measured 2026-09-24, spike doc section 12: all three refused with 402). So on a free account,
+every Gradio Space, helpers included, takes one of the two ZeroGPU slots. Spaces sleep after 48h
+idle. Verify these before relying on them; they change.
 
 At realistic generation times that is roughly a handful of images per visitor per day.
 

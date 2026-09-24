@@ -14,6 +14,8 @@ page/index.html must match the Space's hf.space address.
 
 qwen is never deleted from here. `free-slot` changes its hardware to CPU basic and pauses it again;
 restoring ZeroGPU later is `request_space_hardware(QWEN, "zero-a10g")`, which needs a free slot.
+**Refused on a free account (2026-09-24):** 402, "Without a PRO subscription, you can't downgrade
+this Space to cpu-basic". Kept as the record of what was tried; see studio-generation.md section 12.
 """
 
 import pathlib
@@ -40,15 +42,20 @@ def show(space):
 
 
 def create():
-    # Private and CPU first, so nothing is public and the ZeroGPU request is a separate call whose
-    # refusal (the slot question) is visible on its own.
-    api.create_repo(PROBE, repo_type="space", space_sdk="gradio", private=True, exist_ok=True)
-    api.add_space_variable(PROBE, "GRADIO_ANALYTICS_ENABLED", "False")
+    # Private, with ZeroGPU requested in the create call itself. Creating on CPU first and asking
+    # for ZeroGPU second was tried on 2026-09-24 and refused at the first step: 402, "hosting Gradio
+    # and Docker Spaces on free cpu-basic requires a PRO subscription". So a refusal here is either
+    # that or the slot limit, and the message says which.
     try:
-        api.request_space_hardware(PROBE, ZERO)
-        print("ZeroGPU request: ACCEPTED")
+        api.create_repo(PROBE, repo_type="space", space_sdk="gradio", space_hardware=ZERO,
+                        private=True, exist_ok=True)
+        print("create with ZeroGPU: ACCEPTED")
     except HfHubHTTPError as e:
-        print(f"ZeroGPU request: REFUSED\n{e}")
+        print(f"create with ZeroGPU: REFUSED\n{e}")
+        print("probe exists:", api.repo_exists(PROBE, repo_type="space"))
+        show(QWEN)
+        return
+    api.add_space_variable(PROBE, "GRADIO_ANALYTICS_ENABLED", "False")
     show(PROBE)
     show(QWEN)
 
