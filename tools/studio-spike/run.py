@@ -74,7 +74,9 @@ PLANS = {
     # fixtures, recorded for local Mirror testing) are never sent to a GPU: their consent covers
     # local use, not transmission. Hats are out of scope; glasses are untested by decision.
     # Q5: same session, same lighting, three angles, same style and seed.
-    "angles": [(i, s, 0) for i in ("front-motionclip", "left34", "right34") for s in ("buzz", "cropfade", "curtains")],
+    # Q5, style by style: same seed for all three angles, the developer's frames only.
+    "angles": [(i, s, 0) for s in ("buzz", "cropfade", "curtains")
+               for i in ("front-motionclip", "left34", "right34")],
 }
 
 
@@ -141,6 +143,7 @@ def probe(c, space, anon, seconds=None):
         rec = {"error": str(e)[:500], **quota_text(str(e))}
     log({"kind": "probe", "space": space, "anon": anon, "declared_s": seconds,
          "e2e_s": round(time.time() - t0, 2), **rec})
+    return rec.get("left_s") if isinstance(rec.get("left_s"), float) else None
 
 
 def wait_running(space, t0, kind):
@@ -209,6 +212,22 @@ def main():
             if (CAPS / f"{inp}.png").exists():
                 generate(c, space, inp, style, seed)
             probe(c, space, anon)
+    elif cmd == "angles":
+        # One style (3 angles) at a time. A style row is only started if its three calls fit:
+        # 3 x the worst charge seen (10 s) + the 30 s the pre-check reserves. Any failure stops
+        # the run: no automatic retry, and no half-filled row without asking.
+        c = client(space, anon=False)
+        for i, (inp, style, seed) in enumerate(PLANS["angles"]):
+            if i % 3 == 0:
+                left = probe(c, space, False)
+                if left is not None and left < 60:
+                    log({"kind": "halt", "space": space, "why": "quota below 60s before a style row",
+                         "left_s": left, "style": style})
+                    break
+            if not generate(c, space, inp, style, seed)["ok"]:
+                log({"kind": "halt", "space": space, "why": "a call failed", "style": style, "input": inp})
+                break
+        probe(c, space, False)
     elif cmd == "drain":
         assert anon, "drain is for the unauthenticated quota only"
         c = client(space, True)

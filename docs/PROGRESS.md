@@ -92,9 +92,19 @@ threshold.
   "Long curtains" (1.04–1.16, around chin length). Length control goes to the v2 sliders. This is a
   doc note only; no UI or code has changed. Curtains wording work has stopped. No wording reached
   the earlobe: cm's 0.78–0.88 is below it (bigger = lower).
-- **Planned, not run:** the three-angle set (spike doc section 11). 9 generations, 50–63 s
-  expected, 90 s worst at 20 s. The drain test would use the logged-out IP allowance, not the
-  reporter's account (section 12; the logged-out side is unverified).
+- **Three angles, run 2026-09-24 (spike doc section 11): 9 of 9, 31 s of quota, 3.4 s per image.**
+  Within each style the three angles look like the same haircut (Claude's reading, unjudged).
+  Every image scores below its angle's identity bar: buzz and crop fade by 0.05–0.14, Long curtains
+  by 0.18–0.23 (0.49–0.50 at the three-quarters against bars of 0.67 / 0.73). Length is not
+  comparable across angles: a turned head puts the back of the hair lower in frame.
+- **End to end was 8.5–12.8 s on 24 Sep**, against 28–34 s on 19 Sep. The difference is the
+  reporter's upload speed that evening, not the model or the Space.
+- **A wake from real sleep is much worse than a restart:** after 5 days idle, a request woke the
+  Space but it sat in APP_STARTING for over 14 minutes and never reached RUNNING; a redeploy fixed
+  it in 233 s. One observation, outcome unknown.
+- **The token-reading endpoint has been removed** from the klein Space. It stays private: SPEC §8
+  blocks public deployment of anything taking face images. A separate public Space with no image
+  input is planned (not built) to answer whose quota a logged-out call uses (section 12).
 - **Held until asked:** angles, failure inputs, the logged-out drain. Only the reporter's own face
   is ever uploaded.
 
@@ -807,8 +817,8 @@ handoff at the top.
    frame).
 3. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
-4. **Studio spike: waiting on the reporter's go-ahead** for the three-angle set (spike doc
-   section 11), after the quota resets at about 18:47 on 2026-09-20. The drain test stays held.
+4. **Studio spike: the reporter judges the three-angle sheet** (spike doc section 11), and decides
+   on the separate no-image Space for the drain question (section 12). The drain test stays held.
 
 **Parked or dropped, so they are not picked up by accident:** the extension bound is dropped.
 Window tracking is parked. The still-head per-side lighting split is open but not scheduled.

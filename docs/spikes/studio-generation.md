@@ -1,11 +1,12 @@
 # Spike: Studio generation on ZeroGPU
 
-**Status: fourth cut (2026-09-19). Pick: FLUX.2-klein-4B** (section 5). Covered: the model
+**Status: fifth cut (2026-09-24). Pick: FLUX.2-klein-4B** (section 5). Covered: the model
 survey; how ZeroGPU actually behaves; 3 generations per model on one front photo, judged by the
 developer; where klein's wait goes (section 7); cold-start options (section 8); identity spread
 over six seeds (section 9); prompt wording for length, six seeds per wording, judged by the
 worst result (section 10); the curtains decision (section 10); a plan for the three-angle set
-(section 11); whose quota the drain test would use (section 12). The angle set, failure modes and
+(section 11, **run**: 9 of 9, 31 s); whose quota the drain test would use, and a plan for a
+separate public Space with no image input to answer it (section 12). The failure-mode inputs and
 the logged-out drain test have **not** been run.
 
 This is measurement, not architecture. No decision in `docs/SPEC.md` is proposed or amended here.
@@ -243,17 +244,23 @@ needs `declared x 1.5` seconds left on `large` (x2 on `xlarge`), and is charged 
 | Per-day counts in the table above | klein 30 s, Qwen 60 s | this section |
 | Per-day counts in section 7 (13 logged out / 43 free, at a 6.0 s mean) | 30 s (45 s) | section 7 |
 
-**klein per day at the current 20 s setting** (30 s requested; arithmetic, like every per-day
-figure here):
+**Per day, each setting at its own measured mean charge** (arithmetic, like every per-day figure
+here):
 
-| Charge per image | Logged out (120 s) | Free account (300 s) |
-|---|---|---|
-| 3 s (worker reused) | 31 | 91 |
-| 6 s (typical) | 16 | 46 |
-| 10 s (worst seen) | 10 | 28 |
+| Setting | Measured charge | Logged out (120 s) | Free account (300 s) |
+|---|---|---|---|
+| 30 s declared (45 s requested) | 5.55 s mean, 20 calls | **14** | **46** |
+| 20 s declared (30 s requested), 19 Sep only | 7.0 s mean, 6 calls | **13** | 39 |
+| 20 s declared, all 15 calls to date | 4.87 s mean | **19** | 56 |
+| 20 s declared, the 9 angle calls of 24 Sep | 3.4 s mean | 27 | 79 |
 
-20 s has run 6 of 6, with one of those calls cold (section 10). That is too few to call it safe on
-cold calls.
+**At 20 s, call it 13–19 logged-out images a day.** The 7.0 s mean that gives 13 comes from the six
+calls of 19 September and **includes a cold call** (10 s, the first after a restart). The nine angle
+calls of 24 September cost 3.4 s each, because the runtime reused the worker on 8 of 9, which is its
+decision and not something the app controls. The spread between 13 and 27 is worker reuse, not the
+setting.
+
+20 s has now run 15 of 15, one of them cold (section 10). Still one cold sample.
 
 Caveats:
 - **The logged-out column is arithmetic, not measurement.** No logged-out generation has been run.
@@ -329,9 +336,19 @@ the container. **The first call after a restart is not slower than a warm one:**
 32.7 s, against 21–34 s warm. So the whole cold penalty is the container start. Restart to first
 image: 100.4 s and 97.5 s.
 
-A sleeping Space was not tested directly. Sleep is fixed at 48 h on free hardware (a custom sleep
-time needs paid hardware), so a sleep cannot be forced on demand. The documentation says a visit
-restarts it; these numbers assume a wake-up costs what a restart costs.
+**Measured on 2026-09-24, after 5 days idle: a wake from real sleep is much worse than a restart.**
+Both Spaces had gone to sleep. The first request (a quota probe, which needs no GPU) timed out, and
+the Space went from `SLEEPING` to `APP_STARTING`, so **a plain API request does wake a sleeping
+Space** — previously assumed, now seen. It then sat in `APP_STARTING` for **more than 14 minutes**
+with no log line after "Application Startup", and never reached RUNNING. A redeploy (which also
+removed the token endpoint) reached RUNNING 233 s later, including a rebuild, and the app's own
+load was 25.7 s.
+
+So the wake-up was abandoned rather than timed: **at least 14 minutes, outcome unknown**, against
+59–69 s for a restart. One observation only, and what it was doing is not known: the container
+logged nothing, and Hugging Face's own startup timeout is 30 minutes. A visitor arriving at a slept
+Space could therefore wait minutes, not the ~100 s that section 5's restart numbers suggest. The
+options below were measured against restarts, so they understate the problem this creates.
 
 | Option | Numbers | Status |
 |---|---|---|
@@ -531,7 +548,7 @@ seed 0. On the labelled sheet its sides end near the top of the ear, which is co
 seed (0–5, the same order in every row), with the input first. Every tile is labelled on the
 sheet with its wording and seed, and has its length and identity printed under it.
 
-## 11. Three-angle set: plan (not run; waiting for the developer's go-ahead)
+## 11. Three-angle set (run 2026-09-24): 9 of 9, consistent by style
 
 **Inputs: the developer's frames only.** All three come from one clip (`local-webcam-motion`), so the
 lighting, room and camera are the same, and only the angle changes:
@@ -542,16 +559,63 @@ lighting, room and camera are the same, and only the angle changes:
 | left three-quarter | `captures/left34.png` | 12 |
 | right three-quarter | `captures/right34.png` | 56 |
 
+These are the same two three-quarter frames that produced the 0.67 and 0.73 baselines in section 4
+(rescored before the run: 0.6716 and 0.7285, unchanged), so the baselines need no restating.
+
 **Styles:** buzz, crop fade, and the original curtains wording ("Long curtains"). **Seed 0 for every
 image,** the same seed across all three angles. **9 generations** (3 angles x 3 styles), run style by
 style: buzz on all three angles, then crop fade, then curtains.
 
-**Quota at 20 s declared (30 s requested per call):**
-- Expected: 9 x 5.5–7.0 s (the mean charge at 30 s and at 20 s) = **50–63 s**.
-- Worst case: 9 x 10 s (the worst seen) = **90 s**.
-- The pre-check needs 30 s left before each call. After 8 calls at the worst rate, 210 s is left,
-  so all nine fit in a fresh 300 s day with room to spare. They do not fit today (37 s left).
-- The quota resets 24 h after the first GPU call of the day, at about 18:47 on 2026-09-20.
+### Result: 9 of 9, 31 s of quota
+
+Ran 2026-09-24 at 20 s declared, `run.py angles`, which stops on any failure and checks quota
+before each style row. Nothing failed, so the stop rule was never exercised. Charged 13 s for the
+first three (one weight move) and 9 s for each later group of three: **31 s for 9 images, 3.4 s
+each**, against the 50–63 s expected. The worker was reused on 8 of 9 calls.
+
+**End to end was 8.5–12.8 s**, not the 28–34 s of 19 September. The generation itself was 2.9–4.7 s.
+The difference is the upload: the same 930 KB input that took 15–27 s to upload then went up in
+about 3 s tonight. Section 7's breakdown was measured on a congested evening; the link, not the
+model or the Space, is what changed.
+
+| Style | Angle | Length | id(front) | Bar for that angle | id(same angle) |
+|---|---|---|---|---|---|
+| buzz | front | 0.15 | 0.81 | 0.94 | 0.84 |
+| buzz | left 3/4 | 0.07 | 0.61 | 0.67 | 0.80 |
+| buzz | right 3/4 | 0.09 | 0.60 | 0.73 | 0.77 |
+| crop fade | front | 0.17 | 0.82 | 0.94 | 0.85 |
+| crop fade | left 3/4 | 0.61 | 0.62 | 0.67 | 0.86 |
+| crop fade | right 3/4 | 0.08 | 0.59 | 0.73 | 0.79 |
+| Long curtains | front | 1.10 | 0.70 | 0.94 | 0.72 |
+| Long curtains | left 3/4 | 1.07 | 0.49 | 0.67 | 0.71 |
+| Long curtains | right 3/4 | 1.13 | 0.50 | 0.73 | 0.66 |
+
+`id(front)` is ArcFace against `captures/front.png`; the bar is what the developer's own real frame
+at that angle scores against the same reference. `id(same angle)` is against that angle's own input
+frame, where real neighbouring frames reach 0.95–0.98.
+
+**Every generated image scores below its angle's bar.** The shortfall is small for buzz and crop
+fade (0.05–0.14 below) and large for Long curtains (0.18 at the front, 0.18 and 0.23 at the
+three-quarters, landing at 0.49–0.50 against bars of 0.67 and 0.73). That matches section 9: long
+hair over the face lowers the score. Whether it also looks less like him is the developer's call.
+
+**Consistency across the three angles (Claude's reading, for the developer to confirm):** within
+each style the three angles look like the same haircut. Buzz is short and even at all three angles.
+Crop fade keeps its faded sides and textured top. Long curtains keeps its middle part and
+jaw-length fall, and its darker-than-input colour, at all three angles.
+
+**Length is not comparable across angles.** Crop fade measures 0.61 at the left three-quarter
+against 0.17 and 0.08 at the other two, because a turned head puts the back of the hair lower in
+frame; the metric takes the lowest hair row wherever it is. The input frames show the same effect:
+the same head measures 0.32 at the front, 0.69 at the left three-quarter and 0.76 at the right.
+Compare lengths within an angle, not across angles.
+
+**Images (local only):** `tools/studio-spike/generated/angles-sheet.jpg`, built by `sheet.py angles`.
+One row per style, one column per angle, the input frames in the top row, and every tile labelled
+with its length and both identity scores.
+
+**Quota planned at 20 s declared (30 s requested per call):** expected 9 x 5.5–7.0 s = 50–63 s,
+worst case 9 x 10 s = 90 s. **Actual: 31 s.**
 
 **If a call is killed.** At 20 s declared, the runtime allows 30 s on `large` (20 x 1.5). At that
 point it shows "GPU task is exceeding its requested duration and might be aborted", and the kill
@@ -617,17 +681,50 @@ separate from the developer's account's 5 minutes. Two things are unverified:
 - whether spending the IP's logged-out allowance affects the account (both share the IP, and the
   logged-in token carries it).
 
-**How to verify before draining (needs the Space public; no GPU quota):** one logged-out call to
-`/quota_identity`. It shows whether a token is present and whether `user` is empty. Then one quota
-probe logged in and one logged out, to read both allowances side by side before any generation.
+**The token endpoint has been removed** from the klein Space (2026-09-24) at the developer's
+instruction, and the klein Space **stays private**: SPEC §8 requires a consent flow and retention
+policy before any public deployment of something that takes face images, and the `privacy-boundary`
+skill says the same. Nothing that accepts a face image goes public.
+
+### Planned: a separate public Space to answer the quota question (not built)
+
+Waiting on the developer's go-ahead. It would be a **second, throwaway ZeroGPU Space that never
+accepts an image**, so SPEC §8's bar does not apply to it: there is no face, no upload, nothing to
+consent to or retain.
+
+- **No image input anywhere in the app.** Inputs are a number; outputs are text and numbers.
+- **`GET`-like identity endpoint, CPU only, no GPU:** returns *only* a classification —
+  `"user"`, `"ip"`, or `"none"` — derived from the token's fields. **It never returns, logs or
+  stores the token, the IP, or the user value.** That is the whole of its output.
+- **One GPU function that holds the GPU for about 6 s** (`time.sleep` on the GPU worker, no model
+  loaded), declaring 10 s (15 s requested on `large`). About 6 s matches klein's measured charge, so
+  the drain reflects real per-image cost.
+- **A quota probe**, as in the klein Space, to read the seconds left without spending them.
+- It would host no weights, so cold start should be seconds, not minutes.
+
+**Quota it would use, if the drain is later approved:**
+- The identity check and the probes: **0 s**, they never reach a GPU.
+- A logged-out drain from this machine: it should stop when the logged-out allowance runs out, so
+  about **120 s of the logged-out (IP) allowance**, roughly 15–20 calls at ~6 s each, plus whatever
+  a refused call costs (0 s so far).
+- The developer's account: **0 s**, unless a logged-in call is made deliberately to compare. One
+  logged-in probe costs 0 s; one logged-in 6 s call would cost about 6 s.
+- The 2 ZeroGPU Spaces a free account may host are both in use (klein and qwen), so this would mean
+  pausing or deleting the qwen Space first. That needs the developer's say-so.
+
+**What it would answer:** whether a logged-out call is billed to an IP allowance, to nothing, or is
+refused outright; whether draining the IP allowance touches the account's 5 minutes; and what a
+visitor sees when the allowance is gone.
 
 ## Not done
 
-Held until the developer asks: the three-angle set (planned, section 11), the failure-mode inputs
-(profiles, the 480p shorter cut, simulated lighting), other seeds for the other styles, and the
-logged-out drain test (section 12).
+Held until the developer asks: the failure-mode inputs (profiles, the 480p shorter cut, simulated
+lighting), other seeds for the other styles and angles, and the logged-out drain test, which needs
+the separate no-image Space planned in section 12.
 
 The Spaces `Delta247/haircut-spike-klein` and `Delta247/haircut-spike-qwen` are private and left
 running. Idle ZeroGPU Spaces cost nothing, and they sleep after 48 h. Quota left today at the end
-of the fourth cut: 37 s of 300 s.
-The klein Space declares 20 s and has a CPU-only `/quota_identity` endpoint. It resets at about 18:47 on 2026-09-20.
+of the fifth cut: 267 s of 300 s (the day's quota reset before this cut).
+The klein Space declares 20 s, is private, and has no token-reading endpoint: it was removed on
+2026-09-24. The qwen Space is asleep. Neither is public, and neither will be while it takes face
+images (SPEC §8). It resets at about 18:47 on 2026-09-20.

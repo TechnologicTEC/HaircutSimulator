@@ -159,22 +159,6 @@ def probe_quota(seconds: int):
     return "granted"
 
 
-def quota_identity(request: gr.Request):
-    # CPU only, spends no GPU quota. Reports whose ZeroGPU quota a call from this caller would use:
-    # the runtime bills the identity in the X-IP-Token JWT that Hugging Face's front end attaches.
-    # IP addresses in the payload are masked; nothing is stored.
-    tok = request.headers.get("x-ip-token")
-    if tok is None:
-        return {"x_ip_token": None}
-    try:
-        from spaces.zero.utils import jwt_payload
-        payload = jwt_payload(tok)
-    except Exception as e:
-        return {"x_ip_token": "present", "decode_error": str(e)}
-    masked = {k: ("<masked>" if "ip" in k.lower() else v) for k, v in payload.items()}
-    return {"x_ip_token": "present", "payload": masked}
-
-
 with gr.Blocks(delete_cache=(60, 120)) as demo:
     img = gr.Image(type="pil")
     prompt = gr.Textbox()
@@ -187,7 +171,6 @@ with gr.Blocks(delete_cache=(60, 120)) as demo:
     probe_s = gr.Number(value=199, precision=0)
     probe_out = gr.Textbox()
     gr.Button("probe").click(probe_quota, probe_s, probe_out, api_name="probe_quota")
-    gr.Button("quota identity").click(quota_identity, None, out_stats, api_name="quota_identity")
     gr.Button("boot").click(lambda: {"model": MODEL, "boot_seconds": round(BOOT_SECONDS, 1)}, None, out_stats, api_name="boot")
 
 demo.queue(default_concurrency_limit=1).launch()

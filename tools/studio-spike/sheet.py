@@ -5,6 +5,7 @@ prompt wording (or style), one column per seed, same seed order in every row, an
 in the first column of every row. A seed a row does not have is left as an empty, labelled cell.
 
     python tools/studio-spike/sheet.py curtains
+    python tools/studio-spike/sheet.py angles
     python tools/studio-spike/sheet.py first-cut
 """
 
@@ -45,6 +46,66 @@ SHEETS = {
         ],
     },
 }
+
+
+ANGLES = [("front-motionclip", "front"), ("left34", "left 3/4"), ("right34", "right 3/4")]
+ANGLE_STYLES = [("buzz", "buzz"), ("cropfade", "crop fade"), ("curtains", "Long curtains")]
+# Each angle's own real frame scored against captures/front.png: the bar for that angle.
+ANGLE_BAR = {"front-motionclip": 0.94, "left34": 0.67, "right34": 0.73}
+
+
+def build_angles():
+    """Three angles x three styles, seed 0. Row 1 is the input frames; then one row per style.
+
+    Under each output: length, identity against captures/front.png (with that angle's real-photo
+    bar), and identity against its own input frame.
+    """
+    import identity, hair_length
+    front = identity.embed_path(HERE / "captures" / "front.png")[0]
+    # (style key, row label); the key is the filename part, the label is what the sheet shows.
+    rows = [(None, "INPUT (your photo)")] + ANGLE_STYLES
+    cell_h = HEAD + TILE + FOOT + 18
+    title_h = 58
+    W = ROW_LABEL_W + len(ANGLES) * (TILE + PAD) + PAD
+    sheet = Image.new("RGB", (W, title_h + len(rows) * (cell_h + PAD) + PAD), "white")
+    d = ImageDraw.Draw(sheet)
+    f_title, f_lab, f_row = font(22, True), font(18), font(18, True)
+    d.text((PAD, 8), "klein, seed 0: three angles x three styles.  Length: 0 = eye level, 1.0 = chin.",
+           fill="black", font=f_title)
+    d.text((PAD, 30), "id(front) = against your front photo, with that angle's real-photo bar.  "
+                      "id(same) = against this angle's own input frame.", fill="black", font=f_lab)
+    for r, (style, row_label) in enumerate(rows):
+        y = title_h + r * (cell_h + PAD)
+        d.text((PAD, y + HEAD + 10), row_label, fill="black", font=f_row)
+        if style is not None:
+            d.text((PAD, y + HEAD + 34), "seed 0", fill="black", font=f_lab)
+        for c, (ang, ang_label) in enumerate(ANGLES):
+            x = ROW_LABEL_W + PAD + c * (TILE + PAD)
+            inp = HERE / "captures" / f"{ang}.png"
+            if style is None:
+                path, top = inp, f"{ang_label} input"
+                bottom = [f"length {hair_length.measure(inp)['drop']}",
+                          f"id(front) {ANGLE_BAR[ang]}  <- the bar for this angle"]
+            else:
+                path = GEN / "haircut-spike-klein" / f"{ang}__{style}__s0.png"
+                top = f"{style}, {ang_label}"
+                if path.exists():
+                    e = identity.embed_path(path)[0]
+                    bottom = [f"length {hair_length.measure(path)['drop']}   "
+                              f"id(front) {identity.cos(front, e)} (bar {ANGLE_BAR[ang]})",
+                              f"id(same) {identity.cos(identity.embed_path(inp)[0], e)}"]
+                else:
+                    path, bottom = None, ["not run", ""]
+            d.text((x, y + 5), top, fill="black", font=f_lab)
+            if path is not None:
+                sheet.paste(Image.open(path).convert("RGB").resize((TILE, TILE), Image.Resampling.LANCZOS), (x, y + HEAD))
+            else:
+                d.rectangle((x, y + HEAD, x + TILE, y + HEAD + TILE), outline="#bbbbbb", fill="#f2f2f2")
+            for k, line in enumerate(bottom):
+                d.text((x, y + HEAD + TILE + 5 + k * 20), line, fill="black", font=f_lab)
+    out = GEN / "angles-sheet.jpg"
+    sheet.save(out, quality=90)
+    print(out)
 
 
 def font(size, bold=False):
@@ -116,4 +177,4 @@ def build(name):
 
 
 if __name__ == "__main__":
-    build(sys.argv[1])
+    build_angles() if sys.argv[1] == "angles" else build(sys.argv[1])
