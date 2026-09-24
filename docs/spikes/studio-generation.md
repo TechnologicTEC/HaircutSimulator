@@ -1124,6 +1124,30 @@ the rungs plus one reading and one burn per burn allowed.
 - a burn declared high but admitted costs the same as an ordinary burn (so admitted reading burns
   are ordinary burns).
 
+**A page bug, found by the developer before R4 (2026-09-24). Nothing was sent or spent.** The
+second revision gave `call()` a `data` parameter while the same block still declared its own
+`const { event, data }` further down. So every call threw `ReferenceError: Cannot access 'data'
+before initialization` before any request left the browser (0 ms). `node --check` had passed it,
+because a syntax check does not run the code. Fixed by renaming. The page also mislabelled every
+failure as "CORS or network", this one included. It now reports only what it observed:
+- `fetch-rejected`: the browser rejected a fetch and gave no response. It says which step (POST or
+  result GET) and that the page cannot see the reason.
+- `page-error`: an exception in the page's own code, with `request_sent` saying whether anything
+  had left the browser.
+
+**`tools/billing-probe/simulate.mjs` now runs the real page against a simulated Space** in node,
+with no network, following the measured rules (admitted only when requested < left, illegal above
+the maximum, refusals free). Four checks, all passing on the fixed page:
+- identity: `ip` without cookies, and `fetch-rejected` with them;
+- a drain where the allowance is above the maximum: burns before the first reading are counted
+  only, and every later burn is costed with exactly the charge the fake applied;
+- a drain where the maximum is at least the allowance: the allowance is read before spending, and
+  the costs plus the remainder add up to it;
+- a failed burn: the drain stops and halts, and nothing is sent after it.
+
+Pointed at the broken page (`PROBE_JS=...`), it fails at the first identity call. Run it after
+any change to the page.
+
 ### R3, redefined: calibrate the burn on the account tier (built 2026-09-24, not run)
 
 `python tools/billing-probe/control.py r3`. **Logged in only**, so it spends the developer's account

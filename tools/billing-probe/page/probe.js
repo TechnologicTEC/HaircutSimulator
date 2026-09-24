@@ -66,13 +66,31 @@ function parseSse(text) {
   return { event, data };
 }
 
-async function post(api, credentials, data) {
-  const tryPrefix = async (p) =>
-    fetch(`${SPACE}${p}/call/${api}`, {
+// A fetch that the browser rejected (no response at all). Kept apart from errors in this page's
+// own code, so the log never blames the network or the Space for a bug here.
+class FetchRejected extends Error {
+  constructor(step, cause) {
+    super(`${cause.name}: ${cause.message}`);
+    this.step = step;
+  }
+}
+
+async function send(step, trace, url, opts) {
+  trace.sent = true; // from here on, a request may have left the browser
+  try {
+    return await fetch(url, opts);
+  } catch (e) {
+    throw new FetchRejected(step, e);
+  }
+}
+
+async function post(api, credentials, payload, trace) {
+  const tryPrefix = (p) =>
+    send("POST", trace, `${SPACE}${p}/call/${api}`, {
       method: "POST",
       credentials,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ data }),
+      body: JSON.stringify({ data: payload }),
     });
   if (prefix !== null) return [await tryPrefix(prefix), prefix];
   let r = await tryPrefix("/gradio_api");
@@ -81,32 +99,40 @@ async function post(api, credentials, data) {
   return [r, ""];
 }
 
-// One call to one endpoint. Returns the endpoint's JSON, or a description of what failed.
-async function call(api, credentials = "omit", data = []) {
+// One call to one endpoint. Returns the endpoint's JSON, or a description of what failed, saying
+// only what the page actually observed.
+async function call(api, credentials = "omit", payload = []) {
   const t0 = performance.now();
+  const trace = { sent: false };
+  const ms = () => Math.round(performance.now() - t0);
   try {
-    const [r, p] = await post(api, credentials, data);
+    const [r, p] = await post(api, credentials, payload, trace);
     if (!r.ok) {
-      return record(api, credentials, { outcome: "http-error", status: r.status, body: (await r.text()).slice(0, 300) },
-        Math.round(performance.now() - t0));
+      return record(api, credentials, { outcome: "http-error", status: r.status, body: (await r.text()).slice(0, 300) }, ms());
     }
     prefix = p;
     const { event_id } = await r.json();
-    const s = await fetch(`${SPACE}${p}/call/${api}/${event_id}`, { credentials });
-    const { event, data } = parseSse(await s.text());
-    const ms = Math.round(performance.now() - t0);
-    if (event === "complete") {
-      const parsed = JSON.parse(data);
-      return record(api, credentials, { gradio_prefix: p, ...parsed[0] }, ms);
+    const s = await send("result GET", trace, `${SPACE}${p}/call/${api}/${event_id}`, { credentials });
+    const sse = parseSse(await s.text());
+    if (sse.event === "complete") {
+      const parsed = JSON.parse(sse.data);
+      return record(api, credentials, { gradio_prefix: p, ...parsed[0] }, ms());
     }
-    return record(api, credentials, { outcome: "gradio-error", event, data: (data || "").slice(0, 400) }, ms);
+    return record(api, credentials, { outcome: "gradio-error", event: sse.event, data: (sse.data || "").slice(0, 400) }, ms());
   } catch (e) {
-    // A CORS refusal and a network failure look the same to a page: "TypeError: Failed to fetch".
-    // The browser console names which one it was.
+    if (e instanceof FetchRejected) {
+      // The browser gave the page no response, only this error. The page cannot see why.
+      return record(api, credentials, {
+        outcome: "fetch-rejected", step: e.step, error: e.message, request_sent: true,
+        note: "the browser rejected the fetch without a response; the page cannot see the reason",
+      }, ms());
+    }
+    // Anything else is an exception in this page's own code.
     return record(api, credentials, {
-      outcome: "fetch-failed", error: String(e),
-      note: "CORS or network: the browser console says which",
-    }, Math.round(performance.now() - t0));
+      outcome: "page-error", error: `${e.name}: ${e.message}`, request_sent: trace.sent,
+      note: trace.sent ? "error in the page's own code after a request was sent"
+                       : "error in the page's own code; no request was sent",
+    }, ms());
   }
 }
 

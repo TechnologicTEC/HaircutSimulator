@@ -952,6 +952,13 @@ handoff at the top.
      12.57 s against 7.05-8.77 s (unbilled, unexplained, likely queueing). Both drain assumptions
      held, one sample each. **R4 waits for the reporter's go-ahead** on a day this network's
      allowance is not needed.
+   - **Page bug fixed (2026-09-24), nothing sent or spent:** every call threw `ReferenceError`
+     (a `data` variable used before its declaration, introduced in the second revision; `node
+     --check` passed it). Failures are now labelled by what the page observed (`fetch-rejected` /
+     `page-error` with `request_sent`), not "CORS or network". **`node
+     tools/billing-probe/simulate.mjs`** runs the real page against a simulated Space with no
+     network (identity, both drain cases, the stop rule): all pass, and it fails on the broken
+     page. **The page is ready to re-upload.**
    - **Product fact, not a bug: the allowance is per IP**, so everyone on one network shares it; two
      friends on the same wifi share one day's images. Consequences for Studio (visitors arriving
      with the day spent, shared IPs at offices, cafés and mobile carriers, the reset being the
