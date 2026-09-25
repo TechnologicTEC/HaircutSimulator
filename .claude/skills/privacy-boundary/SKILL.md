@@ -43,6 +43,18 @@ written down rather than left to notice.
 
 ## Studio mode requirements
 
+> **PARKED for v1 (scope change 2026-09-26): the consent, retention and deletion requirements
+> below.** v1 is local-only, for the developer, calling his own private Space with his own token
+> (SPEC §6). They apply again if the app is ever hosted, and `docs/studio-privacy-decisions.md`
+> holds the decisions and draft copy for that. As things stand `server/app.py` does **not**
+> delete frames in the handler: Gradio keeps both images in its cache for about 2–3 minutes
+> (`delete_cache=(60, 120)`), and a restart clears it (spike doc section 13).
+>
+> **Still live in v1:** deliberate capture only (capture, review, then a separate Generate
+> press; nothing uploads in the background), results in page memory and download-only, and
+> **Studio's capture path stays separate from Mirror's** (privacy note, decision 1): Studio
+> never sends a frame, buffer, canvas or mask that Mirror has touched.
+
 Transmission is permitted here, but conditionally:
 
 - Consent is explicit, per session, and states plainly what is sent and what happens to it.
@@ -62,6 +74,9 @@ because it is unusual and users have no reason to assume it.
 Do not claim it for Studio. Different mode, different promise.
 
 ## Before any public deployment
+
+Parked with hosting (2026-09-26), except the camera-path grep, which stays live because it
+protects Mirror's claim.
 
 - Consent flow implemented and tested
 - Retention policy written, and matching actual server behaviour

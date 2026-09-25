@@ -9,10 +9,12 @@ findings and the D1–D12 decisions they support. `docs/decisions/` holds one AD
 significant call, including the rejected approaches — those are load-bearing and are not
 dead weight.
 
-**The one-line state:** Mirror mode works end to end at the camera frame rate. Studio mode
-is at spike stage: FLUX.2-klein-4B picked, three angles judged acceptable, privacy decisions and
-the v1 deployment path (option B) recorded, consent and privacy copy drafted, no app code
-(`docs/spikes/studio-generation.md`, `docs/studio-privacy-decisions.md`). Everything in this project is decided by measurement, and the measurement
+**The one-line state:** Mirror mode works end to end at the camera frame rate. The app is
+**local-only** (2026-09-26). Studio's backend is built: the Vite proxy signs calls with the
+developer's token (piece 1), and `server/` runs FLUX.2-klein-4B as the private Space
+`Delta247/haircut-studio` (piece 2). **The Studio UI is not built**; its decisions are in the
+handoff below. Privacy, consent and hosting work is parked (`docs/studio-privacy-decisions.md`);
+measurements are in `docs/spikes/studio-generation.md`. Everything in this project is decided by measurement, and the measurement
 being wrong has been the most expensive failure mode by a wide margin — hence the traps
 section below.
 
@@ -26,30 +28,26 @@ section below.
 >   retention and deployment work (`docs/studio-privacy-decisions.md`, banner at its top; "What is
 >   next" items 4, 6 and 7 below). Nothing deleted; every measured finding stays as recorded.
 > - **Option B is off.** The app runs locally and calls klein with the developer's own token, so
->   generations bill **his account's 300 s a day**, not the logged-out runs limit. Two caveats,
->   recorded rather than assumed away:
->   - an account-token call has been measured **through the Python client only** (`identity` =
->     `user`, refusals quote "free ZeroGPU"). A call from the app in a browser is unmeasured, and
->     how the token reaches it is an open build decision;
->   - **whether accounts have a runs limit is unknown.** The account made at least 14 admitted GPU
->     runs on 24 September without meeting one.
-> - **The billing probe is finished.** Its Space (`haircut-billing-probe`, ex-qwen) can be freed for
->   the real Studio Space; nothing has been done to it yet. **The Cloudflare page is no longer
->   used.**
+>   generations bill **his account's 300 s a day**, not the logged-out runs limit. A browser call
+>   through the proxy is now measured to bill the account (piece 1 below). **Whether accounts have
+>   a runs limit is unknown**; the account made at least 14 admitted GPU runs on 24 September
+>   without meeting one, and it is not being tested (decided, piece 1).
+> - **The billing probe is finished.** Its Space slot is now the Studio Space (piece 2). **The
+>   Cloudflare page is no longer used.**
 > - **Mirror's rule still stands**: no frame leaves the device in Mirror mode. A product claim, not
 >   a legal one; the `privacy-boundary` skill's camera-path rules keep applying.
 > - **Answered (reporter, 2026-09-26): privacy decision 1 (Studio's separate capture path) and the
 >   camera-path grep (checklist item 5) stay LIVE, not parked**, because both protect Mirror's
 >   claim, which stands.
 >
-> **Studio build decisions (reporter, 2026-09-26).** Everything so far is spike scripts; the app
-> renders only Mirror (`src/studio/` and `server/` are empty). The pieces, as decided:
+> **Studio build decisions (reporter, 2026-09-26).** The app renders only Mirror; `src/studio/` is
+> empty. `server/` holds the Studio Space (piece 2). The pieces, as decided:
 > 1. **Token path:** a Vite dev-server proxy adds the token on the Node side; the token lives in
 >    `.env.local`, put there by the reporter. **Built 2026-09-26; see "Piece 1" below.**
 > 2. **Studio Space:** a clean `server/` Space (klein only, no spike instrumentation) in the
 >    billing probe's slot, **overwriting the probe**. qwen's restore path is its code in git
 >    (`tools/studio-spike/`), not the Space's history. **Sleep: accept the wait, no keep-awake
->    ping.** Not started.
+>    ping.** **Built 2026-09-26; see "Piece 2" below.**
 > 3. **Capture:** a manual capture button, **one angle at a time, with retake.** The landmarker
 >    shows the angle; it does not fire the shutter.
 > 4. **Styles for v1, for now:** buzz, crop fade, Long curtains.
@@ -59,6 +57,8 @@ section below.
 > 7. **Mirror releases the camera before Studio opens it. D10 is out of v1.**
 > 8. **Tests never call the real Space**; generation is tested against a simulated Space.
 > 9. Decision 1 and the camera-path grep stay live (above).
+>    (Items 3 and 5 are refined by "Studio UI decisions" below: capture, review and Generate are
+>    three separate steps.)
 > 10. The reporter deletes the Cloudflare project himself.
 >
 > **Piece 1, the proxy: BUILT AND ANSWERED (2026-09-26): Studio bills the developer's account.**
@@ -145,10 +145,41 @@ section below.
 >   Space, which takes photos, public.
 > - **Not built: any Studio UI** (pieces 3-7).
 >
+> **Studio UI decisions (reporter, 2026-09-26), for pieces 3-7. Not started.**
+> - **Tabs** between Mirror and Studio. Mirror releases the camera before Studio opens its own;
+>   **returning to Mirror restarts the camera automatically.**
+> - **Capture → review → a separate Generate press.** Retake is free; a misjudged angle costs no
+>   quota. **Style is picked after capture**, so one frame can be generated again in another style
+>   without recapturing.
+> - **Angle targets: the spike's measured yaw, −51.7° (left ¾) and +53.6° (right ¾), within ±10°**
+>   (front presumably 0° ±10°, not stated). "Left" is the user's own left, matching the spike's
+>   frames. **The current yaw is shown; capture is never automatic.**
+> - **Preview mirrored; each result shown unmirrored beside its unmirrored input**, with a
+>   download button.
+> - **PNG input for now.** The PNG vs JPEG comparison is the first real use of the UI.
+> - **SPEC §3's "consistency across angles is imperfect" caveat is shown in the UI.**
+> - **Cold start: a visible timeout, then say the Space is probably asleep and to open it on
+>   Hugging Face.** No second proxy route.
+> - **Approved defaults:** a full-height square crop centred on the face, sent at 1024 (the spike's
+>   judged inputs; `server/app.py` squashes a non-square frame); the spike's prompts copied verbatim
+>   into `src/studio/` (`run.py` `STYLES` + `KEEP`, "Long curtains" = `curtains`); **seed 0** for
+>   every image; `identity` once per session and nothing sent unless it is `user`; `quota_check`
+>   only after a generation (it is not free on the day's first call); plain `/gradio_api/call/*`
+>   with `fetch`, no `@gradio/client`, so no queue position; each refusal (quota, runs limit, GPU
+>   aborted, upload failure, proxy 503) its own state; results in page memory keyed by frame +
+>   style + seed, download as the returned PNG; tests against a mock Space (as `check.mjs --mock`)
+>   with a synthetic or developer-only camera fixture.
+> - The `gpu-budget` skill was rewritten for this local, account-tier case on 2026-09-26; its
+>   hosted-visitor findings are a closing section pointing at spike doc section 12.
+>
 > **SPEC amended (2026-09-26, approved):** §6 frontend host is local only (the Vite dev server);
 > §6 Studio backend is a private Space called with the developer's token through the proxy,
 > billing his account; §6 quota note says v1 uses the account tier, with the logged-out findings
-> relevant only if hosted; §8's privacy item is parked.
+> relevant only if hosted; §8's privacy item is parked. **Later the same day:** §3's multi-angle
+> bullet is manual capture, one angle per press, with the yaw targets above; **D10 is out of v1**;
+> §8's preset-library item records v1's three styles and that no `style-catalog` skill exists.
+> Also that day: CLAUDE.md hard rule 3 now states the account's 300 s, and the `privacy-boundary`
+> skill's Studio requirements carry a parked note matching `server/app.py` (no in-handler delete).
 
 Two threads: the colour work, closed on 2026-09-19, and the Studio spike and privacy work,
 2026-09-19 to 2026-09-26. Studio is the more recent.
@@ -201,6 +232,11 @@ threshold.
    size x `devicePixelRatio`. Scoped in SPEC §8, not started, independent of the colour work.
 
 ### Studio: spike and privacy (2026-09-19 to 2026-09-24)
+
+*History, kept as recorded. Superseded by the 2026-09-26 handoff above where they differ: option B
+is off (local-only), all privacy, consent, retention and deployment work is parked, and the daily
+keep-awake ping is dropped (piece 2: accept the wait). The `gpu-budget` skill described below was
+rewritten again on 2026-09-26 for the local case.*
 
 **Studio spike, second cut (2026-09-19). Pick: FLUX.2-klein-4B**, recorded in
 `docs/spikes/studio-generation.md` (tools in `tools/studio-spike/`; images gitignored and local).
@@ -317,7 +353,7 @@ threshold.
 - **Held until asked:** angles, failure inputs, the logged-out drain. Only the reporter's own face
   is ever uploaded.
 
-Also still true: no Studio app code exists; the D12 identity check runs `@serial` with absolute
+Also still true: no Studio UI code exists (`src/studio/` is empty; `server/` is the Space); the D12 identity check runs `@serial` with absolute
 limits; the fixed fps gate read 29.1-30.2 over the last four runs (if it drops below that, read
 the frame budget it prints); a full `test:cam` has not been run since bfbb0df, only targeted
 specs and the fast gate.
@@ -670,7 +706,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
-| Studio mode | **Spike done; LOCAL-ONLY (own token); proxy (piece 1) and Studio Space `haircut-studio` (piece 2) built and checked; no Studio UI yet** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
+| Studio mode | **Spike done; LOCAL-ONLY (own token); proxy (piece 1) and Studio Space `haircut-studio` (piece 2) built and checked; no Studio UI yet** | `vite.config.ts` proxy and `server/` built; `src/studio/` is empty. First real call through the proxy: 7.6 s end to end, charged 6 s. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; parked privacy decisions and draft copy in `docs/studio-privacy-decisions.md` (decision 1 live) |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
 visibly sharper. **The flat colour blocks are accepted, not gone.** They came back on the four
@@ -682,7 +718,7 @@ file's own size.
 
 **Test suites.**
 
-- `npm test` — 52 unit tests, ~2s. Colour maths, ramp construction, mask handling, fps meter.
+- `npm test` — 73 unit tests (73 passed, last run 2026-09-26 for piece 1), ~2s. Colour maths, ramp construction, mask handling, fps meter.
 - `npm run test:cam:fast` — the gate, and the default check. 6 fixtures,
   `baselineFrameRate.spec.ts` (the fixed 24fps gate, first, in its own browser), `display.spec.ts`
   (D12 handedness) and `mirror.spec.ts`, ~10min, 79 passed / 5 skipped. **Not every assertion:** `displayIdentity.spec.ts`
@@ -902,11 +938,14 @@ is kept because it records why two of them sit where they do.
 
 **Known gaps, not blocking.**
 
-- **Studio mode is unbuilt.** It is the half of the product that handles shorter cuts, which
-  Mirror structurally cannot: covering hair is cheap, deleting it is not. See the `gpu-budget`
-  and `privacy-boundary` skills and `docs/studio-privacy-decisions.md` before starting — visitors
-  have 2–5 minutes of daily GPU quota, and Studio is the only place a frame legitimately leaves the
-  device.
+- **Studio's UI is unbuilt** (its backend is built: pieces 1 and 2). It is the half of the product
+  that handles shorter cuts, which Mirror structurally cannot: covering hair is cheap, deleting it
+  is not. See the `gpu-budget` and `privacy-boundary` skills before starting — every generation
+  spends the developer's own 300 s a day, and Studio is the only place a frame legitimately leaves
+  the device.
+- **Studio is desktop-only as things stand**, as a side effect rather than a product decision:
+  `dev:lan` (the only way a phone reaches the app) turns the Studio proxy off, because it serves
+  the whole LAN and the proxy spends the account's quota.
 - **Five failure modes have no fixture**: coily/afro hair, bald, dark hair on a dark background,
   fast movement, and a static subject. Do not describe any of these as tested. The coily result
   in §4 is n=1. **The static-subject row stays open despite the local clip below** — that clip is
@@ -1021,8 +1060,15 @@ is kept because it records why two of them sit where they do.
 **Nothing here is blocking.** The black blocks were accepted by eye. Decisions are in the
 handoff at the top.
 
-1. **UI design work, starting 2026-09-19.** Preset values are frozen unless the reporter says
-   otherwise. The open items are in the handoff at the top; none is scheduled.
+**Next: the Studio UI, pieces 3-7** (capture, styles, generate, results, the mode tabs), built to
+the "Studio UI decisions" in the handoff and the rewritten `gpu-budget` skill. Tests run against a
+mock Space, never the real one. Its first real use is the approved PNG vs JPEG input comparison on
+the reporter's face. (The list below keeps its numbering because the handoff cites items 4, 6
+and 7.)
+
+1. **UI design work, started 2026-09-19.** Preset values are frozen unless the reporter says
+   otherwise. What has been done since is not recorded here; the Mirror open items are in the
+   handoff at the top, none scheduled.
 2. **Not scheduled, measured 2026-09-18:** readback is ~4ms of an ~8.5ms loop body; the landmarker is what grows in the slow state (~4ms to ~20ms per
    frame).
 3. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
@@ -1112,8 +1158,10 @@ handoff at the top.
      visitors; **the drain measured the wrong limit** (it measures seconds). **Wrong theory, not
      to repeat:** that refused calls used up the runs budget (today's 3 runs had no refusals
      before them; on 24 Sep the refusals came in the same burst and did not stop the run).
-   - **OPEN, being tested by hand by the reporter: how long until runs become available again.**
-     Nothing is built for it. (Hand-test note: until the parser is fixed, read a refusal's
+   - **PARKED with hosting (2026-09-26), was open: how long until a logged-out caller's runs come
+     back.** It matters only to a hosted app. Nothing is built for it. (`server/app.py`'s
+     `quota_check` files a runs-limit refusal as its own outcome; the billing probe's own parser,
+     noted next, was never fixed.) (Hand-test note: until the parser is fixed, read a refusal's
      `message`, not its `outcome`.)
    - **Product fact, not a bug: the allowance is per IP**, so everyone on one network shares it; two
      friends on the same wifi share one day's images. Consequences for Studio (visitors arriving
@@ -1150,8 +1198,8 @@ handoff at the top.
      another slot; while production and klein coexist, there is no slot for any other test Space.
    - PRO (10 slots) is excluded by the zero-cost constraint.
 7. **PARKED, out of scope for v1, revisit only if this is ever hosted (2026-09-26).** Kept as it
-   was, except that checklist item 5 (the camera-path grep) protects Mirror's claim, which stands,
-   so whether it stays live is asked of the reporter.
+   was, except that **checklist item 5 (the camera-path grep) and decision 1 stay live**
+   (reporter, 2026-09-26: both protect Mirror's claim, which stands). The grep has not been run.
    **Studio privacy, pre-launch** (`docs/studio-privacy-decisions.md`), none started, each needing
    the reporter's say-so:
    - checklist items 4 and 5 (self-hosted fonts and scripts; the camera-path grep), which need no

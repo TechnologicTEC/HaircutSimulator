@@ -28,8 +28,9 @@ These are non-negotiable and each has its own skill with the detail:
 1. **No frame from Mirror mode leaves the device.** Ever. See the `privacy-boundary` skill.
 2. **Per-pixel work goes in a fragment shader, not a JS loop.** D1. Measured at 25fps cost.
    See the `hair-pipeline` skill.
-3. **GPU is scarce.** Visitors have 2–5 minutes of daily quota. Never regenerate on slider
-   change, never retry blindly. See the `gpu-budget` skill.
+3. **GPU is scarce.** v1 is local-only: Studio bills the developer's own free account, 300 s
+   of ZeroGPU a day, 3–10 s per image. Never regenerate on slider change, never retry blindly.
+   See the `gpu-budget` skill.
 4. **Colour is measured relative to skin, never absolutely.** D6. See the `hair-pipeline` skill.
 
 ## Layout

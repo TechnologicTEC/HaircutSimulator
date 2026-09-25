@@ -1,5 +1,11 @@
 # Spike: Studio generation on ZeroGPU
 
+> **Scope change (2026-09-26): the app is local-only**, calling the private Studio Space
+> `Delta247/haircut-studio` (`server/`) with the developer's own token through the Vite proxy, so
+> every generation bills his account (SPEC §6). The spike is finished. Its findings stand as
+> measured; the logged-out and hosting findings (sections 6 and 12) apply again only if the app is
+> ever hosted. The Spaces as they now stand are under "Not done", below.
+
 **Status: fifth cut (2026-09-24). Pick: FLUX.2-klein-4B** (section 5). Covered: the model
 survey; how ZeroGPU actually behaves; 3 generations per model on one front photo, judged by the
 developer; where klein's wait goes (section 7); cold-start options (section 8); identity spread
@@ -813,7 +819,8 @@ than across angles.
 > **FINISHED (2026-09-26, scope change).** The app is now local-only: it calls klein with the
 > developer's own token, so the logged-out billing this section measured no longer applies to it.
 > Every finding here stands as measured, and applies again if the app is ever hosted. The probe
-> Space (`haircut-billing-probe`) can be freed for the Studio Space; the Cloudflare page is unused.
+> Space (`haircut-billing-probe`) has since become the Studio Space, `haircut-studio` (2026-09-26);
+> the Cloudflare page is unused.
 
 > **HEADLINE (settled by the developer, 2026-09-26): the limit that bites a logged-out visitor is
 > the RUNS limit, not seconds.** In the developer's hand test, 3 burns ran back to back and the 4th
@@ -1512,18 +1519,20 @@ Quota left at the end of the fifth cut (2026-09-24): 267 s of 300 s. The day's q
 before this cut; it resets 24 h after the first GPU call of the day (section 3), so no fixed reset
 time is recorded here.
 
-**Spaces.**
-- `Delta247/haircut-spike-klein`: private, running, declares 20 s, no token-reading endpoint
-  (removed 2026-09-24). Idle ZeroGPU Spaces cost nothing, and they sleep after 48 h.
-- `Delta247/haircut-billing-probe`, **formerly `Delta247/haircut-spike-qwen`**: paused on
-  2026-09-24, then (the same day) renamed and reused for the billing probe, because a paused Space
-  still holds its ZeroGPU slot and a free account cannot move it to CPU (section 12, step 0).
-  **Public, running, no image input.** Nothing was deleted. See "Where qwen went" below.
+**Spaces (updated 2026-09-26).** Both of the free account's ZeroGPU slots are taken:
+- `Delta247/haircut-spike-klein`: the spike Space. Private, declares 20 s, no token-reading
+  endpoint (removed 2026-09-24). Idle ZeroGPU Spaces cost nothing, and they sleep after 48 h.
+- `Delta247/haircut-studio`, **formerly `haircut-billing-probe`, formerly `haircut-spike-qwen`**:
+  the Studio Space, `server/` (klein only, no instrumentation). Made **private** before the rename
+  (the billing probe had been public), then overwritten on 2026-09-26. Nothing was deleted. See
+  "Where qwen went" below. **The billing probe Space no longer exists**, and
+  `tools/billing-probe/` scripts target its old name, which Hugging Face resolves to
+  `haircut-studio`: do not run them.
 
-**klein is not public.** The billing probe is public and takes no image, so SPEC §8's bar does not
-apply to it (section 12). Under option B (`docs/studio-privacy-decisions.md`) the Space that serves
-Studio goes public only after the consent flow is built and the privacy statement is published, as
-SPEC §8 requires.
+**Neither Space is public, and none will be under the local-only scope.** Option B
+(`docs/studio-privacy-decisions.md`) is off; if the app is ever hosted, SPEC §8's bar (consent
+flow and retention policy before any public deployment of something taking face images) applies
+again.
 
 ### Where qwen went, and how to restore it
 

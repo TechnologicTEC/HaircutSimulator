@@ -9,10 +9,12 @@
 > What the scope change settles:
 > - **Option B is off.** Nothing goes public. The app runs locally and calls klein with the
 >   developer's own token, so generations bill **his account's 300 s a day**, not the logged-out
->   runs limit (see the caveats in PROGRESS: that path is measured through the Python client only,
->   and whether accounts have a runs limit of their own is unknown).
-> - **The billing probe is finished.** Its Space can be freed for the real Studio Space. The
->   Cloudflare page is no longer used.
+>   runs limit. A browser call through the Vite proxy is measured to bill the account (PROGRESS,
+>   piece 1); whether accounts have a runs limit of their own is unknown.
+> - **The billing probe is finished.** Its Space slot is now the private Studio Space
+>   `Delta247/haircut-studio` (PROGRESS, piece 2). The Cloudflare page is no longer used.
+> - **`server/` does not delete frames in the handler** (decision 5 is parked): Gradio keeps both
+>   images about 2–3 minutes, and a restart clears them.
 > - **Mirror's rule still stands: no frame, no derived image and no mask leaves the device in
 >   Mirror mode.** That is a product claim, not a legal one, and the `privacy-boundary` skill's
 >   camera-path rules keep applying to it.
@@ -22,7 +24,8 @@
 > which stands. Everything else below is parked.
 
 Decisions taken by the reporter about how Studio handles the user's face. **None of these is in
-`docs/SPEC.md` yet, and none is implemented**: `src/studio/` and `server/` are still empty. This
+`docs/SPEC.md` yet, and none is implemented**: `src/studio/` is still empty, and `server/` (built
+2026-09-26) implements none of them. This
 note exists so the decisions are written down before the consent copy and the retention policy are
 drafted. Promoting them to SPEC or to an ADR in `docs/decisions/` is a separate task.
 
