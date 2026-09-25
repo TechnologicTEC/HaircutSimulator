@@ -17,9 +17,9 @@
 >   Mirror mode.** That is a product claim, not a legal one, and the `privacy-boundary` skill's
 >   camera-path rules keep applying to it.
 >
-> Not settled by the scope change, and asked of the reporter (PROGRESS): whether decision 1 (Studio's
-> capture path kept separate from Mirror's) stays in force, since its reason is Mirror's claim,
-> which stands; and whether checklist item 5 (the camera-path grep) stays live for the same reason.
+> **Kept live, not parked (reporter, 2026-09-26):** decision 1 (Studio's capture path kept separate
+> from Mirror's) and checklist item 5 (the camera-path grep). Both exist to protect Mirror's claim,
+> which stands. Everything else below is parked.
 
 Decisions taken by the reporter about how Studio handles the user's face. **None of these is in
 `docs/SPEC.md` yet, and none is implemented**: `src/studio/` and `server/` are still empty. This

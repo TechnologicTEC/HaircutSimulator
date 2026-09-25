@@ -1613,14 +1613,17 @@ target is selected — so the second block is a superset of the first rather tha
 | Frontend | TypeScript + Vite + React | React for the UI shell only |
 | Vision | MediaPipe Tasks Vision (Apache-2.0) | In-browser, free, unlimited, no server |
 | Pixel pipeline | Raw WebGL2 fragment shaders | D1. Not three.js — this is 2D compositing in v1 |
-| Frontend host | Cloudflare Pages or GitHub Pages | Static, free, HTTPS (required for `getUserMedia`) |
-| Studio backend | Hugging Face Space, ZeroGPU | Only free source of real GPU; quota bills the visitor's *IP*: a browser call from our site carries an IP token, never the visitor's sign-in (CORS, measured 2026-09-24, `docs/spikes/studio-generation.md` §12). *Amended 2026-09-24; was "quota bills the visitor".* |
+| Frontend host | **Local only: the Vite dev server (`npm run dev`) on the developer's machine** | v1 is a local app for one user; no hosting (scope change 2026-09-26). `localhost` is a secure context, so `getUserMedia` works over plain HTTP. *Amended 2026-09-26; was "Cloudflare Pages or GitHub Pages: static, free, HTTPS".* |
+| Studio backend | Hugging Face Space, ZeroGPU, private, called with the developer's own token through the Vite dev-server proxy | Only free source of real GPU. **Generations bill the developer's account** (free: 5 min/day), not a visitor. The token lives in `.env.local` and is added by the proxy on the Node side, so it never reaches the page or a build. *Amended 2026-09-26; was "quota bills the visitor's IP: a browser call from our site carries an IP token, never the visitor's sign-in", which still describes a hosted deployment (spike doc §12).* |
 | Model | FLUX.2-klein-4B (Apache-2.0): instruction-based image editing, 4-step distilled, runs on ZeroGPU `large` at 1× quota | Picked in the Studio spike (`docs/spikes/studio-generation.md` §5): 3 of 3, cuts match by eye, 3.4–7.0 s of quota per image at 20 s declared. Not a hair-transfer model; the Stable-Hair class was not tested. *Amended 2026-09-24; was "Diffusion hair transfer (Stable-Hair class), confirmed viable in Spike 1".* |
 
 ZeroGPU quota, as documented: unauthenticated visitors 2 min/day, free accounts 5 min/day, PRO
-40 min/day. **Our visitors are billed by IP, and the IP allowance is more than the documented
-2 min, size unknown** (a 120 s request was admitted for an IP-token caller, measured 2026-09-24,
-§12 of the spike doc). *Amended 2026-09-24.* Free personal accounts may host up to 2 ZeroGPU Spaces
+40 min/day. **v1 uses the account tier only** (local, own token). *Amended 2026-09-26.* Measured on
+the logged-out tier, and relevant only if the app is ever hosted: an IP-token caller's seconds
+allowance is at least 178 s, and **the binding limit is a runs limit** (three admitted runs, then
+refused, on two days, with most seconds unspent), so images per day cannot be derived from seconds
+(§12 of the spike doc). Whether the account tier has a runs limit is unknown: the account made at
+least 14 admitted runs on 2026-09-24 without meeting one. Free personal accounts may host up to 2 ZeroGPU Spaces
 (verified email, account older than 30 days). **A paused ZeroGPU Space still counts, and a free
 account cannot host a Gradio Space on CPU** (402, measured 2026-09-24,
 `docs/spikes/studio-generation.md` §12), so every Gradio Space on the account takes one of the two
@@ -1659,7 +1662,9 @@ frame over five minutes), the still-head per-side lighting split (§4.10), windo
   pinning.~~ **Resolved 2026-09-24: judged acceptable by eye, no seed or reference pinning**
   (`docs/spikes/studio-generation.md` §11). One person, one clip, one seed, so §3's UI caveat
   stands.
-- Privacy: Studio sends face images off-device. Consent flow and retention policy required
+- **PARKED (2026-09-26): out of scope for v1, revisit only if this is ever hosted.** v1 is
+  local-only, for the developer (§6). The item as it stood, kept: Privacy: Studio sends face images
+  off-device. Consent flow and retention policy required
   before any public deployment. See the `privacy-boundary` skill.
 
 - **THE D9 WINDOW INTERMITTENTLY LOSES THE HAIR, AND THE EXTENSION BELOW IT IS UNBOUNDED.**

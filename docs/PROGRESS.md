@@ -38,9 +38,52 @@ section below.
 >   used.**
 > - **Mirror's rule still stands**: no frame leaves the device in Mirror mode. A product claim, not
 >   a legal one; the `privacy-boundary` skill's camera-path rules keep applying.
-> - **Asked of the reporter, not decided:** whether Studio's separate capture path (privacy
->   decision 1) and the camera-path grep (checklist item 5) stay live, since both exist to protect
->   Mirror's claim, which stands.
+> - **Answered (reporter, 2026-09-26): privacy decision 1 (Studio's separate capture path) and the
+>   camera-path grep (checklist item 5) stay LIVE, not parked**, because both protect Mirror's
+>   claim, which stands.
+>
+> **Studio build decisions (reporter, 2026-09-26).** Everything so far is spike scripts; the app
+> renders only Mirror (`src/studio/` and `server/` are empty). The pieces, as decided:
+> 1. **Token path:** a Vite dev-server proxy adds the token on the Node side; the token lives in
+>    `.env.local`, put there by the reporter. **Built 2026-09-26; see "Piece 1" below.**
+> 2. **Studio Space:** a clean `server/` Space (klein only, no spike instrumentation) in the
+>    billing probe's slot, **overwriting the probe**. qwen's restore path is its code in git
+>    (`tools/studio-spike/`), not the Space's history. **Sleep: accept the wait, no keep-awake
+>    ping.** Not started.
+> 3. **Capture:** a manual capture button, **one angle at a time, with retake.** The landmarker
+>    shows the angle; it does not fire the shutter.
+> 4. **Styles for v1, for now:** buzz, crop fade, Long curtains.
+> 5. **One press makes one angle.** A **PNG vs JPEG input comparison** on the reporter's face, same
+>    seed and prompt, is approved, to see whether input format changes the result.
+> 6. **Results:** each angle's result next to its input, **with a download button.**
+> 7. **Mirror releases the camera before Studio opens it. D10 is out of v1.**
+> 8. **Tests never call the real Space**; generation is tested against a simulated Space.
+> 9. Decision 1 and the camera-path grep stay live (above).
+> 10. The reporter deletes the Cloudflare project himself.
+>
+> **Piece 1, the proxy: BUILT (2026-09-26); the signed-in call NOT YET MADE** (waiting on the token).
+> - `vite.config.ts`: `/studio-space/*` on the dev server is proxied to the Studio Space
+>   (`STUDIO_SPACE_URL`, default the billing probe until piece 2). The proxy adds
+>   `Authorization: Bearer $HF_TOKEN` on the Node side and strips the browser's cookie, origin and
+>   referer. `HF_TOKEN` lives in `.env.local` (gitignored by `*.local`) and has no `VITE_` prefix,
+>   so it never reaches the page or a build.
+> - **Off, with a 503 that says why, in two cases:** no `HF_TOKEN` (so a Studio call can never go
+>   out unsigned and silently bill the network's logged-out allowance), and `dev:lan` (it serves the
+>   whole LAN, and the proxy spends the account's quota).
+> - `tools/studio-proxy/check.mjs` makes the calls from Chromium through the proxy: identity (must
+>   be `user` or nothing else is sent), a free reading, **one burn**, a free reading. `--mock` runs
+>   it against a local fake Space. **Verified 2026-09-26, no network:** all 8 requests reached the
+>   fake Space with the token, cookie / origin / referer stripped; no token gives 503 "HF_TOKEN is
+>   not set in .env.local"; `dev:lan` with a token gives 503; the real check with no token exits
+>   without sending anything. `tsc` clean, unit tests 73 passed. Camera suite not run (the change
+>   adds one route Mirror never uses).
+> - **One call cannot answer whether the account has a runs limit.** What is known: the account made
+>   at least 14 admitted runs on 24 September without meeting one.
+>
+> **SPEC amended (2026-09-26, approved):** §6 frontend host is local only (the Vite dev server);
+> §6 Studio backend is a private Space called with the developer's token through the proxy,
+> billing his account; §6 quota note says v1 uses the account tier, with the logged-out findings
+> relevant only if hosted; §8's privacy item is parked.
 
 Two threads: the colour work, closed on 2026-09-19, and the Studio spike and privacy work,
 2026-09-19 to 2026-09-26. Studio is the more recent.

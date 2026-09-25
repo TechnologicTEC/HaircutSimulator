@@ -1510,6 +1510,11 @@ SPEC §8 requires.
 
 ### Where qwen went, and how to restore it
 
+**Decided (2026-09-26): the probe Space will be overwritten by the clean Studio Space**, so its
+history is not a restore path to rely on. **qwen's restore path is its code in git:**
+`tools/studio-spike/space/` with `MODEL=qwen`, deployed by `tools/studio-spike/deploy.py` (step 2
+below), into any free ZeroGPU slot. The Space-history route below holds only until the overwrite.
+
 **Every Qwen result stays in this doc** (sections 1, 2, 5 and 6), and nothing depended on the Space
 running. **Its code stays in two places:**
 - **Git:** `tools/studio-spike/space/` is the spike app for both models, chosen by the `MODEL`
