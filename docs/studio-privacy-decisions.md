@@ -1,5 +1,26 @@
 # Studio privacy decisions (recorded 2026-09-24, not yet in SPEC)
 
+> **PARKED (2026-09-26): out of scope for v1, revisit only if this is ever hosted.** Scope change by
+> the reporter: the app is **local-only, for the developer on his own machine**. No hosting, no
+> public Space, no other users. So the consent flow, the privacy statement, the retention policy,
+> the deployment options and the pre-launch checklist below are **parked, not deleted**. Every
+> measured finding they rest on stays as recorded (spike doc sections 12 and 13).
+>
+> What the scope change settles:
+> - **Option B is off.** Nothing goes public. The app runs locally and calls klein with the
+>   developer's own token, so generations bill **his account's 300 s a day**, not the logged-out
+>   runs limit (see the caveats in PROGRESS: that path is measured through the Python client only,
+>   and whether accounts have a runs limit of their own is unknown).
+> - **The billing probe is finished.** Its Space can be freed for the real Studio Space. The
+>   Cloudflare page is no longer used.
+> - **Mirror's rule still stands: no frame, no derived image and no mask leaves the device in
+>   Mirror mode.** That is a product claim, not a legal one, and the `privacy-boundary` skill's
+>   camera-path rules keep applying to it.
+>
+> Not settled by the scope change, and asked of the reporter (PROGRESS): whether decision 1 (Studio's
+> capture path kept separate from Mirror's) stays in force, since its reason is Mirror's claim,
+> which stands; and whether checklist item 5 (the camera-path grep) stays live for the same reason.
+
 Decisions taken by the reporter about how Studio handles the user's face. **None of these is in
 `docs/SPEC.md` yet, and none is implemented**: `src/studio/` and `server/` are still empty. This
 note exists so the decisions are written down before the consent copy and the retention policy are

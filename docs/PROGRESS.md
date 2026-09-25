@@ -18,10 +18,32 @@ section below.
 
 ---
 
-## Handoff (updated 2026-09-24)
+## Handoff (updated 2026-09-26)
+
+> **SCOPE CHANGE (reporter, 2026-09-26): the app is LOCAL-ONLY, for the developer on his own
+> machine.** No hosting, no public Space, no other users.
+> - **Parked, out of scope for v1, revisit only if this is ever hosted:** all privacy, consent,
+>   retention and deployment work (`docs/studio-privacy-decisions.md`, banner at its top; "What is
+>   next" items 4, 6 and 7 below). Nothing deleted; every measured finding stays as recorded.
+> - **Option B is off.** The app runs locally and calls klein with the developer's own token, so
+>   generations bill **his account's 300 s a day**, not the logged-out runs limit. Two caveats,
+>   recorded rather than assumed away:
+>   - an account-token call has been measured **through the Python client only** (`identity` =
+>     `user`, refusals quote "free ZeroGPU"). A call from the app in a browser is unmeasured, and
+>     how the token reaches it is an open build decision;
+>   - **whether accounts have a runs limit is unknown.** The account made at least 14 admitted GPU
+>     runs on 24 September without meeting one.
+> - **The billing probe is finished.** Its Space (`haircut-billing-probe`, ex-qwen) can be freed for
+>   the real Studio Space; nothing has been done to it yet. **The Cloudflare page is no longer
+>   used.**
+> - **Mirror's rule still stands**: no frame leaves the device in Mirror mode. A product claim, not
+>   a legal one; the `privacy-boundary` skill's camera-path rules keep applying.
+> - **Asked of the reporter, not decided:** whether Studio's separate capture path (privacy
+>   decision 1) and the camera-path grep (checklist item 5) stay live, since both exist to protect
+>   Mirror's claim, which stands.
 
 Two threads: the colour work, closed on 2026-09-19, and the Studio spike and privacy work,
-2026-09-19 to 2026-09-24. Studio is the more recent.
+2026-09-19 to 2026-09-26. Studio is the more recent.
 
 ### Colour work: closed (2026-09-19)
 
@@ -540,7 +562,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
-| Studio mode | **Spike, fifth cut; klein picked; privacy decided, copy drafted; billing probe: SETTLED, a logged-out visitor is capped by a RUNS limit (3 admitted runs, two days), not seconds; per-day image figures void** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
+| Studio mode | **Spike done; klein picked; LOCAL-ONLY since 2026-09-26 (own token, account quota); privacy/deployment work parked; billing probe finished** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
 visibly sharper. **The flat colour blocks are accepted, not gone.** They came back on the four
@@ -897,8 +919,8 @@ handoff at the top.
    frame).
 3. **The canvas backing-store fix.** Sized from the video rather than from displayed size x
    `devicePixelRatio`. Scoped in SPEC §8, not started, and independent of the colour work.
-4. **Studio: the no-image billing probe. R1-R4 run. HEADLINE: a logged-out caller hits a RUNS
-   limit** (2026-09-24,
+4. **FINISHED, and its deployment purpose PARKED (scope change 2026-09-26): the no-image billing
+   probe. R1-R4 run. HEADLINE: a logged-out caller hits a RUNS limit** (2026-09-24,
    `tools/billing-probe/`, spike doc section 12). A public ZeroGPU Space with no image input, plus a
    static page on Cloudflare Pages that calls it from a browser, to measure whom a browser call is
    billed to, whether CORS works from a third-party site, and what a logged-out visitor gets per
@@ -1000,7 +1022,10 @@ handoff at the top.
    backend row and quota note: visitors are billed by IP (a browser call from our site never carries
    a sign-in), and the IP allowance is more than the documented 2 min, size unknown. Each amended
    line carries its date.
-6. **Open, not solved: the production Studio Space needs a ZeroGPU slot** (recorded 2026-09-24). A
+6. **Superseded in part by the scope change (2026-09-26):** nothing goes public, and the probe
+   Space can be freed for the Studio Space, so "free a slot" is the natural path; the choice is
+   still the reporter's. The analysis as recorded:
+   **Open, not solved: the production Studio Space needs a ZeroGPU slot** (recorded 2026-09-24). A
    free account has two, every Gradio Space takes one (SPEC §6), and today they hold klein (the
    spike) and the billing probe. The choices:
    - **Reuse klein**: turn `haircut-spike-klein` into the Studio server (instrumentation stripped,
@@ -1016,7 +1041,10 @@ handoff at the top.
      production, keeping klein as the spike. Costs: qwen can then only come back by giving up
      another slot; while production and klein coexist, there is no slot for any other test Space.
    - PRO (10 slots) is excluded by the zero-cost constraint.
-7. **Studio privacy, pre-launch** (`docs/studio-privacy-decisions.md`), none started, each needing
+7. **PARKED, out of scope for v1, revisit only if this is ever hosted (2026-09-26).** Kept as it
+   was, except that checklist item 5 (the camera-path grep) protects Mirror's claim, which stands,
+   so whether it stays live is asked of the reporter.
+   **Studio privacy, pre-launch** (`docs/studio-privacy-decisions.md`), none started, each needing
    the reporter's say-so:
    - checklist items 4 and 5 (self-hosted fonts and scripts; the camera-path grep), which need no
      Space and no generation;
@@ -1027,7 +1055,9 @@ handoff at the top.
    - still open: how "adults only" is asserted, what a rejected frame does, one flow or three, the
      privacy contact.
 
-**Parked or dropped, so they are not picked up by accident:** the extension bound is dropped.
+**Parked or dropped, so they are not picked up by accident:** all Studio privacy, consent,
+retention and deployment work is parked (scope change, 2026-09-26; revisit only if hosted). The
+billing probe is finished. The extension bound is dropped.
 Window tracking is parked. The still-head per-side lighting split is open but not scheduled.
 
 Judged by eye and closed: 1080p is visibly sharper. The flat colour blocks are **accepted**, not

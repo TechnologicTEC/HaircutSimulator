@@ -793,6 +793,11 @@ than across angles.
 
 ## 12. The logged-out drain test: whose quota it uses
 
+> **FINISHED (2026-09-26, scope change).** The app is now local-only: it calls klein with the
+> developer's own token, so the logged-out billing this section measured no longer applies to it.
+> Every finding here stands as measured, and applies again if the app is ever hosted. The probe
+> Space (`haircut-billing-probe`) can be freed for the Studio Space; the Cloudflare page is unused.
+
 > **HEADLINE (settled by the developer, 2026-09-26): the limit that bites a logged-out visitor is
 > the RUNS limit, not seconds.** In the developer's hand test, 3 burns ran back to back and the 4th
 > was refused with **"You have exceeded your ZeroGPU runs limit"**, with seconds still unspent (the
