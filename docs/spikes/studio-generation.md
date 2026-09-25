@@ -144,8 +144,13 @@ check requesting **300 s**, the whole documented free-account allowance. It was 
 both fresh days a check at or near the whole allowance was admitted (298 s on 24 September, 300 s
 today), while a request *equal* to what was left was refused twice later in a day (298 vs 298,
 267 vs 267). Either the fresh-day allowance is more than 300 s, or a day with no usage yet is
-admitted differently. **Which, is not known; nothing here separates them.** Its cost was not read
-(the check stopped there by its stop rule; the one earlier fresh-day grant cost 2 s). **So a quota
+admitted differently. Its cost was not read at the time (the check stopped there by its stop
+rule). **Two minutes later the re-run read 299 s left** (09:38:54), and that refusal's "Try again in
+23:58:04" dates the day's start to 09:36:58, the granted check itself. If the day began at 300 s,
+the grant cost **1 s** (24 September's cost 2 s on the same assumption). That reading fits a 300 s
+day better than a larger one, but it rests on the start being 300, which nothing read. **So which
+of the two explanations holds is still not settled.** The pattern is: **the first GPU call of a
+day is admitted even when it asks for the whole allowance, and costs 1-2 s.** **So a quota
 check requesting the documented allowance is not refused on a fresh day on either tier:** the
 "refused by construction" claim for account callers (`tools/billing-probe/space/app.py`) holds
 only after the day's first spend. The code is unchanged.

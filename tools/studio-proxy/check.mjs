@@ -9,7 +9,9 @@
 //
 // Real run, in order, stopping at the first unexpected answer:
 //   1. identity      CPU only, free. Must be "user" (the token), or nothing else is sent.
-//   2. quota_check   Refused by construction for an account; states the seconds left. Free.
+//   2. quota_check   Refused for an account once the day has started, stating the seconds left
+//                    (free). On the day's first GPU call it is GRANTED instead (~2 s, no seconds
+//                    stated); that is logged and the reading is taken again.
 //   3. burn          ONE admitted GPU run, ~6 s held, billed to whoever step 1 named.
 //   4. quota_check   Seconds left after, so step 3's charge is read, not assumed.
 // The token is never printed or logged. Results go to tools/studio-proxy/generated/log.jsonl
@@ -114,18 +116,33 @@ try {
 
   const stop = (why, rec) => { log({ step: 'STOP', why, ...rec }); throw new Error(why); };
 
+  // A reading asks for the account's whole documented allowance (300 s). On the day's first GPU call
+  // that is GRANTED, not refused: seen on both fresh days so far (298 s on 24 Sep, 300 s on 26 Sep;
+  // studio-generation.md section 3). So a grant is a valid outcome, not a stop: it costs about 2 s
+  // (the one measured grant), states no seconds, and starts the day, so the next reading is refused
+  // and does state them. Two grants in a row would be unexplained, and stop the check.
+  const grants = [];
+  const reading = async (label) => {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const r = log({ step: `${label}${attempt > 1 ? ' (again, after a grant)' : ''}`, ...(await call('quota_check')) });
+      if (r.outcome === 'GRANTED') { grants.push(label); continue; }
+      if (r.outcome !== 'refused-exceeded' || r.left_s == null) stop(`${label}: ${r.outcome}, not a reading`, {});
+      return r;
+    }
+    return stop(`${label}: granted twice in a row, which no data so far explains`, {});
+  };
+
   const who = log({ step: 'identity', ...(await call('identity')) });
   if (who.identity !== 'user') stop(`identity was ${who.identity ?? who.outcome}, not "user"; nothing more sent`, {});
-  const before = log({ step: 'reading before', ...(await call('quota_check')) });
-  if (before.outcome !== 'refused-exceeded' || before.left_s == null) stop('reading before was not a refused account check', {});
+  const before = await reading('reading before');
   const burn = log({ step: 'burn', ...(await call('burn', [10])) });
   if (burn.outcome !== 'ran' || burn.identity !== 'user') stop(`burn gave ${burn.outcome}`, {});
-  const after = log({ step: 'reading after', ...(await call('quota_check')) });
-  if (after.outcome !== 'refused-exceeded' || after.left_s == null) stop('reading after was not a refused account check', {});
+  const after = await reading('reading after');
   log({
     step: 'summary', identity: who.identity, tier: before.tier_in_message,
     left_before_s: before.left_s, left_after_s: after.left_s, charged_s: before.left_s - after.left_s,
     held_s: burn.held_s,
+    granted_readings: grants.length ? `${grants.join(', ')} (each ~2 s, cost not read)` : 'none',
   });
 
   if (MOCK) {
