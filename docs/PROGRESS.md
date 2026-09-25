@@ -61,7 +61,7 @@ section below.
 > 9. Decision 1 and the camera-path grep stay live (above).
 > 10. The reporter deletes the Cloudflare project himself.
 >
-> **Piece 1, the proxy: BUILT (2026-09-26); the signed-in call NOT YET MADE** (waiting on the token).
+> **Piece 1, the proxy: BUILT AND ANSWERED (2026-09-26): Studio bills the developer's account.**
 > - `vite.config.ts`: `/studio-space/*` on the dev server is proxied to the Studio Space
 >   (`STUDIO_SPACE_URL`, default the billing probe until piece 2). The proxy adds
 >   `Authorization: Bearer $HF_TOKEN` on the Node side and strips the browser's cookie, origin and
@@ -91,6 +91,19 @@ section below.
 >     **there is no before-reading and no charged figure yet.** Now that the day has started, a
 >     re-run's first reading should be refused and state the seconds left; not re-run without the
 >     reporter's say-so.
+>   - **Rule fixed (reporter, 2026-09-26):** a granted reading is the pattern on a day's first call,
+>     not an anomaly, so `check.mjs` now logs it (~2 s, cost not read) and reads again; only two
+>     grants in a row stop it.
+>   - **Re-run 2026-09-26, 09:38:53 NZST, complete:** identity **`user`**; reading before **299 s**
+>     (refused, "free ZeroGPU"); one burn ran, held 6.00 s, handler 7.16 s; reading after
+>     **292 s**. **The burn was charged 7 s**, inside R3's 7-9 s. The first run's fresh-day grant
+>     started the day ("Try again in" dates it) and, if the day began at 300 s, cost 1 s.
+> - **PIECE 1's ANSWER: a browser call through the proxy reaches the Space as the developer's
+>   signed-in token, so Studio bills his account.** Identity `user`, the refusals name "free
+>   ZeroGPU", and the account's seconds dropped by exactly the one burn's charge.
+> - **Note for Studio: an account quota "check" is not free on the day's first call.** A request at
+>   the whole allowance is granted then (twice seen, 1-2 s each). After the first spend of the day
+>   a check is refused and free.
 >
 > **SPEC amended (2026-09-26, approved):** §6 frontend host is local only (the Vite dev server);
 > §6 Studio backend is a private Space called with the developer's token through the proxy,
