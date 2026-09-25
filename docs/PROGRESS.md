@@ -79,6 +79,18 @@ section below.
 >   adds one route Mirror never uses).
 > - **One call cannot answer whether the account has a runs limit.** What is known: the account made
 >   at least 14 admitted runs on 24 September without meeting one.
+> - **Decided (reporter, 2026-09-26): no runs-limit test on the account.** 14 admitted runs on
+>   24 September with no limit is enough for local use; revisit only if one is hit.
+> - **Signed-in check run 2026-09-26, 09:36:57 NZST: stopped at step 2, the burn did not run.**
+>   - **identity = `user`** through the browser and the proxy: the token reaches the Space as a user
+>     token.
+>   - **The first reading (300 s requested) was GRANTED**, not refused. It was the account's first
+>     GPU call of a new day, and the same happened on 24 September's fresh day (298 s granted).
+>     Either the fresh-day allowance exceeds 300 s or a fresh day is admitted differently; not
+>     known (spike doc section 3). Its cost was not read. The check's stop rule halted it, so
+>     **there is no before-reading and no charged figure yet.** Now that the day has started, a
+>     re-run's first reading should be refused and state the seconds left; not re-run without the
+>     reporter's say-so.
 >
 > **SPEC amended (2026-09-26, approved):** §6 frontend host is local only (the Vite dev server);
 > §6 Studio backend is a private Space called with the developer's token through the proxy,

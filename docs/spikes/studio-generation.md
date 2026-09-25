@@ -138,6 +138,18 @@ first GPU call of the day. That confirms the reset is 24 h from first use, not a
   298 s was never refused that way. So on a free account the per-task maximum is **between 298 and
   314 s**.
 
+**A second fresh-day grant (2026-09-26, 09:36:59 NZST), through the Studio proxy.** The account's
+first GPU call of a new day (its last use was R3 on 24 September, so the day had reset) was a quota
+check requesting **300 s**, the whole documented free-account allowance. It was **granted**. So on
+both fresh days a check at or near the whole allowance was admitted (298 s on 24 September, 300 s
+today), while a request *equal* to what was left was refused twice later in a day (298 vs 298,
+267 vs 267). Either the fresh-day allowance is more than 300 s, or a day with no usage yet is
+admitted differently. **Which, is not known; nothing here separates them.** Its cost was not read
+(the check stopped there by its stop rule; the one earlier fresh-day grant cost 2 s). **So a quota
+check requesting the documented allowance is not refused on a fresh day on either tier:** the
+"refused by construction" claim for account callers (`tools/billing-probe/space/app.py`) holds
+only after the day's first spend. The code is unchanged.
+
 **Does any reported charge include that 2 s? No** (checked against the log, 2026-09-24). The granted
 probe (21:06:10) was followed by a refused probe reading 298 s (21:07:03) *before* the first
 generation, and section 11's charges (13 + 9 + 9 = 31 s) are all read from 298 onwards. The 2 s sits
