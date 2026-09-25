@@ -266,3 +266,140 @@ button:focus-visible {
   outline: 2px solid var(--signal);
   outline-offset: 2px;
 }
+
+[hidden] {
+  display: none !important;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Mode tabs. Only the chosen tab's view is mounted (App). */
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  border-bottom: none;
+  border-radius: 3px 3px 0 0;
+  background: transparent;
+  color: var(--dim);
+}
+
+.tab--on {
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--line);
+}
+
+/* Studio: capture, review, generate. */
+.studio > * {
+  max-width: 960px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.studio__note,
+.studio__hint {
+  color: var(--dim);
+  padding: 0 18px;
+}
+
+.studio__hint {
+  font-size: 11px;
+}
+
+.studio__angles,
+.studio__styles,
+.studio__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px;
+  margin-top: 12px;
+  margin-bottom: 12px;
+}
+
+.studio__stage {
+  position: relative;
+  background: #000;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+  min-height: 320px;
+}
+
+/* The preview is mirrored; what is captured and sent is not. */
+.studio__video {
+  display: block;
+  width: 100%;
+  height: auto;
+  transform: scaleX(-1);
+}
+
+/* The square the shutter will take, on the mirrored preview. */
+.studio__crop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--signal);
+  border-right: 1px dashed var(--signal);
+  pointer-events: none;
+}
+
+.studio__live,
+.studio__review,
+.studio__results {
+  padding: 0 18px;
+}
+
+.studio__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.studio__pair figure {
+  margin: 0;
+}
+
+.studio__pair img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+}
+
+.studio__pair figcaption {
+  font-size: 11px;
+  color: var(--dim);
+  margin-top: 4px;
+}
+
+.studio__pair a {
+  color: var(--signal);
+}
+
+.studio__failure {
+  position: static;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+}
+
+.studio__failure a {
+  color: var(--signal);
+}
+
+.studio__results h2 {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}

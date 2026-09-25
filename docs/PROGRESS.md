@@ -12,8 +12,8 @@ dead weight.
 **The one-line state:** Mirror mode works end to end at the camera frame rate. The app is
 **local-only** (2026-09-26). Studio's backend is built: the Vite proxy signs calls with the
 developer's token (piece 1), and `server/` runs FLUX.2-klein-4B as the private Space
-`Delta247/haircut-studio` (piece 2). **The Studio UI is not built**; its decisions are in the
-handoff below. Privacy, consent and hosting work is parked (`docs/studio-privacy-decisions.md`);
+`Delta247/haircut-studio` (piece 2). **The Studio UI's first build works end to end against a mock
+Space and has not yet been run against the real one**; see the handoff below. Privacy, consent and hosting work is parked (`docs/studio-privacy-decisions.md`);
 measurements are in `docs/spikes/studio-generation.md`. Everything in this project is decided by measurement, and the measurement
 being wrong has been the most expensive failure mode by a wide margin — hence the traps
 section below.
@@ -40,8 +40,8 @@ section below.
 >   camera-path grep (checklist item 5) stay LIVE, not parked**, because both protect Mirror's
 >   claim, which stands.
 >
-> **Studio build decisions (reporter, 2026-09-26).** The app renders only Mirror; `src/studio/` is
-> empty. `server/` holds the Studio Space (piece 2). The pieces, as decided:
+> **Studio build decisions (reporter, 2026-09-26).** `server/` holds the Studio Space (piece 2);
+> `src/studio/` holds the first UI ("Studio UI, first build" below). The pieces, as decided:
 > 1. **Token path:** a Vite dev-server proxy adds the token on the Node side; the token lives in
 >    `.env.local`, put there by the reporter. **Built 2026-09-26; see "Piece 1" below.**
 > 2. **Studio Space:** a clean `server/` Space (klein only, no spike instrumentation) in the
@@ -143,7 +143,7 @@ section below.
 >   resolved to the renamed Space when checked on 2026-09-24), so `tools/billing-probe/deploy.py`
 >   run on the old name would act on `haircut-studio`: `deploy.py public` could make the Studio
 >   Space, which takes photos, public.
-> - **Not built: any Studio UI** (pieces 3-7).
+> - Studio UI (pieces 3-7): first build done, below.
 >
 > **Studio UI decisions (reporter, 2026-09-26), for pieces 3-7. Not started.**
 > - **Tabs** between Mirror and Studio. Mirror releases the camera before Studio opens its own;
@@ -151,9 +151,10 @@ section below.
 > - **Capture → review → a separate Generate press.** Retake is free; a misjudged angle costs no
 >   quota. **Style is picked after capture**, so one frame can be generated again in another style
 >   without recapturing.
-> - **Angle targets: the spike's measured yaw, −51.7° (left ¾) and +53.6° (right ¾), within ±10°**
->   (front presumably 0° ±10°, not stated). "Left" is the user's own left, matching the spike's
->   frames. **The current yaw is shown; capture is never automatic.**
+> - **Angle targets: the spike's measured yaw, −51.7° (left ¾) and +53.6° (right ¾), and front 0°
+>   (confirmed 2026-09-26), all within ±10°.** "Left" is the user's own left, matching the spike's
+>   frames. **The current yaw is shown; capture is never automatic.** (These are insightface
+>   numbers; MediaPipe reads the same frames differently: see "Studio UI, first build" below.)
 > - **Preview mirrored; each result shown unmirrored beside its unmirrored input**, with a
 >   download button.
 > - **PNG input for now.** The PNG vs JPEG comparison is the first real use of the UI.
@@ -171,6 +172,84 @@ section below.
 >   with a synthetic or developer-only camera fixture.
 > - The `gpu-budget` skill was rewritten for this local, account-tier case on 2026-09-26; its
 >   hosted-visitor findings are a closing section pointing at spike doc section 12.
+>
+> **Studio UI, first build (2026-09-26): BUILT, tested against a mock Space only. NOT yet run
+> against the real Space.** The smallest thing end to end, in `src/studio/`:
+> - **Tabs** (`App.tsx`): only one view is mounted; Mirror's teardown releases the camera before
+>   Studio opens its own, and returning to Mirror starts it without the button (`MirrorView`
+>   `autoStart`; the first visit still waits for "Turn on camera").
+> - **Capture with yaw guidance** (`useStudioCamera.ts`, `landmarker.ts`, `yaw.ts`): Studio's own
+>   stream, video element, MediaPipe landmarker (with the transformation matrix) and capture
+>   canvas; yaw at ~10 Hz against the chosen angle's target; a dashed box on the mirrored preview
+>   shows the square the shutter takes. Capture is a button, never automatic.
+> - **Review and retake**: the capture is shown unmirrored, as sent, with its yaw and on/off
+>   target. **Style is picked after capture**; **Generate** is its own press.
+> - **One Generate press** (`session.ts`, `space.ts`): `identity` once per session (nothing sent
+>   unless `user`), upload the 1024 PNG, `generate` at seed 0 with the spike's prompt, fetch the
+>   result through the proxy, then `quota_check` (after, never before). Plain `/gradio_api/call/*`,
+>   no `@gradio/client`. Results in page memory keyed by photo + style + seed; a repeat is shown
+>   from memory with no call.
+> - **Result beside its input, both unmirrored, with Download** (`studio-<angle>-<style>-seed0.png`),
+>   plus a session list. The "consistency is imperfect" caveat is on the page.
+> - **States**: working (stage + elapsed + "gives up at"), proxy off, Space HTTP error, network,
+>   **timeout → "probably asleep", with a link to the Space on Hugging Face**, not the account,
+>   quota (seconds left and reset from the refusal), runs limit, GPU aborted, unsigned, failed with
+>   no reason. A chosen "Try again" only where a retry can help; nothing retries on its own.
+> - **The error texts were read in source, not assumed**: Gradio 6.28.0's `/call` stream sends a
+>   gr.Error as `{"error": message, "title": ...}` and any other exception as `{"error": null}`;
+>   `spaces` 0.51.3 raises every ZeroGPU refusal as a gr.Error.
+>
+> **Measured on the spike's own frames** (`tests/studio/yawCalibration.spec.ts`, MediaPipe,
+> nothing sent). **Two findings wait on the reporter; neither value was changed.**
+>
+> | Frame | insightface yaw (spike) | MediaPipe yaw | face centre vs the spike's head centre |
+> |---|---|---|---|
+> | front | — | +0.3 | −2 px of 1024 |
+> | front-motionclip | — | −0.4 | +28 px |
+> | left34 | **−51.7** | **−45.7** | **−108 px** |
+> | right34 | **+53.6** | **+43.8** | **+157 px** |
+> | profile-left / right | — | −57.5 / +72.9 | −165 / +165 px |
+>
+> 1. **The yaw targets are in insightface's units, and MediaPipe reads the same frames 6.0° and
+>    9.8° lower.** Held where the spike's frames were, the head reads 6.0° (left) and 9.8° (right)
+>    short of target, so the right one sits 0.2° inside the ±10° window, and the guidance will
+>    steer the user further round than the judged frames. **Proposal, not applied:** targets in
+>    MediaPipe's units from the same two frames, **−45.7° and +43.8°**, ±10°.
+> 2. **The crop centres on the landmark mean, which is 108-157 px (of 1024) off the spike's
+>    by-eye head centre on a turned head** (within 28 px facing the camera). So a ¾ capture is
+>    framed up to ~15% off the judged inputs. **Proposal, not applied:** centre on
+>    `landmark mean − offset`, with the offset from these two frames, or accept it and judge by
+>    eye on the first captures.
+> - The sign was measured, not chosen: MediaPipe's raw angle is negative on the left ¾, as
+>   insightface's is (`YAW_SIGN` = +1).
+> - On `dark-blonde` (the developer's clip) the guidance found a face in 19 of 20 samples over 2 s,
+>   yaw −54.6 to +50.4 as the head turns.
+> - **The 150 s generation timeout is a CHOSEN value**, not measured: a restart measured ~100 s to
+>   the first image, one real wake never came up in 14 minutes.
+> - `src/colour/measure.ts`'s comment no longer calls `insufficient` the D10 hand-off (D10 is out of
+>   v1). **The same stale claim is in `src/pipeline/colourSampler.ts` (`MIN_USABLE_SAMPLES`), left
+>   alone**: it is under `src/pipeline/`, where any change is meant to run the full fixture set.
+>
+> **Tests.** `npm run test:studio` (new config; the standing camera suite is untouched): the mock
+> Space (`tests/studio/mockSpace.mjs`) behind the app's real proxy; `serve.mjs` refuses to start
+> unless a request through the proxy reaches the mock. **9 passed**: camera handover both ways (no
+> Mirror track live when Studio asks for the camera, and none of Studio's when Mirror asks back);
+> capture and retake send nothing; one press = identity 1, upload 1, generate 1, file 1,
+> quota_check 1, every request signed and stripped of browser headers, result bytes = uploaded
+> bytes, download named; a repeat sends nothing; a second style is one more generate with no second
+> identity; quota / runs / aborted / no-reason refusals shown and not retried, with no quota read;
+> a chosen retry works; the timeout says "probably asleep" and links the Space. Unit tests **86**
+> (13 new).
+>
+> **Mirror fast gate (the change touches `App.tsx` and `MirrorView`): 6/6 fixtures, 79 passed,
+> 5 skipped, 11.3 min. The fixed gate read 25.5 fps**, above 24 but below the 29.1-30.2 of the
+> last four runs, with every stage up together (inference 18.7 ms against ~13.6, landmarks 7.0
+> against ~3.1, React commits 179 ms/s against ~88). **The control says the machine, not the
+> change**: the fixed gate alone, alternating, unmodified HEAD **26.6 / 26.6 fps** (inference 18.7 /
+> 18.3 ms) against this change **26.0 / 27.3 fps** (18.7 / 18.5 ms), React commits 168-181 ms/s on
+> both. The machine was in a slower state that day than in earlier sessions; if it persists, the
+> frame budget has the numbers. (A first gate run was discarded: a stray `find /` of mine was using
+> the CPU during it, fixed gate 19.6 fps.)
 >
 > **SPEC amended (2026-09-26, approved):** §6 frontend host is local only (the Vite dev server);
 > §6 Studio backend is a private Space called with the developer's token through the proxy,
@@ -353,7 +432,7 @@ rewritten again on 2026-09-26 for the local case.*
 - **Held until asked:** angles, failure inputs, the logged-out drain. Only the reporter's own face
   is ever uploaded.
 
-Also still true: no Studio UI code exists (`src/studio/` is empty; `server/` is the Space); the D12 identity check runs `@serial` with absolute
+Also still true: the D12 identity check runs `@serial` with absolute
 limits; the fixed fps gate read 29.1-30.2 over the last four runs (if it drops below that, read
 the frame budget it prints); a full `test:cam` has not been run since bfbb0df, only targeted
 specs and the fast gate.
@@ -706,7 +785,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
-| Studio mode | **Spike done; LOCAL-ONLY (own token); proxy (piece 1) and Studio Space `haircut-studio` (piece 2) built and checked; no Studio UI yet** | `vite.config.ts` proxy and `server/` built; `src/studio/` is empty. First real call through the proxy: 7.6 s end to end, charged 6 s. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; parked privacy decisions and draft copy in `docs/studio-privacy-decisions.md` (decision 1 live) |
+| Studio mode | **LOCAL-ONLY (own token); proxy (piece 1), Studio Space (piece 2) and a first UI (pieces 3-7) built; UI tested on a mock Space only** | Tabs, capture with yaw guidance, review/retake, style after capture, one Generate press, result beside input with download (`src/studio/`); `npm run test:studio` 9 passed against a mock. First real call through the proxy: 7.6 s end to end, charged 6 s. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; parked privacy decisions and draft copy in `docs/studio-privacy-decisions.md` (decision 1 live) |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
 visibly sharper. **The flat colour blocks are accepted, not gone.** They came back on the four
@@ -718,7 +797,10 @@ file's own size.
 
 **Test suites.**
 
-- `npm test` — 73 unit tests (73 passed, last run 2026-09-26 for piece 1), ~2s. Colour maths, ramp construction, mask handling, fps meter.
+- `npm test` — 86 unit tests (86 passed, 2026-09-26, Studio UI first build), ~2s.
+- `npm run test:studio` — the Studio UI against a **mock** Space behind the real proxy, fake camera
+  `dark-blonde` (the developer's own clip), plus the yaw calibration printer. 9 tests, ~2 min.
+  Never calls the real Space. Colour maths, ramp construction, mask handling, fps meter.
 - `npm run test:cam:fast` — the gate, and the default check. 6 fixtures,
   `baselineFrameRate.spec.ts` (the fixed 24fps gate, first, in its own browser), `display.spec.ts`
   (D12 handedness) and `mirror.spec.ts`, ~10min, 79 passed / 5 skipped. **Not every assertion:** `displayIdentity.spec.ts`
@@ -938,14 +1020,20 @@ is kept because it records why two of them sit where they do.
 
 **Known gaps, not blocking.**
 
-- **Studio's UI is unbuilt** (its backend is built: pieces 1 and 2). It is the half of the product
+- **Studio's UI has not been run against the real Space** (first build, 2026-09-26). It is the half of the product
   that handles shorter cuts, which Mirror structurally cannot: covering hair is cheap, deleting it
   is not. See the `gpu-budget` and `privacy-boundary` skills before starting — every generation
   spends the developer's own 300 s a day, and Studio is the only place a frame legitimately leaves
   the device.
-- **Studio is desktop-only as things stand**, as a side effect rather than a product decision:
-  `dev:lan` (the only way a phone reaches the app) turns the Studio proxy off, because it serves
-  the whole LAN and the proxy spends the account's quota.
+- **Studio is desktop-only, and phone testing is PARKED (reporter, 2026-09-26: one user, on a
+  desktop).** It was a side effect, not a product decision: `dev:lan` (the only way a phone
+  reaches the app) turns the Studio proxy off, because it serves the whole LAN and the proxy
+  spends the account's quota. If it is ever wanted: **Android over USB with `adb reverse tcp:5173
+  tcp:5173`**, so the phone's `localhost:5173` is the desktop's plain `npm run dev` with the proxy
+  on and nothing exposed on the LAN (`localhost` is a secure context; the phone camera, orientation
+  and the square crop are untested). An iPhone, or Android without a cable, would need **a LAN
+  gate on the proxy, which is its own decision because it touches the token path.** Neither is
+  built.
 - **Five failure modes have no fixture**: coily/afro hair, bald, dark hair on a dark background,
   fast movement, and a static subject. Do not describe any of these as tested. The coily result
   in §4 is n=1. **The static-subject row stays open despite the local clip below** — that clip is
@@ -1060,10 +1148,10 @@ is kept because it records why two of them sit where they do.
 **Nothing here is blocking.** The black blocks were accepted by eye. Decisions are in the
 handoff at the top.
 
-**Next: the Studio UI, pieces 3-7** (capture, styles, generate, results, the mode tabs), built to
-the "Studio UI decisions" in the handoff and the rewritten `gpu-budget` skill. Tests run against a
-mock Space, never the real one. Its first real use is the approved PNG vs JPEG input comparison on
-the reporter's face. (The list below keeps its numbering because the handoff cites items 4, 6
+**Next: the Studio UI's first run against the real Space, by the reporter** (one Generate press:
+about 3-10 s of the account's 300 s). Before it, two decisions from the yaw calibration (the
+targets' units, and the crop centre on a turned head; handoff, "Studio UI, first build"). After
+it, the approved PNG vs JPEG input comparison on the reporter's face. (The list below keeps its numbering because the handoff cites items 4, 6
 and 7.)
 
 1. **UI design work, started 2026-09-19.** Preset values are frozen unless the reporter says

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { HAIR_TARGETS, swatchHex } from '../colour/ramp';
 import { readDevFlags } from './devFlags';
 import { failureCopy } from './failureCopy';
@@ -60,8 +61,16 @@ function Diag({
   );
 }
 
-export function MirrorView() {
+export function MirrorView({ autoStart = false }: { autoStart?: boolean }) {
   const { state, videoRef, canvasRef, start, stop, setTarget, setMirrored } = useMirror();
+
+  // Coming back from the Studio tab restarts the camera without the button
+  // (App). On mount only. Under StrictMode's mount-unmount-mount the first start
+  // is superseded by the teardown between them and releases what it opened.
+  const [startOnMount] = useState(autoStart);
+  useEffect(() => {
+    if (startOnMount) start();
+  }, [startOnMount]);
 
   const failure = state.failure === null ? null : failureCopy(state.failure);
   const { camera, cameraCapabilities: caps, phases } = state;

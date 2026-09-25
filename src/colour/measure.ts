@@ -46,9 +46,10 @@ export interface ColourReading {
   /**
    * Too few hair samples to fit anything trustworthy.
    *
-   * Not an error. It is the honest outcome for hair too sparse to measure, and
-   * it is also the D10 handoff signal — Studio has no stability requirement, so
-   * that is where this case belongs rather than in a confident live answer.
+   * Not an error. It is the honest outcome for hair too sparse to measure. D10
+   * would route this case to Studio, which has no stability requirement, but
+   * D10 is out of v1 (SPEC D10, amended 2026-09-26): Mirror and Studio are
+   * separate tabs, and this flag hands off to nothing.
    */
   readonly insufficient: boolean;
   /**
