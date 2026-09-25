@@ -21,11 +21,14 @@ slot, and a free account can neither move it to CPU nor host any Gradio Space on
 every Gradio Space, helpers included, takes one of the two ZeroGPU slots. Spaces sleep after 48h
 idle. Verify these before relying on them; they change.
 
-**How many images a logged-out visitor gets per day is unknown, and not derivable from
-seconds.** A logged-out caller also meets a **runs limit** ("You have exceeded your ZeroGPU runs
-limit"): measured 2026-09-24, it stopped one straight after its third admitted GPU run of the day
-with about 170 s still left (spike doc section 12, R4). Whether it is per day or a short window
-is unknown, and it decides whether Studio works for logged-out visitors at all. Every per-day
+**For a logged-out visitor the limit that bites is the RUNS limit, not seconds** (settled
+2026-09-26, spike doc section 12). On two days a logged-out IP got **three admitted GPU runs**, then
+"You have exceeded your ZeroGPU runs limit", with most of its seconds unspent. A near-empty run
+counts as a run, and refused calls do not appear to count. **So the seconds allowance is
+near-irrelevant for logged-out visitors**, and a three-angle set (three runs) is the whole count
+seen. **How long until runs come back is unknown** and still being tested; it decides how usable
+Studio is for logged-out visitors. The count is per IP, so it is shared by everyone on the
+visitor's network. Every per-day
 image figure derived from seconds (13, 16, 19 and the rest) is **void**. Do not size a flow,
 a quota display or copy on any of them. The runs-limit refusal is its own designed state: it
 states no reset time, unlike a quota refusal.

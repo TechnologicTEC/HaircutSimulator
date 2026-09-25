@@ -793,7 +793,20 @@ than across angles.
 
 ## 12. The logged-out drain test: whose quota it uses
 
-> **HEADLINE (R4, 2026-09-24): a logged-out caller hit a RUNS limit, not a seconds limit.** The
+> **HEADLINE (settled by the developer, 2026-09-26): the limit that bites a logged-out visitor is
+> the RUNS limit, not seconds.** In the developer's hand test, 3 burns ran back to back and the 4th
+> was refused with **"You have exceeded your ZeroGPU runs limit"**, with seconds still unspent (the
+> developer's figure: about 160 s). Together with R4 (24 September), **both days show the same
+> count: three admitted runs, then the runs limit.** So:
+> - **every per-day image figure derived from seconds is VOID**, not revised;
+> - **the seconds allowance is near-irrelevant for a logged-out visitor**: the runs cap bites first;
+> - **the drain measured the wrong limit**: it measures seconds.
+>
+> **Still open, and the developer is testing it by hand: how long until runs become available
+> again.** Nothing is built for it. Details: "Hand test, 2026-09-26" below.
+>
+> **Earlier headline (R4, 2026-09-24), kept as the first sighting:** a logged-out caller hit a RUNS
+> limit, not a seconds limit. The
 > drain ran **one** burn, and the next two calls were refused with **"You have exceeded your ZeroGPU
 > runs limit."** It had 178 s left before that burn (roughly 169–171 s after it, going by R3's 7–9 s
 > charges; not read). That was the IP's **third** admitted GPU run of its day: R1's granted check and
@@ -803,9 +816,8 @@ than across angles.
 > 2 min/day" is wrong for an IP-token caller: at least 178 s. **Option B assumed visitors get a
 > usable number of images a day; that assumption is now unverified.** Details: "R4 result" below.
 >
-> **The open question, which decides whether Studio works for logged-out visitors at all: is the
-> runs limit per day, or a short-window rate limit?** The developer is testing it by hand with single
-> burns spaced out. Nothing is built for it.
+> The question it left (per day, or a short window?) is now "how long until runs come back"
+> (above).
 
 **Short answer: not the developer's account quota.** A logged-out call carries no account, so it
 cannot be billed to one. What it is billed to instead is not verified. The pieces:
@@ -1305,6 +1317,63 @@ comes first. Once the runs limit's behaviour is known:
   after the last burn coming from the next reading that the runs limit allows, if any;
 - either way, R3's account-tier costs (7, 7, 9 s) remain the only per-burn charges measured, and
   they are the account tier's.
+
+### Hand test, 2026-09-26: three runs, then the runs limit (the headline)
+
+Run by the developer by hand from the page, logged out, on the home network. **As reported:**
+- **3 burns ran back to back**, with **no refusals before them** that day;
+- **the 4th was refused: "You have exceeded your ZeroGPU runs limit"**;
+- **seconds were still unspent**: the developer's figure is "about 160 s of the 178 s".
+
+**The log is not yet in this doc.** It was not attached when this was recorded. It is to be added
+here, and the times, outcomes and any stated seconds are to be taken from it rather than from this
+summary.
+
+**Two things to settle from the log:**
+- **Where "about 160 s" comes from.** If a refusal stated it, it is a reading. If it is 178 − 3 × 6 s,
+  it is an estimate on two counts:
+  - 178 s is not the allowance. It was read on 24 September *after* two runs had spent from that
+    IP-day, so it is a lower bound.
+  - 6 s is the GPU time held, not what is billed. R3 billed 7–9 s per burn on the account tier.
+
+  Either way the conclusion stands: seconds were left when runs ran out.
+- **When the first burn ran.** R4's refusal was at 23:58 NZST on 24 September. Runs were available
+  again by the first burn of this test, so that time bounds from above how long the runs limit
+  lasts. It is a bound, not a measurement of the window.
+
+**Both days agree: three admitted runs, then the runs limit.**
+
+| Day | Admitted GPU runs before the refusal | Refusals before them | Then |
+|---|---|---|---|
+| 24 Sep (IP-day from 22:51 NZST) | 3: R1's granted quota check, the Python control's granted check, the drain's one burn | 5 (four illegal durations, one seconds refusal), all before the burn | runs limit |
+| 26 Sep (hand test) | 3 burns, back to back | none | runs limit |
+
+The 24 September count includes two granted quota checks that held the GPU for almost nothing. So
+**a near-empty admitted run counts as a run.** The limit counts runs, not GPU time.
+
+**Consequences (recorded, not solved):**
+- **Every per-day image figure derived from seconds is void, not revised** (sections 5, 6, 7 and
+  the skill). No replacement is given.
+- **The seconds allowance is near-irrelevant for a logged-out visitor**: the runs cap bites first,
+  with most of the seconds unspent.
+- **The drain measures seconds, and therefore measured the wrong limit.** Its method (count the
+  burns, read the remainder) answers a question that does not decide what a visitor gets.
+- **For Studio:** a three-angle set is three generations, so three runs, which is the whole count
+  seen on both days. And the allowance belongs to the network, not the person: one visitor's set
+  can use up the runs for everyone behind that IP until they come back. How long that takes is
+  the open question.
+
+**A wrong theory, recorded so it is not repeated:** that the drain's refused calls had used up the
+runs budget. The data does not fit it:
+- today's 3 runs came with **no refusals beforehand**;
+- on 24 September the refusals (five of them) came in the same burst as the last run and did not
+  stop it running.
+
+What does fit both days is **three admitted runs**. Refusals do not appear to count. **Do not carry
+the refused-calls explanation forward.**
+
+**Still open, and being tested by hand: how long until runs become available again.** Nothing is
+built for it.
 
 **Restart times of the probe Space**, for the record: 95.3 s (first start), 122.3 s and 421.4 s
 (after re-uploads). No weights are loaded, so the spread is the platform's.

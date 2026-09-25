@@ -540,7 +540,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
-| Studio mode | **Spike, fifth cut; klein picked; privacy decided, copy drafted; billing probe: logged-out callers hit a RUNS limit after 3 runs (R4); per-day image figures void** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
+| Studio mode | **Spike, fifth cut; klein picked; privacy decided, copy drafted; billing probe: SETTLED, a logged-out visitor is capped by a RUNS limit (3 admitted runs, two days), not seconds; per-day image figures void** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
 visibly sharper. **The flat colour blocks are accepted, not gone.** They came back on the four
@@ -973,10 +973,18 @@ handoff at the top.
      was refused by the runs limit). Two instrument faults found, not fixed: the Space files the
      runs-limit refusal as `refused-exceeded`, so the drain wrongly logged `finished: true`; and
      `allowance_s_if_read_before_spending` means "before this drain", not the day.
-   - **OPEN, and it decides whether Studio works for logged-out visitors at all: is the runs
-     limit per day, or a short-window rate limit?** The reporter is testing by hand with single
-     burns spaced out. Nothing is built for it. (Hand-test note: until the parser is fixed, read
-     a refusal's `message`, not its `outcome`.)
+   - **SETTLED (reporter, 2026-09-26): the limit that bites a logged-out visitor is the RUNS limit,
+     not seconds.** Hand test: 3 burns back to back, the 4th refused with the runs-limit message,
+     seconds unspent (reporter's figure ~160 s; whether read or computed is to be confirmed from
+     the log, which is not yet in the doc). **Both days show three admitted runs, then the limit**
+     (24 Sep: two granted checks and one burn). Recorded as consequences: per-day image figures
+     from seconds are **void**; the seconds allowance is **near-irrelevant** for logged-out
+     visitors; **the drain measured the wrong limit** (it measures seconds). **Wrong theory, not
+     to repeat:** that refused calls used up the runs budget (today's 3 runs had no refusals
+     before them; on 24 Sep the refusals came in the same burst and did not stop the run).
+   - **OPEN, being tested by hand by the reporter: how long until runs become available again.**
+     Nothing is built for it. (Hand-test note: until the parser is fixed, read a refusal's
+     `message`, not its `outcome`.)
    - **Product fact, not a bug: the allowance is per IP**, so everyone on one network shares it; two
      friends on the same wifi share one day's images. Consequences for Studio (visitors arriving
      with the day spent, shared IPs at offices, cafés and mobile carriers, the reset being the
