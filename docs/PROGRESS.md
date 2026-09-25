@@ -133,6 +133,16 @@ section below.
 >     but a face has not been timed through this path); and with the instrumentation gone, whether
 >     this first call moved the weights onto the GPU is not visible. The spike's first calls after a
 >     start were charged 6-10 s (sections 5, 7, 10), so 6 s sits at the low end.
+> - **Both ZeroGPU slots are now taken:** `Delta247/haircut-spike-klein` (the spike, private) and
+>   `Delta247/haircut-studio` (the Studio Space, private). A free account has two, a paused Space
+>   still holds its slot, and a free account cannot move a Space to CPU (SPEC §6). **Any new Space
+>   (a test Space, qwen back) means deleting or overwriting one of these first.**
+> - **`tools/billing-probe/` scripts point at a Space that no longer exists**
+>   (`Delta247/haircut-billing-probe`, now `haircut-studio`). They are kept in git as the record of
+>   R1-R4 and R3. **Do not run them.** Hugging Face's API follows a renamed repo (the old qwen name
+>   resolved to the renamed Space when checked on 2026-09-24), so `tools/billing-probe/deploy.py`
+>   run on the old name would act on `haircut-studio`: `deploy.py public` could make the Studio
+>   Space, which takes photos, public.
 > - **Not built: any Studio UI** (pieces 3-7).
 >
 > **SPEC amended (2026-09-26, approved):** §6 frontend host is local only (the Vite dev server);
@@ -1120,9 +1130,9 @@ handoff at the top.
    backend row and quota note: visitors are billed by IP (a browser call from our site never carries
    a sign-in), and the IP allowance is more than the documented 2 min, size unknown. Each amended
    line carries its date.
-6. **Superseded in part by the scope change (2026-09-26):** nothing goes public, and the probe
-   Space can be freed for the Studio Space, so "free a slot" is the natural path; the choice is
-   still the reporter's. The analysis as recorded:
+6. **RESOLVED (2026-09-26): the probe's slot was taken over for the Studio Space**
+   (`haircut-studio`, piece 2). Both slots are now taken: `haircut-spike-klein` and
+   `haircut-studio`. The analysis as it was recorded before that:
    **Open, not solved: the production Studio Space needs a ZeroGPU slot** (recorded 2026-09-24). A
    free account has two, every Gradio Space takes one (SPEC §6), and today they hold klein (the
    spike) and the billing probe. The choices:
