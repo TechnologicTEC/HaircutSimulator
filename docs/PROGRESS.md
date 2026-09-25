@@ -105,6 +105,36 @@ section below.
 >   the whole allowance is granted then (twice seen, 1-2 s each). After the first spend of the day
 >   a check is refused and free.
 >
+> **Piece 2, the Studio Space: BUILT AND CHECKED (2026-09-26).**
+> - **`server/`** is the spike's klein app without its instrumentation: no hooks into the ZeroGPU
+>   runtime, no timing report, klein only (`FLUX.2-klein-4B`, 4 steps, 1024 px, 20 s declared, seed
+>   as a parameter; steps and size fixed at the values every spike measurement used). It keeps two
+>   CPU endpoints Studio needs: `identity` and `quota_check` (which now reports a runs-limit refusal
+>   as its own outcome, the fix the billing probe lacked). Telemetry off: `setdefault` in `app.py`
+>   and a Space variable. `server/deploy.py` deploys it, one step per command.
+> - **It took the billing probe's slot:** the probe was made **private first** (it was public and
+>   this Space takes photos), renamed **`Delta247/haircut-studio`**, qwen's stale variables removed,
+>   and `server/` uploaded over it. Nothing deleted. **The billing probe Space no longer exists**;
+>   `tools/billing-probe/` stays in git as the record, and its scripts point at a Space that is gone.
+>   qwen's restore path is `tools/studio-spike/` in git (spike doc, "Where qwen went").
+> - **Start:** RUNNING **79.1 s** after the upload finished (build plus klein's 16 GB weights).
+>   `/config`: `analytics_enabled: False`, Gradio 6.28.0, endpoints `generate`, `identity`,
+>   `quota_check`.
+> - **The proxy now points at `haircut-studio`** (`vite.config.ts` default). `check.mjs`'s GPU step
+>   is now a real `generate`: a synthetic mid-grey 1024 x 1024 PNG (no face, nothing personal) is
+>   uploaded through the proxy, and the result is fetched back through the proxy. The mock run
+>   covers the new path: 10 of 10 requests carried the token, browser headers stripped.
+> - **Check run 2026-09-26, 09:47 NZST, the Space's first generation since it started:**
+>   - **identity `user`**: it still reaches the Space as the developer's token;
+>   - reading before **292 s**, reading after **286 s**: **the first real call was charged 6 s**;
+>   - `generate` took **7.6 s** end to end from the browser (24.7 KB upload); the 912 KB PNG result
+>     came back through the proxy in 3.3 s.
+>   - Caveats: one call; a grey input, not a face (content should not change the pipeline's cost,
+>     but a face has not been timed through this path); and with the instrumentation gone, whether
+>     this first call moved the weights onto the GPU is not visible. The spike's first calls after a
+>     start were charged 6-10 s (sections 5, 7, 10), so 6 s sits at the low end.
+> - **Not built: any Studio UI** (pieces 3-7).
+>
 > **SPEC amended (2026-09-26, approved):** §6 frontend host is local only (the Vite dev server);
 > §6 Studio backend is a private Space called with the developer's token through the proxy,
 > billing his account; §6 quota note says v1 uses the account tier, with the logged-out findings
@@ -630,7 +660,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
-| Studio mode | **Spike done; klein picked; LOCAL-ONLY since 2026-09-26 (own token, account quota); privacy/deployment work parked; billing probe finished** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
+| Studio mode | **Spike done; LOCAL-ONLY (own token); proxy (piece 1) and Studio Space `haircut-studio` (piece 2) built and checked; no Studio UI yet** | No app code; `src/studio/` and `server/` are empty. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; decisions 1–8, option B and draft copy in `docs/studio-privacy-decisions.md` |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
 visibly sharper. **The flat colour blocks are accepted, not gone.** They came back on the four

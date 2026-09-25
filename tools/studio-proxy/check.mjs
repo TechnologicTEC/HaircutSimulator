@@ -1,18 +1,20 @@
-// Piece 1 check: a signed-in call from a browser, through the Vite dev-server proxy.
+// Studio proxy check: a signed-in call from a browser, through the Vite dev-server proxy.
 //
 //     node tools/studio-proxy/check.mjs --mock   # a local fake Space: no network, no token, no quota
 //     node tools/studio-proxy/check.mjs          # the real thing: HF_TOKEN from .env.local
 //
 // Starts the dev server from vite.config.ts on port 5199, opens Chromium on a same-origin page that
 // runs no app code (so the camera is never touched), and makes each call with fetch from inside the
-// page, the way Studio will. Targets STUDIO_SPACE_URL, or the billing probe by default.
+// page, the way Studio will. Targets STUDIO_SPACE_URL, or the Studio Space (server/) by default.
 //
 // Real run, in order, stopping at the first unexpected answer:
 //   1. identity      CPU only, free. Must be "user" (the token), or nothing else is sent.
 //   2. quota_check   Refused for an account once the day has started, stating the seconds left
 //                    (free). On the day's first GPU call it is GRANTED instead (~2 s, no seconds
 //                    stated); that is logged and the reading is taken again.
-//   3. burn          ONE admitted GPU run, ~6 s held, billed to whoever step 1 named.
+//   3. generate      ONE real klein generation on a synthetic mid-grey 1024 x 1024 image (no face,
+//                    nothing personal), uploaded through the proxy; the result is fetched back
+//                    through the proxy too. Billed to whoever step 1 named.
 //   4. quota_check   Seconds left after, so step 3's charge is read, not assumed.
 // The token is never printed or logged. Results go to tools/studio-proxy/generated/log.jsonl
 // (gitignored).
@@ -38,6 +40,14 @@ function startMock() {
   let id = 0;
   const server = http.createServer((req, res) => {
     seen.push({ method: req.method, url: req.url, headers: { ...req.headers } });
+    if (req.method === 'POST' && req.url.startsWith('/gradio_api/upload')) {
+      res.setHeader('Content-Type', 'application/json');
+      return res.end(JSON.stringify(['/tmp/gradio/mock/grey.png']));
+    }
+    if (req.method === 'GET' && req.url.startsWith('/gradio_api/file=')) {
+      res.setHeader('Content-Type', 'image/png');
+      return res.end(Buffer.alloc(1234));
+    }
     const m = req.url.match(/^\/gradio_api\/call\/(\w+)(?:\/(\d+))?$/);
     if (!m) { res.statusCode = 404; return res.end('not found'); }
     const [, api, eventId] = m;
@@ -46,8 +56,12 @@ function startMock() {
       let r;
       if (api === 'identity') r = { identity: user ? 'user' : 'ip' };
       else if (api === 'quota_check') {
-        r = { identity: 'user', outcome: 'refused-exceeded', left_s: left, tier_in_message: 'free ZeroGPU' };
-      } else if (api === 'burn') { left -= 7; r = { identity: 'user', outcome: 'ran', held_s: 6.0 }; }
+        r = { identity: 'user', outcome: 'refused-exceeded', left_s: left };
+      } else if (api === 'generate') {
+        left -= 9;
+        r = { path: '/tmp/gradio/mock/image.png', url: 'https://example.invalid/file=/tmp/gradio/mock/image.png',
+              meta: { _type: 'gradio.FileData' } };
+      }
       results.set(String(++id), r);
       res.setHeader('Content-Type', 'application/json');
       return res.end(JSON.stringify({ event_id: String(id) }));
@@ -135,13 +149,36 @@ try {
   const who = log({ step: 'identity', ...(await call('identity')) });
   if (who.identity !== 'user') stop(`identity was ${who.identity ?? who.outcome}, not "user"; nothing more sent`, {});
   const before = await reading('reading before');
-  const burn = log({ step: 'burn', ...(await call('burn', [10])) });
-  if (burn.outcome !== 'ran' || burn.identity !== 'user') stop(`burn gave ${burn.outcome}`, {});
+  // Upload a synthetic image through the proxy, then generate from it.
+  const uploaded = await page.evaluate(async () => {
+    const c = new OffscreenCanvas(1024, 1024);
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgb(128,128,128)';
+    g.fillRect(0, 0, 1024, 1024);
+    const blob = await c.convertToBlob({ type: 'image/png' });
+    const form = new FormData();
+    form.append('files', blob, 'grey.png');
+    const r = await fetch('/studio-space/gradio_api/upload', { method: 'POST', body: form });
+    return { status: r.status, body: r.ok ? await r.json() : (await r.text()).slice(0, 300), bytes: blob.size };
+  });
+  log({ step: 'upload', status: uploaded.status, input_bytes: uploaded.bytes, ok: Array.isArray(uploaded.body) });
+  if (!Array.isArray(uploaded.body)) stop(`upload failed: ${uploaded.status} ${uploaded.body}`, {});
+  const prompt = 'Give him a very short buzz cut, number 2 clippers all over. Change only the hair. Keep his face, '
+    + 'facial features, expression, skin, ears, clothes, background, framing and lighting exactly the same.';
+  const gen = await call('generate', [{ path: uploaded.body[0], meta: { _type: 'gradio.FileData' } }, prompt, 0]);
+  log({ step: 'generate', outcome: gen.path ? 'ran' : gen.outcome, ms: gen.ms, result_path: gen.path ? 'present' : null,
+    error: gen.path ? undefined : (gen.data ?? gen.body) });
+  if (!gen.path) stop('generate did not return an image', {});
+  const fetched = await page.evaluate(async (p) => {
+    const r = await fetch(`/studio-space/gradio_api/file=${p}`);
+    return { status: r.status, bytes: r.ok ? (await r.arrayBuffer()).byteLength : 0, type: r.headers.get('content-type') };
+  }, gen.path);
+  log({ step: 'result fetched through the proxy', ...fetched });
   const after = await reading('reading after');
   log({
-    step: 'summary', identity: who.identity, tier: before.tier_in_message,
+    step: 'summary', identity: who.identity,
     left_before_s: before.left_s, left_after_s: after.left_s, charged_s: before.left_s - after.left_s,
-    held_s: burn.held_s,
+    generate_ms: gen.ms, result_bytes: fetched.bytes,
     granted_readings: grants.length ? `${grants.join(', ')} (each ~2 s, cost not read)` : 'none',
   });
 

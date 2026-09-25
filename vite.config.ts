@@ -22,10 +22,9 @@ import basicSsl from '@vitejs/plugin-basic-ssl';
 // Mirror never uses this path: no frame leaves the device in Mirror mode
 // (privacy-boundary skill).
 const STUDIO_PREFIX = '/studio-space';
-// Until the Studio Space exists (piece 2), the default target is the billing
-// probe, which has identity / quota_check / burn and no image input.
+// The Studio Space (server/, private): generate, identity, quota_check.
 // STUDIO_SPACE_URL in .env.local overrides it.
-const DEFAULT_STUDIO_SPACE = 'https://delta247-haircut-billing-probe.hf.space';
+const DEFAULT_STUDIO_SPACE = 'https://delta247-haircut-studio.hf.space';
 
 function studioProxy(target: string, token: string): ProxyOptions {
   return {

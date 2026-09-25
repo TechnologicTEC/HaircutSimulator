@@ -1527,31 +1527,22 @@ SPEC §8 requires.
 
 ### Where qwen went, and how to restore it
 
-**Decided (2026-09-26): the probe Space will be overwritten by the clean Studio Space**, so its
-history is not a restore path to rely on. **qwen's restore path is its code in git:**
-`tools/studio-spike/space/` with `MODEL=qwen`, deployed by `tools/studio-spike/deploy.py` (step 2
-below), into any free ZeroGPU slot. The Space-history route below holds only until the overwrite.
+**The slot qwen held is now the Studio Space (2026-09-26).** The chain: `haircut-spike-qwen` was
+paused, renamed `haircut-billing-probe` and reused for the billing probe, then made private,
+renamed `haircut-studio` and overwritten with `server/` (the clean klein app). Nothing was deleted,
+but the repo's head is now the Studio app, and its variables are the Studio's (qwen's `MODEL`,
+`GPU_DURATION=60` and `GPU_SIZE=xlarge` were removed at the takeover).
+
+**qwen's restore path is its code in git:** `tools/studio-spike/space/` with `MODEL=qwen`, deployed
+by `tools/studio-spike/deploy.py`. For the record only, the Space's history still holds commit
+`65fe5cacaec3760b46522b286aec17432c8aac59`, the last qwen commit exactly as it ran (now in
+`Delta247/haircut-studio`'s history); the git copy is the one to use.
 
 **Every Qwen result stays in this doc** (sections 1, 2, 5 and 6), and nothing depended on the Space
-running. **Its code stays in two places:**
-- **Git:** `tools/studio-spike/space/` is the spike app for both models, chosen by the `MODEL`
-  variable; `tools/studio-spike/deploy.py` deploys it. This is the current version, with telemetry
-  off.
-- **The Space's own history:** commit `65fe5cacaec3760b46522b286aec17432c8aac59` in
-  `Delta247/haircut-billing-probe` is the last qwen commit (`app.py`, `README.md`,
-  `requirements.txt`), exactly as qwen last ran. The probe's code was uploaded on top as
-  `b60c396b9e66246b5c5ff6bbcc3322a20fa95c38`.
+running.
 
-**qwen's Space variables were left in place** on the renamed Space, unused by the probe:
-`MODEL=qwen`, `GPU_DURATION=60`, `GPU_SIZE=xlarge` (plus `GRADIO_ANALYTICS_ENABLED=False`, added for
-the probe).
-
-**To restore it** (it needs a ZeroGPU slot, which on this account means this one):
-1. Make the Space private again: `python tools/billing-probe/deploy.py private`.
-2. Upload the spike app over the probe: `python tools/studio-spike/deploy.py
-   Delta247/haircut-billing-probe qwen 60 xlarge`. That sets the same variables and uploads
-   `tools/studio-spike/space/`. Or revert the Space repo to `65fe5cac…` for the exact old files.
-3. Optionally rename it back with `HfApi().move_repo(from_id="Delta247/haircut-billing-probe",
-   to_id="Delta247/haircut-spike-qwen", repo_type="space")`.
-4. Expect the full cold start: every start re-downloads 57.7 GB, and a restart measured 148.3 s to
-   RUNNING (section 5).
+**To restore it** it needs a ZeroGPU slot, and on this free account both are taken (klein spike and
+the Studio Space), so one of those would have to go first. Then:
+`python tools/studio-spike/deploy.py Delta247/haircut-spike-qwen qwen 60 xlarge`, which creates the
+Space private, sets its variables and uploads `tools/studio-spike/space/`. Expect the full cold
+start: every start re-downloads 57.7 GB, and a restart measured 148.3 s to RUNNING (section 5).
