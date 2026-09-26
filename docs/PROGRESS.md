@@ -1157,7 +1157,18 @@ is kept because it records why two of them sit where they do.
 **Nothing here is blocking.** The black blocks were accepted by eye. Decisions are in the
 handoff at the top.
 
-**Next: the Studio UI's first run against the real Space, by the reporter** (one Generate press:
+**Open (2026-09-26, after the reporter's first real run):**
+- **Buzz from the front is wrong** (reporter: pointy and longer in the middle; sides fine). Buzz
+  seeds 0-5 on the front photo, through the Studio Space, are on a labelled sheet for judging
+  (spike doc section 14: 6 of 6, 31 s charged, 251 → 220 s). Wording unchanged until judged.
+- **The three-angle session flow was never decided** (one press per image was; walking the user
+  through front, left, right and showing the three together was not). A proposal is with the
+  reporter; nothing built.
+- **More styles wanted:** textured quiff, side part, messy medium, slick back, alongside buzz,
+  crop fade and Long curtains (which stays as is). Their testing cost is with the reporter; no
+  wording written, nothing generated.
+
+**Done: the Studio UI's first run against the real Space, by the reporter** (one Generate press:
 about 3-10 s of the account's 300 s). The yaw targets and the crop centre are decided (handoff,
 "Studio UI, first build"). After it, the approved PNG vs JPEG input comparison on the reporter's
 face. (The list below keeps its numbering because the handoff cites items 4, 6

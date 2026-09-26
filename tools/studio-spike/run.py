@@ -5,6 +5,8 @@
     python tools/studio-spike/run.py cold   <owner/space> <plan-name> # restart, then the plan (first call cold)
     python tools/studio-spike/run.py probe  <owner/space> [--anon]    # remaining quota, spends nothing
     python tools/studio-spike/run.py drain  <owner/space> --anon      # unauthenticated: generate until refused
+    python tools/studio-spike/run.py studio <owner/space> <input> <style> <seeds>
+        # the STUDIO Space (server/), the one the app uses: seeds as "0-5" or "0,3"
 
 Each call appends one JSON line to generated/log.jsonl and saves the image under generated/<space>/.
 generated/ is gitignored. No automatic retries: a failure is recorded as a failure.
@@ -197,6 +199,56 @@ def first(space):
         probe(c, space, False)
 
 
+def studio_reading(c, space):
+    """The Studio Space's quota_check: refused, and free, once the day has started."""
+    t0 = time.time()
+    r = c.predict(api_name="/quota_check")
+    log({"kind": "studio-quota", "space": space, "e2e_s": round(time.time() - t0, 2), **r})
+    return r.get("left_s") if r.get("outcome") == "refused-exceeded" else None
+
+
+def studio(space, inp, style, seeds):
+    """Seeds of one style on one input, through the Studio Space (server/app.py), which is what the
+    app calls: generate(image, prompt, seed), same prompt text as the app (STYLES here = the app's).
+
+    Identity must be "user" or nothing is sent. The quota is read before the first call and after
+    every call, so each charge is read, not assumed. Stops on the first failure (no retry), and
+    before any call that would start with less than 40 s left (30 s admission + the worst 10 s).
+    """
+    c = client(space, anon=False)
+    who = c.predict(api_name="/identity")
+    log({"kind": "studio-identity", "space": space, **who})
+    if who.get("identity") != "user":
+        log({"kind": "halt", "space": space, "why": f"identity {who}, not user; nothing sent"})
+        return
+    left = studio_reading(c, space)
+    for seed in seeds:
+        if left is not None and left < 40:
+            log({"kind": "halt", "space": space, "why": "under 40 s left", "left_s": left, "seed": seed})
+            break
+        rec = {"kind": "generate", "space": space, "input": inp, "style": style, "seed": seed,
+               "upload_bytes": (CAPS / f"{inp}.png").stat().st_size, "left_before_s": left}
+        t0 = time.time()
+        try:
+            img_path = c.predict(handle_file(str(CAPS / f"{inp}.png")), STYLES[style], seed,
+                                 api_name="/generate")
+            out = GEN / space.split("/")[1] / f"{inp}__{style}__s{seed}.png"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(pathlib.Path(img_path).read_bytes())
+            rec.update(ok=True, e2e_s=round(time.time() - t0, 2), out=str(out.relative_to(HERE)))
+        except Exception as e:
+            rec.update(ok=False, e2e_s=round(time.time() - t0, 2), error=str(e)[:500], **quota_text(str(e)))
+        after = studio_reading(c, space)
+        if left is not None and after is not None:
+            rec["charged_s"] = round(left - after, 2)
+        rec["left_after_s"] = after
+        log(rec)
+        left = after
+        if not rec["ok"]:
+            log({"kind": "halt", "space": space, "why": "a call failed", "seed": seed})
+            break
+
+
 def main():
     global PROBE_S
     cmd, space = sys.argv[1], sys.argv[2]
@@ -232,6 +284,11 @@ def main():
                 log({"kind": "halt", "space": space, "why": "a call failed", "style": style, "input": inp})
                 break
         probe(c, space, False)
+    elif cmd == "studio":
+        spec = sys.argv[5]
+        seeds = (list(range(int(spec.split("-")[0]), int(spec.split("-")[1]) + 1)) if "-" in spec
+                 else [int(x) for x in spec.split(",")])
+        studio(space, sys.argv[3], sys.argv[4], seeds)
     elif cmd == "drain":
         assert anon, "drain is for the unauthenticated quota only"
         c = client(space, True)

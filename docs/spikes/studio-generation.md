@@ -1514,6 +1514,40 @@ leaks paths. It was never sending image data, so this is a precaution, not a bre
 - **Deletion timing is from the source, not measured.**
 - **Browser behaviour is unmeasured**, as stated at the top of this section.
 
+## 14. Buzz on the front photo, six seeds, through the Studio Space (2026-09-26)
+
+**Why:** the reporter's first close look at a front buzz (in the app) was wrong: "pointy and longer
+in the middle, not one length all over; the sides are fine". The angles sheet had been judged at
+tile size. Six seeds, same wording (the spike found the seed moves the result more than the
+wording does, section 10), so the judgement is on the worst result.
+
+**Run:** `run.py studio Delta247/haircut-studio front buzz 0-5`: the Studio Space (`server/`, the one
+the app calls), `captures/front.png`, the app's buzz prompt (identical to `run.py` `STYLES["buzz"]`),
+seeds 0-5, 20 s declared. Identity `user`; quota read before the first call and after each call
+(all refused, free). **6 of 6 ran. Charged 6, 6, 3, 4, 3, 9 s = 31 s** (251 → 220 s left). End to
+end 25.6-39.1 s each (this uplink).
+
+| Seed | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| Length (0 = eyes, 1.0 = chin) | 0.09 | 0.07 | 0.06 | 0.05 | 0.07 | 0.06 |
+| Identity vs the input | 0.859 | 0.824 | 0.800 | 0.848 | 0.858 | 0.849 |
+
+- **The length metric cannot see this fault.** It reads the lowest hair row, so a buzz that is
+  longer and pointed on top reads the same as an even one. This is for the eye only.
+- **Seed 0 is bit-identical to the first cut's seed 0** (2026-09-19, spike Space): mean absolute
+  difference 0.0 over every pixel. Same model, steps, size, prompt, seed and input give the same
+  image, so the pipeline is deterministic and the two Spaces agree. That image was judged "matches
+  its name" at sheet size on 19 September.
+- **The metrics were re-run in a fresh environment** (insightface 2.0, mediapipe 1.0.1,
+  opencv 5.0; the originals were no longer installed) and **reproduce the recorded values
+  exactly**: front photo length 0.23, first-cut buzz 0.09 / identity 0.8593, crop fade identity
+  0.8895.
+
+**Sheet (local only):** `tools/studio-spike/generated/buzz-seeds-sheet.jpg`, built by
+`sheet.py buzz-seeds`. Row 1: input, then seeds 0-5 from the Studio Space. Row 2: the first cut's
+seed 0, for reference (seeds 1-5 never run there). Every tile labelled with length and identity.
+**Awaiting the reporter's judgement.**
+
 ## Not done
 
 Held until the developer asks: the failure-mode inputs (profiles, the 480p shorter cut, simulated

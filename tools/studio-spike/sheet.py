@@ -7,6 +7,7 @@ in the first column of every row. A seed a row does not have is left as an empty
     python tools/studio-spike/sheet.py curtains
     python tools/studio-spike/sheet.py angles
     python tools/studio-spike/sheet.py first-cut
+    python tools/studio-spike/sheet.py buzz-seeds
 """
 
 import pathlib
@@ -35,6 +36,16 @@ SHEETS = {
             ("landmarks: cheekbones / half the ears / not the jaw", "haircut-spike-klein", "curtains-landmarks"),
             ("cm: 10 cm on top, 3 cm on the sides", "haircut-spike-klein", "curtains-cm"),
             ("earlobe: \"falling to his earlobes\" (earlobe = 0.48-0.56)", "haircut-spike-klein", "curtains-earlobe"),
+        ],
+    },
+    "buzz-seeds": {
+        "title": "buzz on the front photo, seeds 0-5, through the Studio Space (2026-09-26).  "
+                 "Length: 0 = eye level, 1.0 = chin (lowest hair; it cannot see the top).",
+        "columns": [0, 1, 2, 3, 4, 5],
+        "rows": [
+            ("buzz, Studio Space (haircut-studio), the app's prompt, 2026-09-26", "haircut-studio", "buzz"),
+            ("buzz, spike Space, first cut 2026-09-19 (seed 0 only; the rest were never run)",
+             "haircut-spike-klein", "buzz"),
         ],
     },
     "first-cut": {
