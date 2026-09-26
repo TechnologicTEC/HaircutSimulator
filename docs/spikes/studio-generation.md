@@ -1668,7 +1668,20 @@ seed 5 at 116.1 s (not separated: upload or queue).
 
 **Sheet (local only):** `generated/quiff-sheet.jpg` (`sheet.py quiff`): input first, seeds 0-5, each
 labelled with length, identity and forehead. Forehead crops with the measured line:
-`generated/forehead-quiff.jpg`. **Awaiting the reporter's judgement, worst of six.**
+`generated/forehead-quiff.jpg`.
+
+**Reporter's judgement (2026-09-26, full size): not good enough, all six need redoing.** One
+problem, seen on every seed: **it builds height straight up instead of sweeping up and back, and
+the front is too even and smooth**, one smooth wall where it should be messier, hair of varied
+lengths falling forward in clumps. Worst seed 2, then seed 3 (high in the middle, dropping to the
+sides at the front), then seed 1 (swept a different direction to the others, probably the seed).
+The hair may also be slightly too long. **Forehead is good**: all six below the real range, which
+answers the hairline question for this style whatever the wording becomes.
+
+**A klein behaviour, the same one that sank buzz: it adds height on top.** On buzz it made a point
+the input did not have (section 14); here the height is wanted but overdone, and straight up
+rather than back. Next: two wordings aimed at a sweep back rather than height, varied messier
+front texture, slightly shorter on top.
 
 ## Not done
 
