@@ -1197,7 +1197,10 @@ handoff at the top.
   fails (upside-down V). SHIPS at Q1s pinned to seed 4 (ADR 0008)**, seed 2 an accepted failure.
   **The app now holds a seed per style** (crop fade 0, Long curtains 0, quiff 4); the mock suite
   checks each seed reaches the Space. Pin costs, recorded: best of six on one photo, tied to this
-  exact wording, **unverified at the ¾ angles** (verification next). A rise measure was built and failed
+  exact wording, **unverified at the ¾ angles**. **Verification run** (9 s, 102 → 93 s): seed 4
+  on the left and right ¾ frames, id(same) 0.905 / 0.814, both above the other-clip bars; the
+  left ¾'s lowest hair row unchanged from its input (0.69). Awaiting judgement (spike doc
+  section 16). A rise measure was built and failed
   its check (buzz and Long curtains overlap), so it is not reported. **Testing level A, decided:** six seeds on the
   front photo by the worst result, then the three angles at seed 0: 9 generations, ~45 s
   (27-90 s) per style if its first wording passes, +6 per failed wording. No wording written,

@@ -12,6 +12,7 @@ in the first column of every row. A seed a row does not have is left as an empty
     python tools/studio-spike/sheet.py quiff
     python tools/studio-spike/sheet.py quiff-wording
     python tools/studio-spike/sheet.py quiff-q1s
+    python tools/studio-spike/sheet.py pinned quiff-q1s 4 "textured quiff Q1s"
 """
 
 import pathlib
@@ -170,6 +171,55 @@ def build_angles():
     print(out)
 
 
+PINNED_ANGLES = [("front", "front (the judged photo)"), ("left34", "left 3/4"), ("right34", "right 3/4")]
+# Real photo vs real photo at the same angle (spike doc section 11 and section 4): the bar for id(same).
+PINNED_BAR = {"front": "real cross-clip front 0.81", "left34": "real, other clip 0.69-0.70",
+              "right34": "real 0.74-0.76 other clip / 0.87-0.90 same clip"}
+
+
+def build_pinned(style, seed, label):
+    """One style at its pinned seed, on the three angles: inputs on top, results below.
+
+    Under each result: length (not comparable across angles), id(same) against that angle's own
+    input with the real same-angle bar, and forehead on the front only (the measure is checked
+    only on frontal crops).
+    """
+    import identity, hair_length, hairline
+    cell_h = HEAD + TILE + FOOT + 18
+    title_h = 58
+    W = ROW_LABEL_W + len(PINNED_ANGLES) * (TILE + PAD) + PAD
+    sheet = Image.new("RGB", (W, title_h + 2 * (cell_h + PAD) + PAD), "white")
+    d = ImageDraw.Draw(sheet)
+    f_title, f_lab, f_row = font(22, True), font(18), font(18, True)
+    d.text((PAD, 8), f"{label}, pinned seed {seed}, on the three angles (Studio Space).", fill="black", font=f_title)
+    d.text((PAD, 30), "Length: 0 = eye level, 1.0 = chin; not comparable across angles.  id(same) = against "
+                      "this angle's own input.  Forehead: real 0.550-0.571.", fill="black", font=f_lab)
+    for r, row_label in enumerate(["INPUT (your photo)", f"{label}, seed {seed}"]):
+        y = title_h + r * (cell_h + PAD)
+        d.text((PAD, y + HEAD + 10), row_label, fill="black", font=f_row)
+        for c, (ang, ang_label) in enumerate(PINNED_ANGLES):
+            x = ROW_LABEL_W + PAD + c * (TILE + PAD)
+            inp = HERE / "captures" / f"{ang}.png"
+            if r == 0:
+                path, top = inp, f"{ang_label} input"
+                bottom = [f"length {hair_length.measure(inp)['drop']}", ""]
+            else:
+                path = GEN / "haircut-studio" / f"{ang}__{style}__s{seed}.png"
+                top = f"{ang_label}, seed {seed}"
+                e = identity.embed_path(path)[0]
+                idn = identity.cos(identity.embed_path(inp)[0], e)
+                fh = f"forehead {hairline.measure(path).get('forehead')};  " if ang == "front" else ""
+                bottom = [f"length {hair_length.measure(path)['drop']}   id(same) {idn}",
+                          f"{fh}bar: {PINNED_BAR[ang]}"]
+            d.text((x, y + 5), top, fill="black", font=f_lab)
+            sheet.paste(Image.open(path).convert("RGB").resize((TILE, TILE), Image.Resampling.LANCZOS), (x, y + HEAD))
+            for k, line in enumerate(bottom):
+                d.text((x, y + HEAD + TILE + 5 + k * 20), line, fill="black", font=f_lab)
+    out = GEN / f"{style}-s{seed}-angles-sheet.jpg"
+    sheet.save(out, quality=90)
+    print(out)
+
+
 def font(size, bold=False):
     for name in (("arialbd.ttf" if bold else "arial.ttf"), "DejaVuSans.ttf"):
         try:
@@ -245,4 +295,9 @@ def build(name):
 
 
 if __name__ == "__main__":
-    build_angles() if sys.argv[1] == "angles" else build(sys.argv[1])
+    if sys.argv[1] == "angles":
+        build_angles()
+    elif sys.argv[1] == "pinned":  # sheet.py pinned <style> <seed> <label>
+        build_pinned(sys.argv[2], int(sys.argv[3]), sys.argv[4])
+    else:
+        build(sys.argv[1])

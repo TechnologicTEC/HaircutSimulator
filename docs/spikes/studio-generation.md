@@ -1757,6 +1757,29 @@ would not pass; it ships on its best seed, with seed 2 recorded as an accepted f
 is tied to this exact wording, and seed 4 is unverified at the three-quarter angles (section 11
 judged seed 0): verified next.
 
+### The pin on the three-quarter angles (run 2026-09-27, 00:44-00:45 NZST)
+
+Q1s at seed 4 on `left34` and `right34`, the three-angle set's frames (section 11). **2 of 2
+ran. Charged 6 s (left) and 3 s (right) = 9 s** (102 → 93 s). End to end 15.0 and 18.3 s.
+
+| Angle | Length (input) | id(same) | Real same-angle bar |
+|---|---|---|---|
+| front (`front.png`, the judged seed 4) | 0.12 (0.23) | 0.874 | cross-clip front 0.81 |
+| left three-quarter | **0.69 (0.69)** | 0.905 | other clip 0.69-0.70 |
+| right three-quarter | 0.18 (0.76) | 0.814 | other clip 0.74-0.76; same clip 0.87-0.90 |
+
+- **Identity clears the other-clip bar at both angles**, and on the left is the highest
+  three-quarter score recorded (section 11's best left was crop fade's 0.86).
+- **The left three-quarter's lowest hair row did not move** (0.69, the same as its input), where
+  the right's went from 0.76 to 0.18. Length is not comparable across angles (section 11), but
+  within an angle it is: on the left, the lowest hair is where it was before the cut. Whether
+  that is uncut hair at the back or side is for the eye.
+- The front column is `front.png`; section 11's angle set used `front-motionclip` for its front.
+
+**Sheet (local only):** `generated/quiff-q1s-s4-angles-sheet.jpg` (`sheet.py pinned quiff-q1s 4
+...`): inputs above, seed 4 below, each labelled with length, id(same) and the real bar.
+**Awaiting the reporter's judgement: do the angles hold?**
+
 ## Not done
 
 Held until the developer asks: the failure-mode inputs (profiles, the 480p shorter cut, simulated
