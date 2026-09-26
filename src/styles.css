@@ -403,3 +403,118 @@ button:disabled {
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
+
+/* The set: three angle slots, captured front, left, right. */
+.studio__slots {
+  display: flex;
+  gap: 8px;
+  padding: 0 18px;
+  margin: 12px auto;
+}
+
+.studio__slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 110px;
+  padding: 6px;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.studio__slot img,
+.studio__slot > span:first-child {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--line);
+}
+
+.studio__slot--on {
+  border-color: var(--signal);
+  color: var(--signal);
+}
+
+.studio__single {
+  margin: 12px 0;
+  max-width: 480px;
+}
+
+.studio__single img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+}
+
+.studio__single figcaption {
+  font-size: 11px;
+  color: var(--dim);
+  margin-top: 4px;
+}
+
+.studio__setstage {
+  padding: 0 18px;
+}
+
+.studio__set {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.studio__column h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.studio__column figure {
+  margin: 0 0 10px;
+}
+
+.studio__column img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+}
+
+.studio__column figcaption {
+  font-size: 11px;
+  color: var(--dim);
+  margin-top: 4px;
+}
+
+.studio__column a {
+  color: var(--signal);
+}
+
+.studio__empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  border: 1px dashed var(--line);
+  color: var(--dim);
+}
+
+.studio__generate {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+button.studio__link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--signal);
+  text-decoration: underline;
+  font-size: 11px;
+}

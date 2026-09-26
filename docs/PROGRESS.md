@@ -1159,14 +1159,22 @@ handoff at the top.
 
 **Open (2026-09-26, after the reporter's first real run):**
 - **Buzz from the front is wrong** (reporter: pointy and longer in the middle; sides fine). Buzz
-  seeds 0-5 on the front photo, through the Studio Space, are on a labelled sheet for judging
-  (spike doc section 14: 6 of 6, 31 s charged, 251 → 220 s). Wording unchanged until judged.
-- **The three-angle session flow was never decided** (one press per image was; walking the user
-  through front, left, right and showing the three together was not). A proposal is with the
-  reporter; nothing built.
+  seeds 0-5 on the front photo, through the Studio Space, are on a labelled sheet (spike doc
+  section 14: 6 of 6, 31 s charged, 251 → 220 s). **The input has no point or rise, so the model
+  adds it**; the app's framing is fine. New buzz wordings (even length all over, no height on
+  top) are proposed to the reporter; none generated.
+- **The three-angle set flow: DECIDED and BUILT (2026-09-26).** Capture walks front, left ¾,
+  right ¾ (each reviewed, kept or retaken); all capturing before any generating; "Done
+  capturing" generates an incomplete set (front only is the normal case for trying a style). One
+  style for the set, one Generate press per angle, the three shown together with inputs above
+  results; retaking an angle clears only its result. The camera is open only while capturing.
+  `npm run test:studio` 10 passed twice (a full set: 3 presses = identity 1, upload 3, generate 3;
+  a retake of left leaves front and right).
 - **More styles wanted:** textured quiff, side part, messy medium, slick back, alongside buzz,
-  crop fade and Long curtains (which stays as is). Their testing cost is with the reporter; no
-  wording written, nothing generated.
+  crop fade and Long curtains (which stays as is). **Testing level A, decided:** six seeds on the
+  front photo by the worst result, then the three angles at seed 0: 9 generations, ~45 s
+  (27-90 s) per style if its first wording passes, +6 per failed wording. No wording written,
+  nothing generated.
 
 **Done: the Studio UI's first run against the real Space, by the reporter** (one Generate press:
 about 3-10 s of the account's 300 s). The yaw targets and the crop centre are decided (handoff,

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import type { AngleId } from './angles';
+import { STUDIO_ANGLES, type AngleId } from './angles';
 import {
   callApi,
   fetchFile,
@@ -13,8 +13,14 @@ import {
 import { STUDIO_SEED, type StudioStyle } from './styles';
 
 /**
- * Studio's session: what has been captured, what has been generated, and what
- * the account's quota was last read as.
+ * Studio's session: the set of three angles being captured, what has been
+ * generated, and what the account's quota was last read as.
+ *
+ * The flow (reporter, 2026-09-26): capture walks front, left ¾, right ¾, each
+ * reviewed and kept or retaken; all capturing comes before any generating, but
+ * a set can be generated incomplete (front only is the normal case for trying a
+ * new style). One style for the set, picked after capture; one Generate press
+ * per angle, one generation each.
  *
  * Held by App rather than by StudioView, so switching to Mirror and back (which
  * unmounts Studio, releasing its camera) keeps the results. Page memory only,
@@ -87,19 +93,42 @@ export function resultKey(shotId: number, styleId: string, seed: number): string
   return `${shotId}|${styleId}|${seed}`;
 }
 
+export type StudioStage = 'capture' | 'generate';
+export type Slots = Readonly<Record<AngleId, Shot | null>>;
+
+const ORDER: readonly AngleId[] = STUDIO_ANGLES.map((a) => a.id);
+const EMPTY: Slots = { front: null, left: null, right: null };
+
 export interface StudioSession {
-  readonly current: Shot | null;
+  /** The kept photo for each angle. */
+  readonly slots: Slots;
+  readonly stage: StudioStage;
+  /** The angle being captured. */
+  readonly active: AngleId;
+  /** A capture under review, not yet kept. */
+  readonly review: Shot | null;
   readonly results: readonly StudioResult[];
   readonly status: GenerationStatus;
   readonly quota: QuotaState | null;
-  setCurrent(shot: Shot | null): void;
+  setReview(shot: Shot): void;
+  /** Retake: drop the photo under review, back to the live preview. */
+  discardReview(): void;
+  /** Keep the photo under review for its angle, then the next empty angle, or generating. */
+  keep(): void;
+  /** Capture (or recapture) one angle. Its kept photo stays until a new one is kept. */
+  captureAngle(angle: AngleId): void;
+  /** Stop capturing and generate with whatever is kept. */
+  finishCapture(): void;
   nextShotId(): number;
   resultFor(shot: Shot, style: StudioStyle): StudioResult | null;
   generate(shot: Shot, style: StudioStyle): void;
 }
 
 export function useStudioSession(): StudioSession {
-  const [current, setCurrentState] = useState<Shot | null>(null);
+  const [slots, setSlots] = useState<Slots>(EMPTY);
+  const [stage, setStage] = useState<StudioStage>('capture');
+  const [active, setActive] = useState<AngleId>('front');
+  const [review, setReviewState] = useState<Shot | null>(null);
   const [results, setResults] = useState<readonly StudioResult[]>([]);
   const [status, setStatus] = useState<GenerationStatus>({ phase: 'idle' });
   const [quota, setQuota] = useState<QuotaState | null>(null);
@@ -110,16 +139,60 @@ export function useStudioSession(): StudioSession {
   const accountConfirmedRef = useRef(false);
   const shotIdRef = useRef(0);
 
-  const setCurrent = useCallback((shot: Shot | null) => {
-    setCurrentState((prev) => {
-      // A retaken shot's image is released unless a result still shows it.
-      if (prev !== null && prev !== shot) {
-        const used = [...resultsRef.current.values()].some((r) => r.shot.id === prev.id);
-        if (!used) URL.revokeObjectURL(prev.url);
-      }
-      return shot;
-    });
+  // Mirrors of the state, for callbacks that must see the latest value.
+  const slotsRef = useRef<Slots>(EMPTY);
+  const reviewRef = useRef<Shot | null>(null);
+
+  /** A photo no slot, review or result still shows is released. */
+  const release = useCallback((shot: Shot | null) => {
+    if (shot === null) return;
+    const used =
+      [...resultsRef.current.values()].some((r) => r.shot.id === shot.id) ||
+      Object.values(slotsRef.current).some((s) => s?.id === shot.id) ||
+      reviewRef.current?.id === shot.id;
+    if (!used) URL.revokeObjectURL(shot.url);
   }, []);
+
+  const setReview = useCallback((shot: Shot) => {
+    const prev = reviewRef.current;
+    reviewRef.current = shot;
+    setReviewState(shot);
+    release(prev);
+  }, [release]);
+
+  const discardReview = useCallback(() => {
+    const prev = reviewRef.current;
+    reviewRef.current = null;
+    setReviewState(null);
+    release(prev);
+  }, [release]);
+
+  const keep = useCallback(() => {
+    const shot = reviewRef.current;
+    if (shot === null) return;
+    const old = slotsRef.current[shot.angle];
+    const next: Slots = { ...slotsRef.current, [shot.angle]: shot };
+    slotsRef.current = next;
+    reviewRef.current = null;
+    setSlots(next);
+    setReviewState(null);
+    release(old);
+    const after = ORDER.slice(ORDER.indexOf(shot.angle) + 1).find((id) => next[id] === null);
+    if (after !== undefined) setActive(after);
+    else setStage('generate');
+  }, [release]);
+
+  const captureAngle = useCallback((angle: AngleId) => {
+    discardReview();
+    setActive(angle);
+    setStage('capture');
+  }, [discardReview]);
+
+  const finishCapture = useCallback(() => {
+    if (ORDER.every((id) => slotsRef.current[id] === null)) return;
+    discardReview();
+    setStage('generate');
+  }, [discardReview]);
 
   const nextShotId = useCallback(() => {
     shotIdRef.current += 1;
@@ -256,11 +329,18 @@ export function useStudioSession(): StudioSession {
   );
 
   return {
-    current,
+    slots,
+    stage,
+    active,
+    review,
     results,
     status,
     quota,
-    setCurrent,
+    setReview,
+    discardReview,
+    keep,
+    captureAngle,
+    finishCapture,
     nextShotId,
     resultFor,
     generate,

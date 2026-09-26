@@ -63,7 +63,10 @@ can drain the day and hides why.
 section 11) was made at seed 0 on all three angles; nothing else has been judged.
 
 **Multi-angle is three Generate presses, one per angle**, never one press that sends three. At
-3–10 s each, a full set is about 10–30 s of the 300 s.
+3–10 s each, a full set is about 10–30 s of the 300 s. The set flow (2026-09-26): all three angles
+are captured before any is generated, one style for the set, and a set may be generated with
+front only (the normal case when trying a style). Show the cost of what is left to generate
+before the first press.
 
 ## Calling the Space
 

@@ -1,20 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { CameraFailure } from '../vision/camera';
-import { angleById, onTarget, STUDIO_ANGLES, YAW_TOLERANCE_DEG, type AngleId } from './angles';
+import { angleById, onTarget, STUDIO_ANGLES, YAW_TOLERANCE_DEG } from './angles';
 import { squareCrop } from './crop';
-import type { GenerationStatus, QuotaState, StudioSession } from './session';
+import type { GenerationStatus, QuotaState, Shot, StudioSession } from './session';
 import { ADMISSION_S, SPACE_PAGE_URL, type Failure, type Stage } from './space';
 import { STUDIO_SEED, STUDIO_STYLES, type StudioStyle } from './styles';
 import { useStudioCamera } from './useStudioCamera';
-
-/**
- * Studio: capture one angle, review it, pick a style, press Generate.
- *
- * Capture, review and Generate are separate steps (reporter, 2026-09-26): the
- * shutter and Retake cost nothing, and only the Generate press reaches the
- * Space. The preview is mirrored; the captured frame and its result are shown
- * unmirrored, as the frame is sent.
- */
 
 const fmtYaw = (yaw: number): string => `${yaw > 0 ? '+' : yaw < 0 ? '−' : ''}${Math.abs(yaw).toFixed(1)}°`;
 
@@ -169,17 +160,47 @@ function Elapsed({ status }: { status: Extract<GenerationStatus, { phase: 'worki
   );
 }
 
-export function StudioView({ session }: { session: StudioSession }) {
-  const { current, results, status, quota } = session;
-  const [angleId, setAngleId] = useState<AngleId>('front');
-  const [style, setStyle] = useState<StudioStyle | null>(null);
-  const [captureError, setCaptureError] = useState<string | null>(null);
-  const { videoRef, camera, guidance, guidanceError, capture } = useStudioCamera(current === null);
+const CONSISTENCY_NOTE =
+  'Each angle is generated separately, so the same style can come out slightly different from ' +
+  'one angle to the next.';
 
-  const angle = angleById(angleId);
-  const working = status.phase === 'working';
-  const cached = current !== null && style !== null ? session.resultFor(current, style) : null;
-  const shownResult = cached;
+/** The three angles of the set: kept photo or empty, and which one is being captured. */
+function SlotStrip({ session }: { session: StudioSession }) {
+  const { slots, stage, active, status } = session;
+  return (
+    <div className="studio__slots" role="group" aria-label="Angles">
+      {STUDIO_ANGLES.map((a, i) => {
+        const shot = slots[a.id];
+        const current = stage === 'capture' && active === a.id;
+        return (
+          <button
+            key={a.id}
+            type="button"
+            className={current ? 'studio__slot studio__slot--on' : 'studio__slot'}
+            data-slot={a.id}
+            data-filled={shot !== null}
+            aria-pressed={current}
+            disabled={status.phase === 'working'}
+            onClick={() => session.captureAngle(a.id)}
+          >
+            {shot !== null ? <img src={shot.url} alt={`${a.label} kept`} /> : <span>empty</span>}
+            <span>
+              {i + 1}. {a.label}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Capturing one angle: live preview with yaw guidance, then review. Owns the camera. */
+function CaptureStage({ session }: { session: StudioSession }) {
+  const { slots, active, review } = session;
+  const angle = angleById(active);
+  const { videoRef, camera, guidance, guidanceError, capture } = useStudioCamera(review === null);
+  const [captureError, setCaptureError] = useState<string | null>(null);
+  const kept = STUDIO_ANGLES.filter((a) => slots[a.id] !== null).length;
 
   const onCapture = async (): Promise<void> => {
     setCaptureError(null);
@@ -194,55 +215,23 @@ export function StudioView({ session }: { session: StudioSession }) {
       setCaptureError('The camera had no frame to capture yet.');
       return;
     }
-    session.setCurrent({
+    session.setReview({
       id: session.nextShotId(),
-      angle: angleId,
+      angle: active,
       blob: shot.blob,
       url: URL.createObjectURL(shot.blob),
       yaw: shot.yaw,
       onTarget: onTarget(shot.yaw, angle),
     });
-    setStyle(null);
   };
-
-  const failureHere =
-    status.phase === 'failed' && current !== null && style !== null &&
-    status.key.startsWith(`${current.id}|${style.id}|`)
-      ? failureCopy(status.failure)
-      : null;
 
   // The crop the shutter would take, drawn over the mirrored preview.
   const crop =
     camera.phase === 'running' ? squareCrop(camera.width, camera.height, guidance.centreX) : null;
 
   return (
-    <main className="studio" data-studio-phase={current === null ? 'live' : 'review'}>
-      <header className="mirror__bar">
-        <h1>Studio</h1>
-        <QuotaReadout quota={quota} />
-      </header>
-
-      <p className="studio__note">
-        Each angle is generated separately, so the same style can come out slightly different
-        from one angle to the next.
-      </p>
-
-      <div className="studio__angles" role="group" aria-label="Angle">
-        {STUDIO_ANGLES.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            className={a.id === angleId ? 'target target--on' : 'target'}
-            aria-pressed={a.id === angleId}
-            disabled={current !== null}
-            onClick={() => setAngleId(a.id)}
-          >
-            {a.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="studio__stage" hidden={current !== null}>
+    <>
+      <div className="studio__stage" hidden={review !== null}>
         {/* Mirrored for the user; the capture reads the unmirrored frame. */}
         <video ref={videoRef} className="studio__video" playsInline muted />
         {crop !== null && camera.phase === 'running' ? (
@@ -264,7 +253,7 @@ export function StudioView({ session }: { session: StudioSession }) {
         ) : null}
       </div>
 
-      {current === null ? (
+      {review === null ? (
         <section className="studio__live">
           <p>
             <strong>{angle.label}</strong>: {angle.instruction} Target {fmtYaw(angle.targetYaw)} ±
@@ -286,113 +275,218 @@ export function StudioView({ session }: { session: StudioSession }) {
               </span>
             )}
           </p>
-          <button
-            type="button"
-            className="primary"
-            disabled={camera.phase !== 'running'}
-            onClick={() => void onCapture()}
-          >
-            Capture
-          </button>
+          <div className="studio__actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={camera.phase !== 'running'}
+              onClick={() => void onCapture()}
+            >
+              Capture
+            </button>
+            <button type="button" disabled={kept === 0} onClick={session.finishCapture}>
+              Done capturing ({kept} of 3)
+            </button>
+          </div>
           {captureError !== null ? (
             <p className="readout readout--warn" data-capture-error>
               Capture failed: {captureError}
             </p>
           ) : null}
-          <p className="studio__hint">Capturing sends nothing. You review the photo first.</p>
+          <p className="studio__hint">
+            Capturing sends nothing. You review each photo, then generate once the set is done. A
+            set can be generated with front only.
+          </p>
         </section>
       ) : (
         <section className="studio__review">
-          <div className="studio__pair">
-            <figure>
-              <img src={current.url} alt="Captured photo, unmirrored" />
-              <figcaption>
-                {angleById(current.angle).label}, as sent (unmirrored) ·{' '}
-                {current.yaw === null ? 'no face found' : `yaw ${fmtYaw(current.yaw)}`} ·{' '}
-                {current.onTarget ? 'on target' : 'off target'}
-              </figcaption>
-            </figure>
-            {shownResult !== null ? (
-              <figure>
-                <img src={shownResult.url} alt={`${shownResult.style.label} result`} />
-                <figcaption>
-                  {shownResult.style.label} · seed {shownResult.seed} ·{' '}
-                  <a
-                    href={shownResult.url}
-                    download={`studio-${current.angle}-${shownResult.style.id}-seed${shownResult.seed}.png`}
-                  >
-                    Download
-                  </a>
-                </figcaption>
-              </figure>
-            ) : null}
-          </div>
-
-          <div className="studio__styles" role="radiogroup" aria-label="Style">
-            {STUDIO_STYLES.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                role="radio"
-                aria-checked={style?.id === s.id}
-                className={style?.id === s.id ? 'target target--on' : 'target'}
-                disabled={working}
-                onClick={() => setStyle(s)}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-
+          <figure className="studio__single">
+            <img src={review.url} alt="Captured photo, unmirrored" />
+            <figcaption>
+              {angle.label}, as it would be sent (unmirrored) ·{' '}
+              {review.yaw === null ? 'no face found' : `yaw ${fmtYaw(review.yaw)}`} ·{' '}
+              {review.onTarget ? 'on target' : 'off target'}
+            </figcaption>
+          </figure>
           <div className="studio__actions">
-            <button type="button" disabled={working} onClick={() => session.setCurrent(null)}>
+            <button type="button" onClick={session.discardReview}>
               Retake
             </button>
-            <button
-              type="button"
-              className="primary"
-              disabled={style === null || working || cached !== null}
-              onClick={() => style !== null && session.generate(current, style)}
-            >
-              Generate
+            <button type="button" className="primary" onClick={session.keep}>
+              Keep
             </button>
-            {status.phase === 'working' ? (
-              <span className="studio__status" data-stage={status.stage}>
-                {STAGE_LABEL[status.stage]} · <Elapsed status={status} />
-              </span>
-            ) : null}
           </div>
-          <p className="studio__hint">
-            {cached !== null
-              ? 'Already generated for this photo: shown from memory, nothing is sent.'
-              : `Generate sends this photo and spends about 3–10 s of your account's 300 s a day ` +
-                `(it needs ${ADMISSION_S} s left to start). Seed ${STUDIO_SEED}.`}
-          </p>
-
-          {failureHere !== null && status.phase === 'failed' ? (
-            <div className="panel panel--error studio__failure" data-failure={status.failure.kind}>
-              <h2>{failureHere.title}</h2>
-              <p>{failureHere.body}</p>
-              {failureHere.link ? (
-                <p>
-                  <a href={SPACE_PAGE_URL} target="_blank" rel="noreferrer">
-                    Open the Space on Hugging Face
-                  </a>
-                </p>
-              ) : null}
-              {failureHere.retry && style !== null ? (
-                <button type="button" onClick={() => session.generate(current, style)}>
-                  Try again
-                </button>
-              ) : null}
-            </div>
-          ) : null}
         </section>
       )}
+    </>
+  );
+}
+
+/** The set, one style, one Generate press per angle. No camera here. */
+function SetStage({ session }: { session: StudioSession }) {
+  const { slots, status } = session;
+  const [style, setStyle] = useState<StudioStyle | null>(null);
+  const working = status.phase === 'working';
+  const kept = STUDIO_ANGLES.map((a) => slots[a.id]).filter((s): s is Shot => s !== null);
+  const toGenerate =
+    style === null ? kept.length : kept.filter((s) => session.resultFor(s, style) === null).length;
+
+  return (
+    <section className="studio__setstage">
+      <div className="studio__styles" role="radiogroup" aria-label="Style">
+        {STUDIO_STYLES.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            role="radio"
+            aria-checked={style?.id === s.id}
+            className={style?.id === s.id ? 'target target--on' : 'target'}
+            disabled={working}
+            onClick={() => setStyle(s)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+      <p className="studio__hint">
+        {style === null
+          ? 'Pick a style for the set. Picking costs nothing.'
+          : toGenerate === 0
+            ? 'Every photo in the set has this style already: shown from memory, nothing is sent.'
+            : `Each Generate press sends one photo and spends about 3–10 s of your account's 300 s ` +
+              `a day (it needs ${ADMISSION_S} s left to start). ${toGenerate} to go: about ` +
+              `${toGenerate * 3}–${toGenerate * 10} s. Seed ${STUDIO_SEED}.`}
+      </p>
+      <p className="studio__note">{CONSISTENCY_NOTE}</p>
+
+      <div className="studio__set">
+        {STUDIO_ANGLES.map((a) => {
+          const shot = slots[a.id];
+          const result = shot !== null && style !== null ? session.resultFor(shot, style) : null;
+          const key = shot !== null && style !== null ? `${shot.id}|${style.id}|` : null;
+          const mine = key !== null && status.phase !== 'idle' && status.key.startsWith(key);
+          const failure = mine && status.phase === 'failed' ? failureCopy(status.failure) : null;
+          return (
+            <div key={a.id} className="studio__column" data-column={a.id}>
+              <h3>{a.label}</h3>
+              {shot === null ? (
+                <div className="studio__empty">
+                  <p>Not captured.</p>
+                  <button
+                    type="button"
+                    disabled={working}
+                    onClick={() => session.captureAngle(a.id)}
+                  >
+                    Capture {a.label}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <figure>
+                    <img src={shot.url} alt={`${a.label} input`} />
+                    <figcaption>
+                      Input, unmirrored ·{' '}
+                      {shot.yaw === null ? 'no face' : `yaw ${fmtYaw(shot.yaw)}`} ·{' '}
+                      <button
+                        type="button"
+                        className="studio__link"
+                        disabled={working}
+                        onClick={() => session.captureAngle(a.id)}
+                      >
+                        Retake {a.label}
+                      </button>
+                    </figcaption>
+                  </figure>
+                  {result !== null ? (
+                    <figure>
+                      <img src={result.url} alt={`${result.style.label} result, ${a.label}`} />
+                      <figcaption>
+                        {result.style.label} · seed {result.seed} ·{' '}
+                        <a
+                          href={result.url}
+                          download={`studio-${a.id}-${result.style.id}-seed${result.seed}.png`}
+                        >
+                          Download
+                        </a>
+                      </figcaption>
+                    </figure>
+                  ) : (
+                    <div className="studio__generate">
+                      <button
+                        type="button"
+                        className="primary"
+                        aria-label={`Generate ${a.label}`}
+                        disabled={style === null || working}
+                        onClick={() => style !== null && session.generate(shot, style)}
+                      >
+                        Generate
+                      </button>
+                      {mine && status.phase === 'working' ? (
+                        <p className="studio__status" data-stage={status.stage}>
+                          {STAGE_LABEL[status.stage]} · <Elapsed status={status} />
+                        </p>
+                      ) : null}
+                    </div>
+                  )}
+                  {failure !== null && status.phase === 'failed' ? (
+                    <div
+                      className="panel panel--error studio__failure"
+                      data-failure={status.failure.kind}
+                    >
+                      <h2>{failure.title}</h2>
+                      <p>{failure.body}</p>
+                      {failure.link ? (
+                        <p>
+                          <a href={SPACE_PAGE_URL} target="_blank" rel="noreferrer">
+                            Open the Space on Hugging Face
+                          </a>
+                        </p>
+                      ) : null}
+                      {failure.retry && style !== null ? (
+                        <button type="button" onClick={() => session.generate(shot, style)}>
+                          Try again
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Studio: capture a set of up to three angles, then generate each with one
+ * style (reporter, 2026-09-26). Capture, review and Generate are separate
+ * steps: the shutter, Keep and Retake cost nothing, and only a Generate press
+ * reaches the Space, one angle per press. All capturing comes before any
+ * generating, but a set can be generated incomplete (front only is the normal
+ * case for trying a new style). The preview is mirrored; the captured frames
+ * and their results are shown unmirrored, as they are sent. The camera is open
+ * only while capturing.
+ */
+export function StudioView({ session }: { session: StudioSession }) {
+  const { stage, review, results, quota } = session;
+  const phase = stage === 'generate' ? 'generate' : review === null ? 'live' : 'review';
+
+  return (
+    <main className="studio" data-studio-phase={phase}>
+      <header className="mirror__bar">
+        <h1>Studio</h1>
+        <QuotaReadout quota={quota} />
+      </header>
+
+      <SlotStrip session={session} />
+
+      {stage === 'capture' ? <CaptureStage session={session} /> : <SetStage session={session} />}
 
       {results.length > 0 ? (
         <section className="studio__results">
-          <h2>This session</h2>
+          <h2>Everything generated this session</h2>
           {results.map((r) => (
             <div key={r.key} className="studio__pair" data-result={r.key}>
               <figure>

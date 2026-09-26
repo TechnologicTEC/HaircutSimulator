@@ -1546,7 +1546,17 @@ end 25.6-39.1 s each (this uplink).
 **Sheet (local only):** `tools/studio-spike/generated/buzz-seeds-sheet.jpg`, built by
 `sheet.py buzz-seeds`. Row 1: input, then seeds 0-5 from the Studio Space. Row 2: the first cut's
 seed 0, for reference (seeds 1-5 never run there). Every tile labelled with length and identity.
-**Awaiting the reporter's judgement.**
+
+**Reporter (2026-09-26):** the input photo has no point and no rise in the hair, so **the model is
+adding it**. The front result first judged wrong was the reporter's own crop in the app, and the
+app's framing is fine. **Next: new buzz wordings aimed at even length all over with no height on
+top**, proposed, one to be picked, then run on seeds 0-5 on the front photo and judged at full
+size.
+
+**Style testing, decided (2026-09-26): level A.** A new style (or wording) is six seeds on the
+front photo, judged by the worst result (as section 10), then the three angles at seed 0 (as
+section 11): 9 generations, about 45 s at the ~5 s mean charge (27-90 s at 3-10 s). Each wording
+that fails its front row adds 6. Not level B (six seeds at every angle, 18).
 
 ## Not done
 
