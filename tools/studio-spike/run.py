@@ -48,6 +48,12 @@ STYLES = {
     # it, no negations, no measurements (the cm wording gave curtains its widest spread).
     "quiff": ("Give him a textured quiff: short tapered sides, and the hair on top left longer and"
               " swept up and back at the front, with a matte, messy texture." + KEEP),
+    # Textured quiff, wording W1 (reporter's pick, 2026-09-26), after Q1 built height straight up
+    # with a smooth even front: "up" dropped, lift limited, the front described as uneven clumps,
+    # "short" for slightly less length on top.
+    "quiff-w1": ("Give him a short textured quiff: tapered sides, and the hair on top brushed back off"
+                 " his forehead with just a little lift at the front, messy and piecey, with uneven"
+                 " strands falling forward in loose clumps." + KEEP),
     "buzz-b": ("Clip his hair to about 6 millimetres all over, so it lies flat against his scalp,"
                " the same length on the top, the sides and the back." + KEEP),
     "cropfade": "Give him a short textured French crop with a skin fade on the sides." + KEEP,

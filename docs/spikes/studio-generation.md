@@ -1683,6 +1683,36 @@ the input did not have (section 14); here the height is wanted but overdone, and
 rather than back. Next: two wordings aimed at a sweep back rather than height, varied messier
 front texture, slightly shorter on top.
 
+### Wording W1 (run 2026-09-26, 23:48-23:52 NZST): 6 of 6
+
+Reporter's pick of two (W2, the same without the name "quiff", held back: if W1 still builds
+straight up, the name is the suspect and W2 tests it). "Give him a short textured quiff: tapered
+sides, and the hair on top brushed back off his forehead with just a little lift at the front,
+messy and piecey, with uneven strands falling forward in loose clumps." + the keep-everything
+suffix (`run.py` `STYLES["quiff-w1"]`). Against Q1: "up" dropped, lift limited to "a little",
+the front described as uneven clumps instead of "matte, messy texture", "short" added.
+
+**6 of 6 ran. Charged 7, 7, 6, 6, 3, 3 s = 32 s** (159 → 127 s). End to end 24.8-30.2 s.
+
+| Seed | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| Length | 0.09 | 0.15 | 0.09 | 0.10 | 0.13 | 0.09 |
+| Identity vs the input | 0.863 | 0.866 | 0.854 | 0.873 | 0.878 | 0.889 |
+| Forehead (real 0.550-0.571) | 0.513 | 0.549 | **0.326, not a hairline** | 0.532 | 0.523 | 0.552 |
+
+- **The flagged risk, "brushed back" against "falling forward": partly realised, as long single
+  strands, not a fringe.** On seed 2 several long strands hang down the forehead to the brows, and
+  its 0.326 is those strands, not the hairline. Seeds 0 and 3 each have one long strand falling
+  onto the forehead; the median over the eye-centre columns is not moved by one strand, and their
+  lines sit at the roots (checked on `generated/forehead-quiff-w1.jpg`).
+- **Forehead elsewhere 0.513-0.552**: seed 5 at the bottom of the real range, the rest below it.
+  Still none above.
+- Identity 0.854-0.889, against Q1's 0.865-0.904.
+
+**Sheet (local only):** `generated/quiff-wording-sheet.jpg` (`sheet.py quiff-wording`): Q1 above,
+W1 below, same seed per column, input first, length, identity and forehead on every tile.
+**Awaiting the reporter's judgement, worst of six.**
+
 ## Not done
 
 Held until the developer asks: the failure-mode inputs (profiles, the 480p shorter cut, simulated
