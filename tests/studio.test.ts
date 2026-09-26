@@ -117,15 +117,16 @@ describe('yaw', () => {
 });
 
 describe('styles', () => {
-  it('are the spike prompts, verbatim, at seed 0', () => {
-    expect(STUDIO_STYLES.map((s) => s.label)).toEqual(['Buzz', 'Crop fade', 'Long curtains']);
+  it('are the spike prompts, verbatim, at seed 0, without buzz', () => {
+    // Buzz dropped from v1 (ADR 0007).
+    expect(STUDIO_STYLES.map((s) => s.label)).toEqual(['Crop fade', 'Long curtains']);
     // run.py STYLES["curtains"] + KEEP
-    expect(STUDIO_STYLES[2]?.prompt).toBe(
+    expect(STUDIO_STYLES[1]?.prompt).toBe(
       'Give him medium-length curtain hair parted in the middle, falling to his ears. Change only ' +
         'the hair. Keep his face, facial features, expression, skin, ears, clothes, background, ' +
         'framing and lighting exactly the same.',
     );
     expect(STUDIO_SEED).toBe(0);
-    expect(resultKey(3, 'buzz', 0)).toBe('3|buzz|0');
+    expect(resultKey(3, 'cropfade', 0)).toBe('3|cropfade|0');
   });
 });

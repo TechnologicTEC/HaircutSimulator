@@ -1622,6 +1622,11 @@ earlier shorter cut (`dark-blonde`, where it is visible): every 6th frame, the n
   clear klein**, because crop fade's textured top comes forward over the forehead, so a hairline
   moved back would be hidden under it. A cut that exposes the hairline (slick back, among the
   styles wanted) would be the clean test.
+- **TO DO WHEN SLICK BACK'S TURN COMES:** run `hairline.py` on its six-seed front row and compare
+  against the real 0.550-0.571. Inside the range on the worst seed: the effect is specific to
+  very short cuts. Above it: the effect is general to klein, and every style that shows the
+  forehead inherits it.
+- **Buzz is dropped from v1 on this and section 14's evidence** (ADR 0007).
 - **Caveats:** the reference is another day, camera (640x480 phone footage, upscaled) and head
   pitch; the ratio moves with pitch, and pitch was not controlled. Crop fade is n = 2, one seed.
   The `dark-blonde` frames have a dark band across the eyes; the eye row still lands at eye level.

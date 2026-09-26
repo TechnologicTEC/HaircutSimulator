@@ -1,5 +1,6 @@
 /**
- * The v1 Studio styles (SPEC §8, reporter 2026-09-26: "for now").
+ * The v1 Studio styles (SPEC §8): crop fade and Long curtains, with textured
+ * quiff, side part, messy medium and slick back to be tested (level A).
  *
  * Prompts are copied verbatim from the spike (`tools/studio-spike/run.py`,
  * `STYLES` plus `KEEP`), because those exact strings are what was generated and
@@ -19,12 +20,12 @@ export interface StudioStyle {
   readonly prompt: string;
 }
 
+/**
+ * Buzz is not offered: dropped from v1 (ADR 0007). Two wordings put a point and
+ * height on top the input does not have, and moved the hairline back on 9 of 10
+ * front results (spike doc sections 14-15). Its prompts stay in `run.py`.
+ */
 export const STUDIO_STYLES: readonly StudioStyle[] = [
-  {
-    id: 'buzz',
-    label: 'Buzz',
-    prompt: 'Give him a very short buzz cut, number 2 clippers all over.' + KEEP,
-  },
   {
     id: 'cropfade',
     label: 'Crop fade',

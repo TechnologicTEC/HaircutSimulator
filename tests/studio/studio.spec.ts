@@ -156,7 +156,7 @@ test('front only: one Generate press is one generation; a repeat is served from 
   await resetMock(request);
   await openStudio(page);
   await frontOnlySet(page);
-  await page.getByRole('radio', { name: 'Buzz' }).click();
+  await page.getByRole('radio', { name: 'Crop fade' }).click();
 
   // Angles not captured offer a capture, not a Generate.
   await expect(page.getByRole('button', { name: 'Generate Left ¾' })).toHaveCount(0);
@@ -164,7 +164,7 @@ test('front only: one Generate press is one generation; a repeat is served from 
 
   await page.getByRole('button', { name: 'Generate Front' }).click();
   const set = page.locator('.studio__set');
-  const result = set.getByAltText('Buzz result, Front');
+  const result = set.getByAltText('Crop fade result, Front');
   await expect(result).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-quota-left]')).toBeVisible({ timeout: 10_000 });
 
@@ -178,21 +178,21 @@ test('front only: one Generate press is one generation; a repeat is served from 
   );
   expect(resultBytes).toBe(state.lastUploadBytes);
   const download = set.getByRole('link', { name: 'Download' });
-  await expect(download).toHaveAttribute('download', 'studio-front-buzz-seed0.png');
+  await expect(download).toHaveAttribute('download', 'studio-front-cropfade-seed0.png');
   await expect(download).toHaveAttribute('href', /^blob:/);
   await expect(page.locator('[data-quota-left]')).toHaveAttribute('data-quota-left', '243');
 
   // Same photo, same style: already generated, nothing sent.
+  await page.getByRole('radio', { name: 'Long curtains' }).click();
   await page.getByRole('radio', { name: 'Crop fade' }).click();
-  await page.getByRole('radio', { name: 'Buzz' }).click();
   await expect(result).toBeVisible();
   await expect(page.getByRole('button', { name: 'Generate Front' })).toHaveCount(0);
   expect((await mockState(request)).calls.generate).toBe(1);
 
   // Another style on the same photo: one more generation, identity not asked again.
-  await page.getByRole('radio', { name: 'Crop fade' }).click();
+  await page.getByRole('radio', { name: 'Long curtains' }).click();
   await page.getByRole('button', { name: 'Generate Front' }).click();
-  await expect(set.getByAltText('Crop fade result, Front')).toBeVisible({ timeout: 15_000 });
+  await expect(set.getByAltText('Long curtains result, Front')).toBeVisible({ timeout: 15_000 });
   await expect.poll(async () => (await mockState(request)).calls.quota_check).toBe(2);
   state = await mockState(request);
   expect(state.calls).toEqual({ identity: 1, upload: 2, generate: 2, quota_check: 2, file: 2 });
@@ -217,12 +217,12 @@ test('a full set: guided front, left, right, then one press per angle, shown tog
   await expect(page.locator('main.studio')).toHaveAttribute('data-studio-phase', 'generate');
   expect((await mockState(request)).calls.upload).toBe(0);
 
-  await page.getByRole('radio', { name: 'Buzz' }).click();
+  await page.getByRole('radio', { name: 'Crop fade' }).click();
   await expect(page.locator('.studio__setstage')).toContainText('3 to go: about 9–30 s');
   const set = page.locator('.studio__set');
   for (const label of ['Front', 'Left ¾', 'Right ¾']) {
     await page.getByRole('button', { name: `Generate ${label}` }).click();
-    await expect(set.getByAltText(`Buzz result, ${label}`)).toBeVisible({ timeout: 15_000 });
+    await expect(set.getByAltText(`Crop fade result, ${label}`)).toBeVisible({ timeout: 15_000 });
   }
   await expect.poll(async () => (await mockState(request)).calls.quota_check).toBe(3);
   let state = await mockState(request);
@@ -235,10 +235,10 @@ test('a full set: guided front, left, right, then one press per angle, shown tog
   await capture(page);
   await page.getByRole('button', { name: 'Keep', exact: true }).click();
   await expect(page.locator('main.studio')).toHaveAttribute('data-studio-phase', 'generate');
-  await page.getByRole('radio', { name: 'Buzz' }).click();
-  await expect(set.getByAltText('Buzz result, Front')).toBeVisible();
-  await expect(set.getByAltText('Buzz result, Right ¾')).toBeVisible();
-  await expect(set.getByAltText('Buzz result, Left ¾')).toHaveCount(0);
+  await page.getByRole('radio', { name: 'Crop fade' }).click();
+  await expect(set.getByAltText('Crop fade result, Front')).toBeVisible();
+  await expect(set.getByAltText('Crop fade result, Right ¾')).toBeVisible();
+  await expect(set.getByAltText('Crop fade result, Left ¾')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Generate Left ¾' })).toBeEnabled();
   state = await mockState(request);
   expect(state.calls.generate).toBe(3);
@@ -262,7 +262,7 @@ for (const f of FAILURES) {
     await resetMock(request, f.mode);
     await openStudio(page);
     await frontOnlySet(page);
-    await page.getByRole('radio', { name: 'Buzz' }).click();
+    await page.getByRole('radio', { name: 'Crop fade' }).click();
     await page.getByRole('button', { name: 'Generate Front' }).click();
 
     const panel = page.locator(`[data-failure="${f.kind}"]`);
@@ -283,7 +283,7 @@ for (const f of FAILURES) {
     if (f.retry) {
       await resetMock(request, 'ok');
       await retry.click();
-      await expect(page.locator('.studio__set').getByAltText('Buzz result, Front')).toBeVisible({
+      await expect(page.locator('.studio__set').getByAltText('Crop fade result, Front')).toBeVisible({
         timeout: 15_000,
       });
       expect((await mockState(request)).calls.generate).toBe(1);
@@ -298,7 +298,7 @@ test('no answer within the visible timeout says the Space is probably asleep', a
   await resetMock(request, 'hang');
   await openStudio(page, '?studioTimeout=3000');
   await frontOnlySet(page);
-  await page.getByRole('radio', { name: 'Buzz' }).click();
+  await page.getByRole('radio', { name: 'Crop fade' }).click();
   await page.getByRole('button', { name: 'Generate Front' }).click();
   await expect(page.locator('[data-stage="generating"]')).toContainText('gives up at 0:03');
 

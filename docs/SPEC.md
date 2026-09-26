@@ -1676,11 +1676,14 @@ the MediaPipe slowdown in long sessions (landmarks 4.0 -> 19.9ms and inference 1
 frame over five minutes), the still-head per-side lighting split (§4.10), window tracking
 (parked), and the canvas backing-store fix (below). The list follows.
 
-- Preset library scope. *Amended 2026-09-26:* v1's Studio styles are **buzz, crop fade and Long
-  curtains**, "for now" (reporter, 2026-09-26), with the spike's prompts (`tools/studio-spike/run.py`
-  `STYLES` plus `KEEP`; "Long curtains" is the original `curtains` wording). Open beyond v1. There
-  is no `style-catalog` skill; the earlier "blocks the `style-catalog` skill" referred to one that
-  was never written.
+- Preset library scope. *Amended again 2026-09-26:* v1's Studio styles are **crop fade and Long
+  curtains**, with the spike's prompts (`tools/studio-spike/run.py` `STYLES` plus `KEEP`; "Long
+  curtains" is the original `curtains` wording), **plus four to test: textured quiff, side part,
+  messy medium and slick back** (level A: six seeds on the front photo by the worst result, then
+  the three angles at seed 0; spike doc section 14). **Buzz is dropped** (ADR 0007: two wordings
+  pointy on every seed, and the hairline moved back on 9 of 10 front results). Open beyond v1.
+  There is no `style-catalog` skill; the earlier "blocks the `style-catalog` skill" referred to
+  one that was never written. *First amended the same day: buzz, crop fade and Long curtains.*
 - ~~Whether Studio consistency across three angles is acceptable, or needs seed/reference
   pinning.~~ **Resolved 2026-09-24: judged acceptable by eye, no seed or reference pinning**
   (`docs/spikes/studio-generation.md` §11). One person, one clip, one seed, so §3's UI caveat

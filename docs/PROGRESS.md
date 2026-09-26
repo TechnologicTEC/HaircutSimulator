@@ -50,7 +50,9 @@ section below.
 >    ping.** **Built 2026-09-26; see "Piece 2" below.**
 > 3. **Capture:** a manual capture button, **one angle at a time, with retake.** The landmarker
 >    shows the angle; it does not fire the shutter.
-> 4. **Styles for v1, for now:** buzz, crop fade, Long curtains.
+> 4. **Styles for v1, for now:** buzz, crop fade, Long curtains. **Superseded 2026-09-26: buzz
+>    dropped (ADR 0007); crop fade and Long curtains, plus textured quiff, side part, messy medium
+>    and slick back to test** (SPEC §8).
 > 5. **One press makes one angle.** A **PNG vs JPEG input comparison** on the reporter's face, same
 >    seed and prompt, is approved, to see whether input format changes the result.
 > 6. **Results:** each angle's result next to its input, **with a download button.**
@@ -1164,13 +1166,15 @@ handoff at the top.
   adds it**; the app's framing is fine. **Wording B** ("about 6 millimetres all over, lies flat
   against his scalp, the same length on the top, the sides and the back") **ran 4 of 6** (24 s):
   seed 4 was generated and charged but its download broke off, seed 5 not run. **Judged: both
-  wordings fail the same way, still pointy on all four seeds** (B slightly better). Buzz's fate
-  is the reporter's call, pending the next item.
+  wordings fail the same way, still pointy on all four seeds** (B slightly better). **Buzz is
+  DROPPED from v1 (ADR 0007)**, the same kind of call as ADR 0005: cut on evidence rather than
+  keep rewording. Its prompts, images and the hairline script stay.
 - **A klein behaviour, not a buzz one: the hairline moves back** (reporter, full size; spike doc
   section 15). Measured against the developer's real hairline (`dark-blonde`, 0.550-0.571): 9 of
   10 front buzz results above it, by up to 0.065; both crop fade results below it, **but crop
-  fade's forward top would hide a moved hairline**, so it neither confirms nor clears klein. A cut
-  that exposes the hairline (slick back) is the clean test.
+  fade's forward top would hide a moved hairline**, so it neither confirms nor clears klein.
+  **When slick back's turn comes, measure its front row's forehead against 0.550-0.571**: that
+  is the clean test of whether the effect is general to klein or specific to very short cuts.
 - **The three-angle set flow: DECIDED and BUILT (2026-09-26).** Capture walks front, left ¾,
   right ¾ (each reviewed, kept or retaken); all capturing before any generating; "Done
   capturing" generates an incomplete set (front only is the normal case for trying a style). One
@@ -1178,8 +1182,8 @@ handoff at the top.
   results; retaking an angle clears only its result. The camera is open only while capturing.
   `npm run test:studio` 10 passed twice (a full set: 3 presses = identity 1, upload 3, generate 3;
   a retake of left leaves front and right).
-- **More styles wanted:** textured quiff, side part, messy medium, slick back, alongside buzz,
-  crop fade and Long curtains (which stays as is). **Testing level A, decided:** six seeds on the
+- **v1 styles (SPEC §8): crop fade and Long curtains (which stays as is), plus four to test:
+  textured quiff, side part, messy medium, slick back**, one at a time, textured quiff first. **Testing level A, decided:** six seeds on the
   front photo by the worst result, then the three angles at seed 0: 9 generations, ~45 s
   (27-90 s) per style if its first wording passes, +6 per failed wording. No wording written,
   nothing generated.
