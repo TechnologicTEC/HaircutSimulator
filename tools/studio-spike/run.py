@@ -44,6 +44,10 @@ STYLES = {
     # Buzz wording B (reporter's pick, 2026-09-26): the original put a point and height on top that
     # the input does not have. Physical description, no style name, no negations; "follows the
     # shape of his head" dropped by the reporter, as it could tell the model to keep that shape.
+    # Textured quiff, wording Q1 (reporter's pick, 2026-09-26): named cut plus the parts that define
+    # it, no negations, no measurements (the cm wording gave curtains its widest spread).
+    "quiff": ("Give him a textured quiff: short tapered sides, and the hair on top left longer and"
+              " swept up and back at the front, with a matte, messy texture." + KEEP),
     "buzz-b": ("Clip his hair to about 6 millimetres all over, so it lies flat against his scalp,"
                " the same length on the top, the sides and the back." + KEEP),
     "cropfade": "Give him a short textured French crop with a skin fade on the sides." + KEEP,

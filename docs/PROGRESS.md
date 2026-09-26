@@ -1183,7 +1183,11 @@ handoff at the top.
   `npm run test:studio` 10 passed twice (a full set: 3 presses = identity 1, upload 3, generate 3;
   a retake of left leaves front and right).
 - **v1 styles (SPEC §8): crop fade and Long curtains (which stays as is), plus four to test:
-  textured quiff, side part, messy medium, slick back**, one at a time, textured quiff first. **Testing level A, decided:** six seeds on the
+  textured quiff, side part, messy medium, slick back**, one at a time, textured quiff first.
+  **Textured quiff Q1 ran 6 of 6** (37 s, 196 → 159 s): identity 0.865-0.904, forehead
+  0.505-0.539 (below the real range: the hairline effect not seen on a style that exposes it).
+  Awaiting judgement, worst of six (spike doc section 16). A rise measure was built and failed
+  its check (buzz and Long curtains overlap), so it is not reported. **Testing level A, decided:** six seeds on the
   front photo by the worst result, then the three angles at seed 0: 9 generations, ~45 s
   (27-90 s) per style if its first wording passes, +6 per failed wording. No wording written,
   nothing generated.

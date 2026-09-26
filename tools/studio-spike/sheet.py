@@ -9,6 +9,7 @@ in the first column of every row. A seed a row does not have is left as an empty
     python tools/studio-spike/sheet.py first-cut
     python tools/studio-spike/sheet.py buzz-seeds
     python tools/studio-spike/sheet.py buzz-wording
+    python tools/studio-spike/sheet.py quiff
 """
 
 import pathlib
@@ -60,6 +61,16 @@ SHEETS = {
         ],
         # Cells with no image, and why (2026-09-26 run).
         "notes": {("buzz-b", 4): "ran, charged 3 s; download broke off", ("buzz-b", 5): "not run: stopped at seed 4"},
+    },
+    "quiff": {
+        "title": "textured quiff (Q1) on the front photo, seeds 0-5, Studio Space.  Length: 0 = eye level, "
+                 "1.0 = chin.  Forehead: your real hairline reads 0.550-0.571 (bigger = more forehead).",
+        "columns": [0, 1, 2, 3, 4, 5],
+        "rows": [
+            ("Q1: \"textured quiff: short tapered sides, top longer, swept up and back at the front, "
+             "matte, messy\"", "haircut-studio", "quiff"),
+        ],
+        "forehead": True,
     },
     "first-cut": {
         "title": "First cut, seed 0.  Length: 0 = eye level, 1.0 = chin.",
@@ -173,6 +184,9 @@ def build(name):
             x = ROW_LABEL_W + PAD + c * (TILE + PAD)
             if c == 0:
                 path, top, bottom = ref, "INPUT (your photo)", f"length {ref_len}"
+                if spec.get("forehead"):
+                    import hairline
+                    bottom += f"   forehead {hairline.measure(ref).get('forehead')} (fringe)"
             else:
                 col = cols[c - 1]
                 if style is None:  # first-cut: columns are styles, seed 0
@@ -185,6 +199,9 @@ def build(name):
                     m = hair_length.measure(path)
                     idn = identity.cos(identity.embed_path(ref)[0], identity.embed_path(path)[0])
                     bottom = f"length {m['drop']}   identity {idn}"
+                    if spec.get("forehead"):
+                        import hairline
+                        bottom += f"   forehead {hairline.measure(path).get('forehead')}"
                 else:
                     path, bottom = None, spec.get("notes", {}).get((style, col), "not run")
             d.text((x, y + 5), top, fill="black", font=f_lab)

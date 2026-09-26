@@ -5,6 +5,15 @@ model Mirror uses; category 1 = hair), the eyes and chin are insightface buffalo
 
     forehead = (eye row - hairline row) / (chin row - eye row)
 
+    rise = (eye row - top hair row) / (chin row - eye row)
+
+Rise is how high the hair reaches above the eyes: the top hair row is the highest row with at least
+MIN_PX hair pixels (as hair_length.py takes the lowest). FAILED ITS CHECK (2026-09-26): it does not
+separate buzz (0.839-0.955) from Long curtains (0.940-0.982); it reads the skull's height. Kept for
+the record; do not report it. It includes the skull, so it is only
+comparable across images of the same head; it reads 'top' when hair touches the frame's top edge,
+where it can only be a lower bound.
+
 The hairline row is, for each column between the two eye centres, the lowest hair pixel above the
 eye row; the median over those columns is taken, so a stray strand does not decide it. Bigger
 means more forehead. A fringe over the forehead is hair to the mask, so on a photo with a fringe
@@ -39,6 +48,9 @@ def measure(path):
     eye_y = float((ly + ry) / 2)
     chin_y = float(f.landmark_2d_106[:, 1].max())
     x0, x1 = int(min(lx, rx)), int(max(lx, rx))
+    rows = np.where(hair.sum(axis=1) >= hair_length.MIN_PX)[0]
+    rise = None if not len(rows) else round((eye_y - rows.min()) / (chin_y - eye_y), 3)
+    rise_note = "top" if len(rows) and rows.min() == 0 else ""
     lines = []
     for x in range(x0, x1 + 1):
         above = np.where(hair[: int(eye_y), x])[0]
@@ -46,9 +58,11 @@ def measure(path):
             lines.append(int(above.max()))
     if len(lines) < (x1 - x0 + 1) / 2:
         return {"image": str(path), "forehead": None, "why": "no hair above the eyes in most columns",
-                "columns_with_hair": len(lines), "columns": x1 - x0 + 1}
+                "columns_with_hair": len(lines), "columns": x1 - x0 + 1, "rise": rise,
+                "rise_note": rise_note}
     hairline_y = float(np.median(lines))
     return {"image": str(path), "forehead": round((eye_y - hairline_y) / (chin_y - eye_y), 3),
+            "rise": rise, "rise_note": rise_note,
             "hairline_y": round(hairline_y, 1), "eye_y": round(eye_y, 1), "chin_y": round(chin_y, 1),
             "x0": x0, "x1": x1, "size": bgr.shape[1]}
 

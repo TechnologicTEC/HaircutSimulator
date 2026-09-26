@@ -1627,11 +1627,48 @@ earlier shorter cut (`dark-blonde`, where it is visible): every 6th frame, the n
   very short cuts. Above it: the effect is general to klein, and every style that shows the
   forehead inherits it.
 - **Buzz is dropped from v1 on this and section 14's evidence** (ADR 0007).
+- **Early read from the textured quiff (section 16): not seen.** Its front is swept up off the
+  forehead, so the hairline is exposed, and all six seeds read 0.505-0.539, *below* the real range
+  (the measured line checked by eye on full-resolution crops: it sits at the roots). One style,
+  six seeds; slick back remains the planned clean test.
+- **The forehead measure is not valid on a middle parting.** Long curtains reads 0.645-0.682
+  because its parting exposes scalp in exactly the columns measured. Do not read those as a
+  hairline.
 - **Caveats:** the reference is another day, camera (640x480 phone footage, upscaled) and head
   pitch; the ratio moves with pitch, and pitch was not controlled. Crop fade is n = 2, one seed.
   The `dark-blonde` frames have a dark band across the eyes; the eye row still lands at eye level.
 - **Sheet (local only):** `generated/forehead-sheet.jpg` (`hairline.py --crops`): full-resolution
   forehead crops, measured hairline in red and eye row in orange, the real short cut first.
+
+## 16. Textured quiff, wording Q1, six seeds (run 2026-09-26, 23:17-23:23 NZST)
+
+The first of the four new v1 styles (SPEC §8), level A: six seeds on the front photo, judged by
+the worst result. Reporter's pick, Q1: "Give him a textured quiff: short tapered sides, and the
+hair on top left longer and swept up and back at the front, with a matte, messy texture." + the
+keep-everything suffix (`run.py` `STYLES["quiff"]`). Not Q2 (centimetres): that wording gave
+curtains its widest spread (section 10), and a quiff is judged on its worst of six.
+
+**6 of 6 ran. Charged 7, 7, 6, 8, 3, 6 s = 37 s** (196 → 159 s). End to end 27.2-31.5 s, except
+seed 5 at 116.1 s (not separated: upload or queue).
+
+| Seed | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| Length (0 = eyes, 1.0 = chin) | 0.11 | 0.14 | 0.10 | 0.10 | 0.14 | 0.10 |
+| Identity vs the input | 0.904 | 0.871 | 0.865 | 0.884 | 0.882 | 0.898 |
+| Forehead (real 0.550-0.571) | 0.505 | 0.532 | 0.539 | 0.511 | 0.506 | 0.518 |
+
+- **Identity 0.865-0.904** is the highest of any style so far (buzz 0.800-0.859, crop fade 0.890,
+  Long curtains 0.68-0.80).
+- **Forehead: all six below the real range**, on hairlines checked by eye (section 15).
+- **No rise figure.** A rise measure (how high the hair reaches above the eyes) was built and
+  checked first against known images, and **it failed**: buzz read 0.839-0.955, Long curtains
+  0.940-0.982, overlapping (buzz seeds 2 and 4 read above curtains seed 0). It reads the skull's
+  height, which the hair barely changes. It stays in `hairline.py` as `rise`, flagged, and is not
+  reported.
+
+**Sheet (local only):** `generated/quiff-sheet.jpg` (`sheet.py quiff`): input first, seeds 0-5, each
+labelled with length, identity and forehead. Forehead crops with the measured line:
+`generated/forehead-quiff.jpg`. **Awaiting the reporter's judgement, worst of six.**
 
 ## Not done
 
