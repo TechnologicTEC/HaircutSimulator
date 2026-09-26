@@ -1711,7 +1711,42 @@ the front described as uneven clumps instead of "matte, messy texture", "short" 
 
 **Sheet (local only):** `generated/quiff-wording-sheet.jpg` (`sheet.py quiff-wording`): Q1 above,
 W1 below, same seed per column, input first, length, identity and forehead on every tile.
-**Awaiting the reporter's judgement, worst of six.**
+
+**Reporter's judgement (2026-09-27): W1 is worse than Q1.** The hanging strands are the problem;
+there should be no hair hanging down at all, and "uneven strands falling forward in loose clumps"
+caused them. **That idea is dropped entirely.** W2 (no name) is not run: W1's failure is the
+falling-forward clause, not the name. **Q1 had the right shape and was only too tall and too
+long**, so the next wording is Q1 with one change.
+
+### Wording Q1s: Q1 without "left longer" (run 2026-09-27, 00:18-00:21 NZST): 6 of 6
+
+"Give him a textured quiff: short tapered sides, and the hair on top swept up and back at the
+front, with a matte, messy texture." + the keep-everything suffix (`run.py`
+`STYLES["quiff-q1s"]`). Q1 exactly, "swept up and back" included, with "left longer" removed to
+make the top shorter. Not a measurement: the smaller change first, as the centimetre wording
+widened curtains' spread across seeds (section 10). If this is not short enough, a measurement is
+next.
+
+**6 of 6 ran. Charged 6, 6, 4, 3, 3, 3 s = 25 s** (127 → 102 s; every quota read refused and free,
+the day had not reset). End to end 11.1-16.5 s.
+
+| Seed | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| Q1: length | 0.11 | 0.14 | 0.10 | 0.10 | 0.14 | 0.10 |
+| **Q1s: length** | **0.10** | **0.11** | **0.09** | **0.10** | **0.12** | **0.10** |
+| Q1: identity | 0.904 | 0.871 | 0.865 | 0.884 | 0.882 | 0.898 |
+| **Q1s: identity** | **0.900** | **0.852** | **0.840** | **0.862** | **0.874** | **0.869** |
+| Q1: forehead | 0.505 | 0.532 | 0.539 | 0.511 | 0.506 | 0.518 |
+| **Q1s: forehead** | **0.517** | **0.543** | **0.550** | **0.519** | **0.512** | **0.539** |
+
+- **No hanging strands on any seed** (checked on `generated/forehead-quiff-q1s.jpg`): the hair
+  goes up and back from the roots, and the measured line sits at them on all six.
+- **Forehead 0.512-0.550**: seed 2 at the bottom edge of the real range, the rest below. None above.
+- **Nothing here measures the height on top**: length reads the lowest hair, and rise failed its
+  check. Whether the top is shorter is for the eye.
+
+**Sheet (local only):** `generated/quiff-q1s-sheet.jpg` (`sheet.py quiff-q1s`): Q1 above, Q1s below,
+same seed per column, input first. **Awaiting the reporter's judgement, worst of six.**
 
 ## Not done
 

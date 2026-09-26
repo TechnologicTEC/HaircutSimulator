@@ -1191,7 +1191,9 @@ handoff at the top.
   sank buzz, here overdone and in the wrong direction (spike doc section 16). **W1 ran 6 of 6**
   (32 s, 159 → 127 s): "brushed back… a little lift… uneven strands falling forward". The flagged
   risk partly realised as long single strands (seed 2's strands reach the brows; its forehead
-  0.326 is the strands, not a hairline). On a Q1-vs-W1 sheet for judging. A rise measure was built and failed
+  0.326 is the strands, not a hairline). **Judged worse than Q1; the falling-forward idea is
+  dropped.** **Q1s** (Q1 with "left longer" removed, everything else kept) **ran 6 of 6** (25 s,
+  127 → 102 s): no hanging strands, forehead 0.512-0.550. On a Q1-vs-Q1s sheet for judging. A rise measure was built and failed
   its check (buzz and Long curtains overlap), so it is not reported. **Testing level A, decided:** six seeds on the
   front photo by the worst result, then the three angles at seed 0: 9 generations, ~45 s
   (27-90 s) per style if its first wording passes, +6 per failed wording. No wording written,

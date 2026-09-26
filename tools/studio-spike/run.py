@@ -54,6 +54,11 @@ STYLES = {
     "quiff-w1": ("Give him a short textured quiff: tapered sides, and the hair on top brushed back off"
                  " his forehead with just a little lift at the front, messy and piecey, with uneven"
                  " strands falling forward in loose clumps." + KEEP),
+    # Textured quiff Q1s (reporter, 2026-09-27): Q1 with one change, "left longer" removed, to make
+    # the top shorter. Everything else in Q1 kept, "swept up and back" included. Not a measurement:
+    # the smaller change first (the cm wording widened the spread across seeds on curtains).
+    "quiff-q1s": ("Give him a textured quiff: short tapered sides, and the hair on top swept up and"
+                  " back at the front, with a matte, messy texture." + KEEP),
     "buzz-b": ("Clip his hair to about 6 millimetres all over, so it lies flat against his scalp,"
                " the same length on the top, the sides and the back." + KEEP),
     "cropfade": "Give him a short textured French crop with a skin fade on the sides." + KEEP,

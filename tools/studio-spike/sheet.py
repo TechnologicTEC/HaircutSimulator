@@ -11,6 +11,7 @@ in the first column of every row. A seed a row does not have is left as an empty
     python tools/studio-spike/sheet.py buzz-wording
     python tools/studio-spike/sheet.py quiff
     python tools/studio-spike/sheet.py quiff-wording
+    python tools/studio-spike/sheet.py quiff-q1s
 """
 
 import pathlib
@@ -82,6 +83,19 @@ SHEETS = {
              "haircut-studio", "quiff"),
             ("W1: \"short quiff, brushed back off his forehead, just a little lift, messy and piecey, "
              "uneven strands falling forward in loose clumps\"", "haircut-studio", "quiff-w1"),
+        ],
+        "forehead": True,
+    },
+    "quiff-q1s": {
+        "title": "textured quiff on the front photo, seeds 0-5, Studio Space: Q1 above, Q1 without \"left "
+                 "longer\" below.  Length: 0 = eye level, 1.0 = chin.  Forehead: your real hairline reads "
+                 "0.550-0.571.",
+        "columns": [0, 1, 2, 3, 4, 5],
+        "rows": [
+            ("Q1: \"...and the hair on top left longer and swept up and back at the front...\"",
+             "haircut-studio", "quiff"),
+            ("Q1s: \"...and the hair on top swept up and back at the front...\" (\"left longer\" "
+             "removed)", "haircut-studio", "quiff-q1s"),
         ],
         "forehead": True,
     },
