@@ -41,6 +41,11 @@ KEEP = (" Change only the hair. Keep his face, facial features, expression, skin
         " background, framing and lighting exactly the same.")
 STYLES = {
     "buzz": "Give him a very short buzz cut, number 2 clippers all over." + KEEP,
+    # Buzz wording B (reporter's pick, 2026-09-26): the original put a point and height on top that
+    # the input does not have. Physical description, no style name, no negations; "follows the
+    # shape of his head" dropped by the reporter, as it could tell the model to keep that shape.
+    "buzz-b": ("Clip his hair to about 6 millimetres all over, so it lies flat against his scalp,"
+               " the same length on the top, the sides and the back." + KEEP),
     "cropfade": "Give him a short textured French crop with a skin fade on the sides." + KEEP,
     "curtains": "Give him medium-length curtain hair parted in the middle, falling to his ears." + KEEP,
     # Three rewordings of "curtains" aimed at controlling length (the original came out

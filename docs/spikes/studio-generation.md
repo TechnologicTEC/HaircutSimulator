@@ -1553,6 +1553,35 @@ app's framing is fine. **Next: new buzz wordings aimed at even length all over w
 top**, proposed, one to be picked, then run on seeds 0-5 on the front photo and judged at full
 size.
 
+### Wording B (run 2026-09-26, 22:36-22:41 NZST): 4 of 6, stopped at seed 4
+
+Reporter's pick, edited: "Clip his hair to about 6 millimetres all over, so it lies flat against
+his scalp, the same length on the top, the sides and the back." + the usual keep-everything
+suffix (`run.py` `STYLES["buzz-b"]`). No style name, no negations; "follows the shape of his head"
+dropped by the reporter, as it could tell the model to keep the shape being removed. Same photo,
+same Space, seeds 0-5 as the current wording's row.
+
+| Seed | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| Current wording: length | 0.09 | 0.07 | 0.06 | 0.05 | 0.07 | 0.06 |
+| **B: length** | **0.10** | **0.11** | **0.08** | **0.09** | — | — |
+| Current wording: identity | 0.859 | 0.824 | 0.800 | 0.848 | 0.858 | 0.849 |
+| **B: identity** | **0.867** | **0.822** | **0.800** | **0.854** | — | — |
+| B: charged | 6 s | 6 s | 6 s | 3 s | 3 s | not run |
+
+- **Seed 4 ran on the Space and was charged 3 s, but the result's download broke off** ("peer
+  closed connection", 783,441 of 1,146,772 bytes). The stop rule halted the run, so **seed 5 did
+  not run**. Not refilled without asking (section 11's rule for a row cut short).
+- **24 s charged** (220 → 196 s). End to end 35.1-49.3 s for the four that completed (this uplink);
+  seed 4's call took 130.2 s before the download failed.
+- As before, the length metric reads the lowest hair and cannot see height on top: B's lengths are
+  0.01-0.04 longer at the bottom on every seed, which says nothing about the fault being judged.
+
+**Sheet (local only):** `generated/buzz-wording-sheet.jpg` (`sheet.py buzz-wording`): current
+wording above, B below, same seed per column, input first, seed 4's cell labelled with what
+happened. Full-size images: `generated/haircut-studio/front__buzz__s<n>.png` and
+`front__buzz-b__s<n>.png`. **Awaiting the reporter's judgement.**
+
 **Style testing, decided (2026-09-26): level A.** A new style (or wording) is six seeds on the
 front photo, judged by the worst result (as section 10), then the three angles at seed 0 (as
 section 11): 9 generations, about 45 s at the ~5 s mean charge (27-90 s at 3-10 s). Each wording

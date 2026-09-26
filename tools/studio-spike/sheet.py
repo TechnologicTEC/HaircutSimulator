@@ -8,6 +8,7 @@ in the first column of every row. A seed a row does not have is left as an empty
     python tools/studio-spike/sheet.py angles
     python tools/studio-spike/sheet.py first-cut
     python tools/studio-spike/sheet.py buzz-seeds
+    python tools/studio-spike/sheet.py buzz-wording
 """
 
 import pathlib
@@ -47,6 +48,18 @@ SHEETS = {
             ("buzz, spike Space, first cut 2026-09-19 (seed 0 only; the rest were never run)",
              "haircut-spike-klein", "buzz"),
         ],
+    },
+    "buzz-wording": {
+        "title": "buzz on the front photo, seeds 0-5, Studio Space: today's wording above, wording B "
+                 "below.  Length: 0 = eye level, 1.0 = chin (lowest hair; it cannot see the top).",
+        "columns": [0, 1, 2, 3, 4, 5],
+        "rows": [
+            ("CURRENT: \"a very short buzz cut, number 2 clippers all over\"", "haircut-studio", "buzz"),
+            ("B: \"about 6 millimetres all over, lies flat against his scalp, same length top, "
+             "sides and back\"", "haircut-studio", "buzz-b"),
+        ],
+        # Cells with no image, and why (2026-09-26 run).
+        "notes": {("buzz-b", 4): "ran, charged 3 s; download broke off", ("buzz-b", 5): "not run: stopped at seed 4"},
     },
     "first-cut": {
         "title": "First cut, seed 0.  Length: 0 = eye level, 1.0 = chin.",
@@ -173,7 +186,7 @@ def build(name):
                     idn = identity.cos(identity.embed_path(ref)[0], identity.embed_path(path)[0])
                     bottom = f"length {m['drop']}   identity {idn}"
                 else:
-                    path, bottom = None, "not run"
+                    path, bottom = None, spec.get("notes", {}).get((style, col), "not run")
             d.text((x, y + 5), top, fill="black", font=f_lab)
             if path is not None:
                 sheet.paste(Image.open(path).convert("RGB").resize((TILE, TILE), Image.Resampling.LANCZOS),

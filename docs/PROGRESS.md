@@ -1161,8 +1161,10 @@ handoff at the top.
 - **Buzz from the front is wrong** (reporter: pointy and longer in the middle; sides fine). Buzz
   seeds 0-5 on the front photo, through the Studio Space, are on a labelled sheet (spike doc
   section 14: 6 of 6, 31 s charged, 251 → 220 s). **The input has no point or rise, so the model
-  adds it**; the app's framing is fine. New buzz wordings (even length all over, no height on
-  top) are proposed to the reporter; none generated.
+  adds it**; the app's framing is fine. **Wording B** ("about 6 millimetres all over, lies flat
+  against his scalp, the same length on the top, the sides and the back") **ran 4 of 6** (24 s):
+  seed 4 was generated and charged but its download broke off, seed 5 not run. On a two-row sheet
+  with the current wording for judging (spike doc section 14).
 - **The three-angle set flow: DECIDED and BUILT (2026-09-26).** Capture walks front, left ¾,
   right ¾ (each reviewed, kept or retaken); all capturing before any generating; "Done
   capturing" generates an incomplete set (front only is the normal case for trying a style). One
