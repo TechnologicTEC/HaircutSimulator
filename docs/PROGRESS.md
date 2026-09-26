@@ -1163,8 +1163,14 @@ handoff at the top.
   section 14: 6 of 6, 31 s charged, 251 → 220 s). **The input has no point or rise, so the model
   adds it**; the app's framing is fine. **Wording B** ("about 6 millimetres all over, lies flat
   against his scalp, the same length on the top, the sides and the back") **ran 4 of 6** (24 s):
-  seed 4 was generated and charged but its download broke off, seed 5 not run. On a two-row sheet
-  with the current wording for judging (spike doc section 14).
+  seed 4 was generated and charged but its download broke off, seed 5 not run. **Judged: both
+  wordings fail the same way, still pointy on all four seeds** (B slightly better). Buzz's fate
+  is the reporter's call, pending the next item.
+- **A klein behaviour, not a buzz one: the hairline moves back** (reporter, full size; spike doc
+  section 15). Measured against the developer's real hairline (`dark-blonde`, 0.550-0.571): 9 of
+  10 front buzz results above it, by up to 0.065; both crop fade results below it, **but crop
+  fade's forward top would hide a moved hairline**, so it neither confirms nor clears klein. A cut
+  that exposes the hairline (slick back) is the clean test.
 - **The three-angle set flow: DECIDED and BUILT (2026-09-26).** Capture walks front, left ¾,
   right ¾ (each reviewed, kept or retaken); all capturing before any generating; "Done
   capturing" generates an incomplete set (front only is the normal case for trying a style). One

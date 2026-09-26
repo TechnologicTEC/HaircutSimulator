@@ -1580,12 +1580,53 @@ same Space, seeds 0-5 as the current wording's row.
 **Sheet (local only):** `generated/buzz-wording-sheet.jpg` (`sheet.py buzz-wording`): current
 wording above, B below, same seed per column, input first, seed 4's cell labelled with what
 happened. Full-size images: `generated/haircut-studio/front__buzz__s<n>.png` and
-`front__buzz-b__s<n>.png`. **Awaiting the reporter's judgement.**
+`front__buzz-b__s<n>.png`.
+
+**Reporter's judgement (2026-09-26, full size): both wordings fail the same way, still pointy on
+all four seeds.** B is only slightly better: seed 0 best, then 2, 3, 1 worst. Seeds 4 and 5 not
+run, by decision (four seeds across two wordings is enough). Buzz's fate is not yet decided.
+The reporter also saw a larger forehead on these results: section 15.
 
 **Style testing, decided (2026-09-26): level A.** A new style (or wording) is six seeds on the
 front photo, judged by the worst result (as section 10), then the three angles at seed 0 (as
 section 11): 9 generations, about 45 s at the ~5 s mean charge (27-90 s at 3-10 s). Each wording
 that fails its front row adds 6. Not level B (six seeds at every angle, 18).
+
+## 15. A klein behaviour: the hairline moves back on buzz (recorded 2026-09-26)
+
+**Seen by the reporter, at full size, on the buzz results of section 14:** a noticeably larger
+forehead, so the model moves the hairline back despite "Change only the hair". Recorded as a
+behaviour of klein, not of the buzz wording: no wording asked for it.
+
+**Measured** (`hairline.py`, local CPU, nothing generated): forehead = (eye row − hairline row) /
+(chin row − eye row), the hairline being the median, over the columns between the eye centres, of
+the lowest hair pixel above the eyes. Same hair mask and face model as `hair_length.py`.
+
+**The input cannot answer it on its own:** its fringe covers the forehead, so its hairline reads
+where the fringe ends (0.449 on `front.png`, 0.461 on `front-motionclip`), and any shorter cut
+must show more forehead than that. **The reference is the developer's real hairline**, from his
+earlier shorter cut (`dark-blonde`, where it is visible): every 6th frame, the near-frontal ones
+(insightface |yaw| ≤ 10°, n = 6) read **0.550-0.571, median 0.552**.
+
+| Result | Forehead | Against the real 0.550-0.571 |
+|---|---|---|
+| crop fade, seed 0, `front.png` | 0.535 | below |
+| crop fade, seed 0, `front-motionclip` | 0.525 | below |
+| buzz, seed 0, `front-motionclip` (angles set) | 0.555 | inside |
+| buzz, current wording, seeds 0-5, `front.png` | 0.564, 0.609, 0.623, 0.580, 0.601, 0.593 | 1 inside, **5 above** |
+| buzz, wording B, seeds 0-3, `front.png` | 0.583, 0.615, 0.636, 0.582 | **4 above** |
+
+- **On buzz it is there:** 9 of the 10 `front.png` buzz results sit above the real range, by up to
+  0.065 (0.636 against 0.571), about 20 px at this scale.
+- **On crop fade it is not visible:** both results sit *below* the real range. **That does not
+  clear klein**, because crop fade's textured top comes forward over the forehead, so a hairline
+  moved back would be hidden under it. A cut that exposes the hairline (slick back, among the
+  styles wanted) would be the clean test.
+- **Caveats:** the reference is another day, camera (640x480 phone footage, upscaled) and head
+  pitch; the ratio moves with pitch, and pitch was not controlled. Crop fade is n = 2, one seed.
+  The `dark-blonde` frames have a dark band across the eyes; the eye row still lands at eye level.
+- **Sheet (local only):** `generated/forehead-sheet.jpg` (`hairline.py --crops`): full-resolution
+  forehead crops, measured hairline in red and eye row in orange, the real short cut first.
 
 ## Not done
 
