@@ -15,8 +15,9 @@
  * insightface readings. Measured on the spike's own frames
  * (`tests/studio/yawCalibration.spec.ts`, 2026-09-26): the raw angle already has
  * that sign (left three-quarter -45.7, right +43.8, front 0.3 / -0.4), so the
- * sign is +1. Note the size: MediaPipe reads those two frames 6.0 and 9.8
- * degrees lower than insightface did (-51.7, +53.6).
+ * sign is +1. MediaPipe reads those two frames 6.0 and 9.8 degrees lower than
+ * insightface did (-51.7, +53.6); the angle targets are MediaPipe values
+ * (`angles.ts`), and insightface numbers must not be compared against them.
  */
 
 /** +1 or -1: which way MediaPipe's forward axis turns when the user turns left. */
@@ -39,7 +40,9 @@ export interface LandmarkPoint {
  * (`prep_inputs.py`). On its frames this sits within 2-28 px of that (of 1024)
  * facing the camera, but 108 px (left three-quarter, image-left of it) and
  * 157 px (right, image-right) off it on a turned head (calibration spec,
- * 2026-09-26).
+ * 2026-09-26). ACCEPTED, not corrected (reporter, 2026-09-26): the spike's
+ * centre was placed by eye, so correcting to it would match a guess with code.
+ * Revisit only if the output looks wrong.
  */
 export function faceCentreX(landmarks: readonly LandmarkPoint[]): number | null {
   if (landmarks.length === 0) return null;

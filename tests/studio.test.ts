@@ -106,12 +106,13 @@ describe('yaw', () => {
     expect(faceCentreX([])).toBeNull();
   });
 
-  it('is on target within ±10 degrees of the approved targets', () => {
+  it('is on target within ±10 degrees of the MediaPipe targets', () => {
     const left = angleById('left');
-    expect(onTarget(-51.7 + 10, left)).toBe(true);
-    expect(onTarget(-51.7 + 10.1, left)).toBe(false);
+    expect(onTarget(-45.7 + 10, left)).toBe(true);
+    expect(onTarget(-45.7 + 10.1, left)).toBe(false);
     expect(onTarget(null, angleById('front'))).toBe(false);
-    expect(STUDIO_ANGLES.map((a) => a.targetYaw)).toEqual([0, -51.7, 53.6]);
+    // MediaPipe on the spike's front-motionclip / left34 / right34, never insightface's numbers.
+    expect(STUDIO_ANGLES.map((a) => a.targetYaw)).toEqual([-0.4, -45.7, 43.8]);
   });
 });
 

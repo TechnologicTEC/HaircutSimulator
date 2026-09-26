@@ -47,6 +47,8 @@ export function useStudioCamera(live: boolean) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const landmarkerRef = useRef<FaceLandmarker | null>(null);
   const guidanceRef = useRef<Guidance>({ yaw: null, centreX: null });
+  // Set while the shutter encodes: the guidance loop stands aside (see capture).
+  const capturingRef = useRef(false);
   const [camera, setCamera] = useState<CameraPhase>({ phase: 'starting' });
   const [guidance, setGuidance] = useState<Guidance>({ yaw: null, centreX: null });
   const [guidanceError, setGuidanceError] = useState<string | null>(null);
@@ -116,6 +118,7 @@ export function useStudioCamera(live: boolean) {
       const video = videoRef.current;
       const landmarker = landmarkerRef.current;
       if (video === null || landmarker === null || now - last < LANDMARK_INTERVAL_MS) return;
+      if (capturingRef.current) return;
       if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
       last = now;
       const result = landmarker.detectForVideo(video, now);
@@ -138,13 +141,23 @@ export function useStudioCamera(live: boolean) {
     return squareCrop(video.videoWidth, video.videoHeight, guidanceRef.current.centreX);
   }, []);
 
-  /** One press of the shutter. Nothing is sent: this only makes the still for review. */
+  /**
+   * One press of the shutter. Nothing is sent: this only makes the still for
+   * review. The guidance loop is paused while the PNG encodes: with the
+   * landmarker running at 10 Hz beside it, click-to-review measured 1.4-1.6 s
+   * and up to 8.6 s on the mock suite (2026-09-26).
+   */
   const capture = useCallback(async (): Promise<Captured | null> => {
     const video = videoRef.current;
     const rect = cropRect();
     if (video === null || rect === null) return null;
     const yaw = guidanceRef.current.yaw;
-    return { blob: await captureSquare(video, rect), yaw };
+    capturingRef.current = true;
+    try {
+      return { blob: await captureSquare(video, rect), yaw };
+    } finally {
+      capturingRef.current = false;
+    }
   }, [cropRect]);
 
   return { videoRef, camera, guidance, guidanceError, cropRect, capture };

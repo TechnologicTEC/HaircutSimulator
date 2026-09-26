@@ -173,6 +173,7 @@ export function StudioView({ session }: { session: StudioSession }) {
   const { current, results, status, quota } = session;
   const [angleId, setAngleId] = useState<AngleId>('front');
   const [style, setStyle] = useState<StudioStyle | null>(null);
+  const [captureError, setCaptureError] = useState<string | null>(null);
   const { videoRef, camera, guidance, guidanceError, capture } = useStudioCamera(current === null);
 
   const angle = angleById(angleId);
@@ -181,8 +182,18 @@ export function StudioView({ session }: { session: StudioSession }) {
   const shownResult = cached;
 
   const onCapture = async (): Promise<void> => {
-    const shot = await capture();
-    if (shot === null) return;
+    setCaptureError(null);
+    let shot;
+    try {
+      shot = await capture();
+    } catch (err) {
+      setCaptureError(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (shot === null) {
+      setCaptureError('The camera had no frame to capture yet.');
+      return;
+    }
     session.setCurrent({
       id: session.nextShotId(),
       angle: angleId,
@@ -283,6 +294,11 @@ export function StudioView({ session }: { session: StudioSession }) {
           >
             Capture
           </button>
+          {captureError !== null ? (
+            <p className="readout readout--warn" data-capture-error>
+              Capture failed: {captureError}
+            </p>
+          ) : null}
           <p className="studio__hint">Capturing sends nothing. You review the photo first.</p>
         </section>
       ) : (

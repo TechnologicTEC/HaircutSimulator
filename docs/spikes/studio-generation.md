@@ -738,6 +738,11 @@ Measured locally on CPU, no GPU and no quota. Head yaw comes from insightface, s
 matched by angle rather than by eye: the inputs are yaw −51.7° (left three-quarter) and +53.6°
 (right three-quarter).
 
+> **These yaws are insightface's. Studio's angle targets are MediaPipe's** (PROGRESS, "Studio UI,
+> first build"): MediaPipe reads these same two frames at −45.7° and +43.8°, and the front input
+> (`front-motionclip`) at −0.4°. The two instruments differ by 6–10° on a turned head; never mix
+> them.
+
 | Baseline | Yaw | Score vs the input frame |
 |---|---|---|
 | **Same clip, well separated** — motion frames 124 / 126 / 128 vs the right input (frame 56), ~70 frames and a full head turn apart | +61 / +57 / +52 | **0.87 / 0.90 / 0.89** |

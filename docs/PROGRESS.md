@@ -151,10 +151,13 @@ section below.
 > - **Capture → review → a separate Generate press.** Retake is free; a misjudged angle costs no
 >   quota. **Style is picked after capture**, so one frame can be generated again in another style
 >   without recapturing.
-> - **Angle targets: the spike's measured yaw, −51.7° (left ¾) and +53.6° (right ¾), and front 0°
->   (confirmed 2026-09-26), all within ±10°.** "Left" is the user's own left, matching the spike's
->   frames. **The current yaw is shown; capture is never automatic.** (These are insightface
->   numbers; MediaPipe reads the same frames differently: see "Studio UI, first build" below.)
+> - **Angle targets (decided 2026-09-26, after the calibration below): front −0.4°, left ¾
+>   −45.7°, right ¾ +43.8°, all ±10°. These are MEDIAPIPE values**, read by Studio's own
+>   landmarker on the spike's judged three-angle frames (front-motionclip, left34, right34).
+>   **insightface reads the same ¾ frames 6-10° further round (−51.7°, +53.6°), so the two
+>   instruments must never be mixed.** (The targets were first set as insightface numbers, 0° /
+>   −51.7° / +53.6°, and replaced.) "Left" is the user's own left, matching the spike's frames.
+>   **The current yaw is shown; capture is never automatic.**
 > - **Preview mirrored; each result shown unmirrored beside its unmirrored input**, with a
 >   download button.
 > - **PNG input for now.** The PNG vs JPEG comparison is the first real use of the UI.
@@ -200,7 +203,7 @@ section below.
 >   `spaces` 0.51.3 raises every ZeroGPU refusal as a gr.Error.
 >
 > **Measured on the spike's own frames** (`tests/studio/yawCalibration.spec.ts`, MediaPipe,
-> nothing sent). **Two findings wait on the reporter; neither value was changed.**
+> nothing sent). **Both findings decided by the reporter, 2026-09-26.**
 >
 > | Frame | insightface yaw (spike) | MediaPipe yaw | face centre vs the spike's head centre |
 > |---|---|---|---|
@@ -210,20 +213,26 @@ section below.
 > | right34 | **+53.6** | **+43.8** | **+157 px** |
 > | profile-left / right | — | −57.5 / +72.9 | −165 / +165 px |
 >
-> 1. **The yaw targets are in insightface's units, and MediaPipe reads the same frames 6.0° and
->    9.8° lower.** Held where the spike's frames were, the head reads 6.0° (left) and 9.8° (right)
->    short of target, so the right one sits 0.2° inside the ±10° window, and the guidance will
->    steer the user further round than the judged frames. **Proposal, not applied:** targets in
->    MediaPipe's units from the same two frames, **−45.7° and +43.8°**, ±10°.
-> 2. **The crop centres on the landmark mean, which is 108-157 px (of 1024) off the spike's
->    by-eye head centre on a turned head** (within 28 px facing the camera). So a ¾ capture is
->    framed up to ~15% off the judged inputs. **Proposal, not applied:** centre on
->    `landmark mean − offset`, with the offset from these two frames, or accept it and judge by
->    eye on the first captures.
+> 1. **Yaw targets: DECIDED, MediaPipe values.** MediaPipe reads the judged ¾ frames 6.0° and
+>    9.8° lower than insightface, so the insightface targets would have steered the user further
+>    round than the judged frames (the right one's own frame sat 0.2° inside the window). **Now
+>    front −0.4° (front-motionclip; the first cut's `front.png` reads +0.3°), left −45.7°, right
+>    +43.8°, ±10°.** Never compare an insightface number with these.
+> 2. **Crop centre: ACCEPTED, not corrected.** The crop centres on the landmark mean, which is
+>    **108 px (left ¾) and 157 px (right ¾) of 1024** off the spike's head centre on a turned head,
+>    **−2 / +28 px** facing the camera: a ¾ capture is framed up to ~15% off the judged inputs.
+>    The spike's centre was placed by eye, so correcting to it would match a guess with code.
+>    **Revisit only if the output looks wrong.**
 > - The sign was measured, not chosen: MediaPipe's raw angle is negative on the left ¾, as
 >   insightface's is (`YAW_SIGN` = +1).
 > - On `dark-blonde` (the developer's clip) the guidance found a face in 19 of 20 samples over 2 s,
 >   yaw −54.6 to +50.4 as the head turns.
+> - **Capture speed (found by the mock suite going intermittently red, 2026-09-26):** with the
+>   landmarker running at 10 Hz beside the PNG encode, Capture → review took **1.4-1.6 s, and
+>   7.9-8.6 s in 2 of 6**. The guidance loop now pauses while the shutter encodes: **median ~180 ms
+>   (146-212 ms in 9 of 12), still 1.4-2.2 s in 3 of 12**. Why those three are slow is not measured
+>   (a guess, untested: the landmarker's own GPU start-up overlapping the first capture). A capture
+>   that fails or finds no frame now says so on the page instead of doing nothing.
 > - **The 150 s generation timeout is a CHOSEN value**, not measured: a restart measured ~100 s to
 >   the first image, one real wake never came up in 14 minutes.
 > - `src/colour/measure.ts`'s comment no longer calls `insufficient` the D10 hand-off (D10 is out of
@@ -1149,9 +1158,9 @@ is kept because it records why two of them sit where they do.
 handoff at the top.
 
 **Next: the Studio UI's first run against the real Space, by the reporter** (one Generate press:
-about 3-10 s of the account's 300 s). Before it, two decisions from the yaw calibration (the
-targets' units, and the crop centre on a turned head; handoff, "Studio UI, first build"). After
-it, the approved PNG vs JPEG input comparison on the reporter's face. (The list below keeps its numbering because the handoff cites items 4, 6
+about 3-10 s of the account's 300 s). The yaw targets and the crop centre are decided (handoff,
+"Studio UI, first build"). After it, the approved PNG vs JPEG input comparison on the reporter's
+face. (The list below keeps its numbering because the handoff cites items 4, 6
 and 7.)
 
 1. **UI design work, started 2026-09-19.** Preset values are frozen unless the reporter says
