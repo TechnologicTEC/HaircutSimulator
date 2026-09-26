@@ -19,6 +19,7 @@ interface MockState {
   calls: { identity: number; upload: number; generate: number; quota_check: number; file: number };
   badHeaders: number;
   lastUploadBytes: number;
+  generated: { prompt: string; seed: number }[];
 }
 
 async function resetMock(
@@ -243,6 +244,31 @@ test('a full set: guided front, left, right, then one press per angle, shown tog
   state = await mockState(request);
   expect(state.calls.generate).toBe(3);
   expect(state.badHeaders).toBe(0);
+});
+
+test('each style sends its own seed: the quiff 4, crop fade 0', async ({ page, request }) => {
+  await resetMock(request);
+  await openStudio(page);
+  await frontOnlySet(page);
+  const set = page.locator('.studio__set');
+
+  await page.getByRole('radio', { name: 'Textured quiff' }).click();
+  await expect(page.locator('.studio__setstage')).toContainText('Seed 4');
+  await page.getByRole('button', { name: 'Generate Front' }).click();
+  await expect(set.getByAltText('Textured quiff result, Front')).toBeVisible({ timeout: 15_000 });
+  await expect(set.getByRole('link', { name: 'Download' })).toHaveAttribute(
+    'download',
+    'studio-front-quiff-seed4.png',
+  );
+
+  await page.getByRole('radio', { name: 'Crop fade' }).click();
+  await page.getByRole('button', { name: 'Generate Front' }).click();
+  await expect(set.getByAltText('Crop fade result, Front')).toBeVisible({ timeout: 15_000 });
+
+  const { generated } = await mockState(request);
+  expect(generated.map((g) => g.seed)).toEqual([4, 0]);
+  expect(generated[0]?.prompt).toMatch(/^Give him a textured quiff: short tapered sides, and the hair on top swept up/);
+  expect(generated[1]?.prompt).toMatch(/^Give him a short textured French crop/);
 });
 
 const FAILURES = [

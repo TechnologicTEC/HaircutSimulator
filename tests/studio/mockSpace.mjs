@@ -30,6 +30,8 @@ function fresh() {
     calls: { identity: 0, upload: 0, generate: 0, quota_check: 0, file: 0 },
     badHeaders: 0,
     upload: null,
+    // What each generate call asked for: [{ prompt, seed }], in order.
+    generated: [],
     results: new Map(),
     nextId: 0,
   };
@@ -73,6 +75,7 @@ export function startMockSpace(port) {
           calls: s.calls,
           badHeaders: s.badHeaders,
           lastUploadBytes: s.upload?.length ?? 0,
+          generated: s.generated,
           left: s.left,
         });
       }
@@ -114,6 +117,10 @@ export function startMockSpace(port) {
 
     if (req.method === 'POST') {
       if (api in s.calls) s.calls[api] += 1;
+      if (api === 'generate') {
+        const data = JSON.parse(body.toString()).data ?? [];
+        s.generated.push({ prompt: data[1], seed: data[2] });
+      }
       const id = String(++s.nextId);
       s.results.set(id, { api });
       return json(res, { event_id: id });

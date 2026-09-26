@@ -3,7 +3,7 @@ import { onTarget, STUDIO_ANGLES, angleById } from '../src/studio/angles';
 import { squareCrop } from '../src/studio/crop';
 import { resultKey } from '../src/studio/session';
 import { classifyMessage, errorMessageFromData, readQuota, SseParser } from '../src/studio/space';
-import { STUDIO_SEED, STUDIO_STYLES } from '../src/studio/styles';
+import { STUDIO_STYLES } from '../src/studio/styles';
 import { faceCentreX, yawFromMatrix } from '../src/studio/yaw';
 
 // Refusal texts exactly as spaces 0.51.3 builds them (zero/client.py) for an account caller.
@@ -117,16 +117,25 @@ describe('yaw', () => {
 });
 
 describe('styles', () => {
-  it('are the spike prompts, verbatim, at seed 0, without buzz', () => {
+  it('are the spike prompts, verbatim, each with the seed it was judged on', () => {
     // Buzz dropped from v1 (ADR 0007).
-    expect(STUDIO_STYLES.map((s) => s.label)).toEqual(['Crop fade', 'Long curtains']);
+    expect(STUDIO_STYLES.map((s) => [s.label, s.seed])).toEqual([
+      ['Crop fade', 0],
+      ['Long curtains', 0],
+      ['Textured quiff', 4], // ADR 0008: pinned to seed 4, tied to this exact wording
+    ]);
     // run.py STYLES["curtains"] + KEEP
     expect(STUDIO_STYLES[1]?.prompt).toBe(
       'Give him medium-length curtain hair parted in the middle, falling to his ears. Change only ' +
         'the hair. Keep his face, facial features, expression, skin, ears, clothes, background, ' +
         'framing and lighting exactly the same.',
     );
-    expect(STUDIO_SEED).toBe(0);
-    expect(resultKey(3, 'cropfade', 0)).toBe('3|cropfade|0');
+    // run.py STYLES["quiff-q1s"] + KEEP: the wording seed 4 was judged on
+    expect(STUDIO_STYLES[2]?.prompt).toBe(
+      'Give him a textured quiff: short tapered sides, and the hair on top swept up and back at the ' +
+        'front, with a matte, messy texture. Change only the hair. Keep his face, facial features, ' +
+        'expression, skin, ears, clothes, background, framing and lighting exactly the same.',
+    );
+    expect(resultKey(3, 'quiff', 4)).toBe('3|quiff|4');
   });
 });

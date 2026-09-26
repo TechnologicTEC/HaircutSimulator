@@ -4,7 +4,7 @@ import { angleById, onTarget, STUDIO_ANGLES, YAW_TOLERANCE_DEG } from './angles'
 import { squareCrop } from './crop';
 import type { GenerationStatus, QuotaState, Shot, StudioSession } from './session';
 import { ADMISSION_S, SPACE_PAGE_URL, type Failure, type Stage } from './space';
-import { STUDIO_SEED, STUDIO_STYLES, type StudioStyle } from './styles';
+import { STUDIO_STYLES, type StudioStyle } from './styles';
 import { useStudioCamera } from './useStudioCamera';
 
 const fmtYaw = (yaw: number): string => `${yaw > 0 ? '+' : yaw < 0 ? '−' : ''}${Math.abs(yaw).toFixed(1)}°`;
@@ -355,7 +355,7 @@ function SetStage({ session }: { session: StudioSession }) {
             ? 'Every photo in the set has this style already: shown from memory, nothing is sent.'
             : `Each Generate press sends one photo and spends about 3–10 s of your account's 300 s ` +
               `a day (it needs ${ADMISSION_S} s left to start). ${toGenerate} to go: about ` +
-              `${toGenerate * 3}–${toGenerate * 10} s. Seed ${STUDIO_SEED}.`}
+              `${toGenerate * 3}–${toGenerate * 10} s. Seed ${style.seed}, the one this style was judged on.`}
       </p>
       <p className="studio__note">{CONSISTENCY_NOTE}</p>
 

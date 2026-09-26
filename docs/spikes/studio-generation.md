@@ -1746,7 +1746,16 @@ the day had not reset). End to end 11.1-16.5 s.
   check. Whether the top is shorter is for the eye.
 
 **Sheet (local only):** `generated/quiff-q1s-sheet.jpg` (`sheet.py quiff-q1s`): Q1 above, Q1s below,
-same seed per column, input first. **Awaiting the reporter's judgement, worst of six.**
+same seed per column, input first.
+
+**Reporter's judgement (2026-09-27, full size): better on both faults.** The top is shorter,
+standing straight up is reduced, and the front is less smooth. **Seed 2 fails (an upside-down V)**
+and is not good enough to ship. **Seed 4 best, seed 3 next.**
+
+**Decided: the quiff ships at Q1s, pinned to seed 4** (ADR 0008). By the worst-of-six rule it
+would not pass; it ships on its best seed, with seed 2 recorded as an accepted failure. The pin
+is tied to this exact wording, and seed 4 is unverified at the three-quarter angles (section 11
+judged seed 0): verified next.
 
 ## Not done
 

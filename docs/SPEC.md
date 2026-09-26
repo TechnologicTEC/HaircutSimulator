@@ -1681,7 +1681,10 @@ frame over five minutes), the still-head per-side lighting split (§4.10), windo
   curtains" is the original `curtains` wording), **plus four to test: textured quiff, side part,
   messy medium and slick back** (level A: six seeds on the front photo by the worst result, then
   the three angles at seed 0; spike doc section 14). **Buzz is dropped** (ADR 0007: two wordings
-  pointy on every seed, and the hairline moved back on 9 of 10 front results). Open beyond v1.
+  pointy on every seed, and the hairline moved back on 9 of 10 front results). **Textured quiff
+  ships** at wording Q1s, **pinned to seed 4** (ADR 0008; seed 2's upside-down V an accepted
+  failure on other seeds). **Each style holds its own seed**, the one it was judged on: crop fade
+  and Long curtains 0, the quiff 4. Open beyond v1.
   There is no `style-catalog` skill; the earlier "blocks the `style-catalog` skill" referred to
   one that was never written. *First amended the same day: buzz, crop fade and Long curtains.*
 - ~~Whether Studio consistency across three angles is acceptable, or needs seed/reference

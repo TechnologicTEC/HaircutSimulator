@@ -10,7 +10,7 @@ import {
   type QuotaReading,
   type Stage,
 } from './space';
-import { STUDIO_SEED, type StudioStyle } from './styles';
+import type { StudioStyle } from './styles';
 
 /**
  * Studio's session: the set of three angles being captured, what has been
@@ -201,7 +201,7 @@ export function useStudioSession(): StudioSession {
 
   const resultFor = useCallback(
     (shot: Shot, style: StudioStyle) =>
-      resultsRef.current.get(resultKey(shot.id, style.id, STUDIO_SEED)) ?? null,
+      resultsRef.current.get(resultKey(shot.id, style.id, style.seed)) ?? null,
     [],
   );
 
@@ -239,7 +239,7 @@ export function useStudioSession(): StudioSession {
 
   const generate = useCallback(
     (shot: Shot, style: StudioStyle) => {
-      const key = resultKey(shot.id, style.id, STUDIO_SEED);
+      const key = resultKey(shot.id, style.id, style.seed);
       // Already generated: shown from memory, no call.
       if (resultsRef.current.has(key) || busyRef.current) return;
       busyRef.current = true;
@@ -272,7 +272,7 @@ export function useStudioSession(): StudioSession {
           enter('generating');
           const output = (await callApi(
             'generate',
-            [{ path, meta: { _type: 'gradio.FileData' } }, style.prompt, STUDIO_SEED],
+            [{ path, meta: { _type: 'gradio.FileData' } }, style.prompt, style.seed],
             controller.signal,
           )) as { path?: unknown } | null;
           if (typeof output?.path !== 'string') {
@@ -285,7 +285,7 @@ export function useStudioSession(): StudioSession {
             key,
             shot,
             style,
-            seed: STUDIO_SEED,
+            seed: style.seed,
             url: URL.createObjectURL(blob),
             bytes: blob.size,
           };

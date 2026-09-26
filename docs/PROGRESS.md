@@ -1193,7 +1193,11 @@ handoff at the top.
   risk partly realised as long single strands (seed 2's strands reach the brows; its forehead
   0.326 is the strands, not a hairline). **Judged worse than Q1; the falling-forward idea is
   dropped.** **Q1s** (Q1 with "left longer" removed, everything else kept) **ran 6 of 6** (25 s,
-  127 → 102 s): no hanging strands, forehead 0.512-0.550. On a Q1-vs-Q1s sheet for judging. A rise measure was built and failed
+  127 → 102 s): no hanging strands, forehead 0.512-0.550. **Judged better; seed 4 best, seed 2
+  fails (upside-down V). SHIPS at Q1s pinned to seed 4 (ADR 0008)**, seed 2 an accepted failure.
+  **The app now holds a seed per style** (crop fade 0, Long curtains 0, quiff 4); the mock suite
+  checks each seed reaches the Space. Pin costs, recorded: best of six on one photo, tied to this
+  exact wording, **unverified at the ¾ angles** (verification next). A rise measure was built and failed
   its check (buzz and Long curtains overlap), so it is not reported. **Testing level A, decided:** six seeds on the
   front photo by the worst result, then the three angles at seed 0: 9 generations, ~45 s
   (27-90 s) per style if its first wording passes, +6 per failed wording. No wording written,
