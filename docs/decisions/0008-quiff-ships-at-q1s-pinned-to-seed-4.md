@@ -1,7 +1,7 @@
 # 0008 — The textured quiff ships at wording Q1s, pinned to seed 4
 
 **Decision:** SPEC §8 (the style list); the per-style seed in `src/studio/styles.ts`
-**Status:** Accepted
+**Status:** Accepted; **the pin fails at the angles** (2026-09-28, below)
 **Date:** 2026-09-27
 **Relates to:** `0006-blonde-ladder-chosen-by-eye-against-the-checks.md`, whose way of recording
 an accepted exception this follows. Spike doc section 16 has the runs.
@@ -48,6 +48,15 @@ it is taken knowingly.
   gives a different image, which may not be the good one. Any rewording re-opens the seed.
 
 ---
+
+## Verified at the angles, and it fails (2026-09-28)
+
+Seed 4 on the left and right three-quarter inputs: **all three angles look like different quiffs**
+(reporter). The consistency that held for buzz, crop fade and Long curtains at seed 0 does not hold
+here, and that breaks Studio's promise of one haircut from three sides. Seed 0 was run on the three
+angles to tell the seed from the style as the cause (spike doc section 16); Claude's reading is
+that seed 0 fails the same way, which would make it the style. **The app still offers the quiff at
+seed 4**; nothing has been changed pending the reporter's judgement.
 
 ## What the forehead says
 

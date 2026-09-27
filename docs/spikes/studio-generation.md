@@ -1778,7 +1778,47 @@ ran. Charged 6 s (left) and 3 s (right) = 9 s** (102 → 93 s). End to end 15.0 
 
 **Sheet (local only):** `generated/quiff-q1s-s4-angles-sheet.jpg` (`sheet.py pinned quiff-q1s 4
 ...`): inputs above, seed 4 below, each labelled with length, id(same) and the real bar.
-**Awaiting the reporter's judgement: do the angles hold?**
+
+**Reporter's judgement (2026-09-28): the pin fails at the angles.** All three look like
+different quiffs: the same person, a different haircut. The right three-quarter has hair going
+forward with some curling back, which looks wrong and should be one direction; the left is
+alright but a bit too straight up and long.
+
+**FINDING: the three-angle consistency that held for buzz, crop fade and Long curtains at seed 0
+(section 11) does not hold for the quiff at seed 4.** That breaks Studio's promise of one haircut
+seen from three sides (SPEC §3).
+
+### Which cause: seed 0 on the three angles (run 2026-09-28, 12:27 NZST)
+
+Two candidate causes: **the seed** (seed 4 was picked on the best front, not on the angles; if
+seed 0 is consistent, a seed must be picked on angle consistency) or **the style** (a quiff has a
+direction the model decides per angle; if seed 0 is inconsistent too, side part and slick back,
+which also have a direction, are exposed as well). Q1s at seed 0 on section 11's frames,
+`front-motionclip`, `left34`, `right34`; wording unchanged.
+
+**3 of 3 ran. Charged 7, 4, 3 s = 14 s, plus about 2 s for the day's first quota read, which was
+granted** (it started the day; the next read said 298 s; 300 → 284 s). End to end 8.6-14.3 s.
+
+| | front | left three-quarter | right three-quarter |
+|---|---|---|---|
+| Q1s seed 0, id(same) | 0.894 | 0.878 | 0.794 |
+| Q1s seed 4, id(same) (front: `front.png`) | 0.874 | 0.905 | 0.814 |
+| crop fade seed 0 (section 11, consistent), id(same) | 0.850 | 0.858 | 0.788 |
+
+Identity scores each angle against its own input and says nothing about consistency across
+angles; that is for the eye.
+
+**Claude's reading, not the reporter's judgement: seed 0 is inconsistent too, in the same pattern
+as seed 4.** At both seeds the right three-quarter's top goes forward, the left's is swept back,
+and the front stands up in spikes. Two seeds, three directions, the same direction per angle each
+time: **that points to the style, not the seed.** A mechanism that fits and is **not tested**:
+each three-quarter input already lies that way (`left34`'s hair sweeps back, `right34`'s fringe
+falls forward), so klein may keep each frame's existing direction, and a style with a direction is
+where that shows. Crop fade, short and textured forward, has little direction to disagree on.
+
+**Sheet (local only):** `generated/quiff-consistency-sheet.jpg` (`sheet.py consistency`): inputs,
+then Q1s seed 0, Q1s seed 4, and crop fade seed 0 as the consistent reference; one row per
+condition, one column per angle. **Awaiting the reporter's judgement of seed 0.**
 
 ## Not done
 

@@ -242,6 +242,10 @@ def studio(space, inp, style, seeds):
         log({"kind": "halt", "space": space, "why": f"identity {who}, not user; nothing sent"})
         return
     left = studio_reading(c, space)
+    if left is None:
+        # A grant is the day's first GPU call (spike doc section 3): it started the day, cost 1-2 s
+        # and stated no seconds. The next reading is refused and states them.
+        left = studio_reading(c, space)
     for seed in seeds:
         if left is not None and left < 40:
             log({"kind": "halt", "space": space, "why": "under 40 s left", "left_s": left, "seed": seed})

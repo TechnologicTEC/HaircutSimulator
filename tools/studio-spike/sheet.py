@@ -13,6 +13,7 @@ in the first column of every row. A seed a row does not have is left as an empty
     python tools/studio-spike/sheet.py quiff-wording
     python tools/studio-spike/sheet.py quiff-q1s
     python tools/studio-spike/sheet.py pinned quiff-q1s 4 "textured quiff Q1s"
+    python tools/studio-spike/sheet.py consistency
 """
 
 import pathlib
@@ -220,6 +221,63 @@ def build_pinned(style, seed, label):
     print(out)
 
 
+def build_consistency():
+    """Is one quiff seen from three sides? Row per condition, column per angle, inputs first.
+
+    Rows: the inputs; Q1s seed 0 (section 11's frames); Q1s seed 4 (front = front.png, the judged
+    photo); crop fade seed 0 from section 11, the reference for what consistent looked like.
+    Under each output: id(same) against that angle's own input. No length: not comparable across
+    angles, and consistency is judged by eye.
+    """
+    import identity
+    angles = [("front", "front"), ("left34", "left 3/4"), ("right34", "right 3/4")]
+    rows = [
+        ("INPUT (your photos)", None, {"front": "front-motionclip"}),
+        ("textured quiff Q1s, seed 0", ("haircut-studio", "quiff-q1s", 0), {"front": "front-motionclip"}),
+        ("textured quiff Q1s, seed 4 (front: front.png)", ("haircut-studio", "quiff-q1s", 4), {"front": "front"}),
+        ("REFERENCE: crop fade, seed 0 (section 11, judged consistent)", ("haircut-spike-klein", "cropfade", 0),
+         {"front": "front-motionclip"}),
+    ]
+    cell_h = HEAD + TILE + FOOT
+    title_h = 44
+    W = ROW_LABEL_W + len(angles) * (TILE + PAD) + PAD
+    sheet = Image.new("RGB", (W, title_h + len(rows) * (cell_h + PAD) + PAD), "white")
+    d = ImageDraw.Draw(sheet)
+    f_title, f_lab, f_row = font(22, True), font(18), font(18, True)
+    d.text((PAD, 10), "One haircut from three sides?  id(same) = against that angle's own input.",
+           fill="black", font=f_title)
+    for r, (row_label, gen, inputs) in enumerate(rows):
+        y = title_h + r * (cell_h + PAD)
+        words, lines, cur = row_label.split(), [], ""
+        for w in words:
+            if d.textlength(cur + " " + w, font=f_row) > ROW_LABEL_W - 2 * PAD:
+                lines.append(cur); cur = w
+            else:
+                cur = (cur + " " + w).strip()
+        lines.append(cur)
+        for i, line in enumerate(lines):
+            d.text((PAD, y + HEAD + 10 + i * 24), line, fill="black", font=f_row)
+        for c, (ang, ang_label) in enumerate(angles):
+            x = ROW_LABEL_W + PAD + c * (TILE + PAD)
+            inp_name = inputs.get(ang, ang)
+            inp = HERE / "captures" / f"{inp_name}.png"
+            if gen is None:
+                path, top, bottom = inp, f"{ang_label}: {inp_name}", ""
+            else:
+                space_dir, style, seed = gen
+                path = GEN / space_dir / f"{inp_name}__{style}__s{seed}.png"
+                top = f"{ang_label}, seed {seed}"
+                bottom = (f"id(same) {identity.cos(identity.embed_path(inp)[0], identity.embed_path(path)[0])}"
+                          if path.exists() else "not run")
+            d.text((x, y + 5), top, fill="black", font=f_lab)
+            if path.exists():
+                sheet.paste(Image.open(path).convert("RGB").resize((TILE, TILE), Image.Resampling.LANCZOS), (x, y + HEAD))
+            d.text((x, y + HEAD + TILE + 5), bottom, fill="black", font=f_lab)
+    out = GEN / "quiff-consistency-sheet.jpg"
+    sheet.save(out, quality=90)
+    print(out)
+
+
 def font(size, bold=False):
     for name in (("arialbd.ttf" if bold else "arial.ttf"), "DejaVuSans.ttf"):
         try:
@@ -297,6 +355,8 @@ def build(name):
 if __name__ == "__main__":
     if sys.argv[1] == "angles":
         build_angles()
+    elif sys.argv[1] == "consistency":
+        build_consistency()
     elif sys.argv[1] == "pinned":  # sheet.py pinned <style> <seed> <label>
         build_pinned(sys.argv[2], int(sys.argv[3]), sys.argv[4])
     else:
