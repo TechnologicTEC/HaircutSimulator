@@ -1687,10 +1687,15 @@ frame over five minutes), the still-head per-side lighting split (§4.10), windo
   and Long curtains 0, the quiff 4. Open beyond v1.
   There is no `style-catalog` skill; the earlier "blocks the `style-catalog` skill" referred to
   one that was never written. *First amended the same day: buzz, crop fade and Long curtains.*
-- ~~Whether Studio consistency across three angles is acceptable, or needs seed/reference
-  pinning.~~ **Resolved 2026-09-24: judged acceptable by eye, no seed or reference pinning**
-  (`docs/spikes/studio-generation.md` §11). One person, one clip, one seed, so §3's UI caveat
-  stands.
+- **REOPENED 2026-09-28: whether Studio consistency across three angles is acceptable, or needs
+  seed/reference pinning.** It was marked resolved on 2026-09-24 ("judged acceptable by eye, no
+  seed or reference pinning", spike doc §11), but that judgement was made on a small contact
+  sheet, the same thing that hid the pointy buzz (ADR 0007). At full size the reporter sees the
+  textured quiff come out as a different haircut at each angle (seeds 4 and 0), and crop fade's
+  three-quarters swept over where its front is not. So the resolution is **in doubt, not
+  settled**, and Studio's promise of one haircut from three sides (§3) is unverified for every
+  style. Next: crop fade and Long curtains, seed 0, judged at full size one angle at a time.
+  *Amended 2026-09-28; was struck through as resolved on 2026-09-24.* §3's UI caveat stands.
 - **PARKED (2026-09-26): out of scope for v1, revisit only if this is ever hosted.** v1 is
   local-only, for the developer (§6). The item as it stood, kept: Privacy: Studio sends face images
   off-device. Consent flow and retention policy required

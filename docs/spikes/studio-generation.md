@@ -774,6 +774,10 @@ angle-only baseline but exists for the right side only.
 - For scale at the front: a real cross-clip front pair scores 0.81, and the generated fronts score
   0.81 (buzz) and 0.85 (crop fade) against their own input. Long curtains scores 0.72.
 
+**REOPENED (2026-09-28): this judgement was made on a small contact sheet**, the kind that hid the
+pointy buzz (section 14), and at full size the reporter now sees crop fade's three-quarters swept
+over where its front is not (section 16). Read what follows as the record, not as settled.
+
 **Developer's judgement of the sheet (2026-09-24): all three angles look like him, and look like
 the same haircut, for all three styles.** Where the scores sit below a bar, his eye says the
 identity holds; the score is reading hair over the face, not a changed face. That judgement is on
@@ -1818,7 +1822,24 @@ where that shows. Crop fade, short and textured forward, has little direction to
 
 **Sheet (local only):** `generated/quiff-consistency-sheet.jpg` (`sheet.py consistency`): inputs,
 then Q1s seed 0, Q1s seed 4, and crop fade seed 0 as the consistent reference; one row per
-condition, one column per angle. **Awaiting the reporter's judgement of seed 0.**
+condition, one column per angle.
+
+**Reporter's judgement (2026-09-28), which does not match Claude's reading above:**
+- **Quiff seed 0:** the left three-quarter is close to the front; **the right three-quarter is
+  clearly a different haircut**, smoother and more structured.
+- **Crop fade is not consistent either:** left and right are both swept over, while the front is
+  short and not swept. **So crop fade does not work as the consistent reference** Claude's
+  argument rested on, and that argument (the same direction per angle at both seeds, so the style)
+  is withdrawn. Seed versus style is **not settled** by this run.
+
+**Consequence: the three-angle judgement of section 11 is reopened.** It was judged on a small
+contact sheet (`angles-sheet.jpg`, 360 px tiles), which is the same thing that hid the pointy
+buzz (section 14). "All three angles look like him and like the same haircut, for all three
+styles" and the SPEC §8 resolution that followed ("acceptable as is, no pinning") are **in
+doubt, not settled**. Next: crop fade and Long curtains at seed 0, all three angles, judged at
+full size, one angle at a time (existing images, nothing generated): `generated/fullsize-1-
+front-motionclip.png`, `fullsize-2-left34.png`, `fullsize-3-right34.png` (`sheet.py fullsize`),
+each the input then both styles at 1024 px, lossless, labelled with length and id(same).
 
 ## Not done
 

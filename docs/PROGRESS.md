@@ -1204,8 +1204,17 @@ handoff at the top.
   consistency, which held for buzz, crop fade and Long curtains at seed 0, does not hold for the
   quiff at seed 4, breaking Studio's one-haircut-three-sides promise.** Seed 0 on the three angles
   run to tell seed from style (14 s + ~2 s for the day's first read, granted; 300 → 284 s).
-  Claude's reading, pending the reporter's: seed 0 fails the same way (right forward, left back,
-  front up at both seeds), so the style, not the seed. **The app still offers the quiff at seed 4.** A rise measure was built and failed
+  **Reporter's judgement differs from Claude's reading:** at seed 0 the left ¾ is close to the
+  front, the right ¾ a different haircut (smoother, more structured); and **crop fade is not
+  consistent either** (both ¾ swept over, the front short and not swept), so it fails as the
+  reference and seed-versus-style is not settled. **The app still offers the quiff at seed 4;
+  app and quiff unchanged.**
+- **THE THREE-ANGLE JUDGEMENT IS REOPENED (SPEC §8, 2026-09-28).** The 24 September "acceptable as
+  is" was judged on a small contact sheet, the same thing that hid the pointy buzz. Studio's
+  one-haircut-three-sides promise is unverified for every style. **Before any more style work:**
+  crop fade and Long curtains, seed 0, all three angles, at full size one angle at a time, for the
+  reporter to judge: `tools/studio-spike/generated/fullsize-{1-front-motionclip,2-left34,3-right34}.png`
+  (existing images, nothing generated). A rise measure was built and failed
   its check (buzz and Long curtains overlap), so it is not reported. **Testing level A, decided:** six seeds on the
   front photo by the worst result, then the three angles at seed 0: 9 generations, ~45 s
   (27-90 s) per style if its first wording passes, +6 per failed wording. No wording written,

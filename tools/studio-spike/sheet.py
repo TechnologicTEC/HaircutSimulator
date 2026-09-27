@@ -14,6 +14,7 @@ in the first column of every row. A seed a row does not have is left as an empty
     python tools/studio-spike/sheet.py quiff-q1s
     python tools/studio-spike/sheet.py pinned quiff-q1s 4 "textured quiff Q1s"
     python tools/studio-spike/sheet.py consistency
+    python tools/studio-spike/sheet.py fullsize
 """
 
 import pathlib
@@ -278,6 +279,39 @@ def build_consistency():
     print(out)
 
 
+def build_fullsize(styles, space_dir="haircut-spike-klein", seed=0):
+    """One file per angle, every image at its full 1024 px (no downscaling), lossless PNG.
+
+    For judging consistency at full size, one angle at a time: the input, then each style's result
+    at that angle. A contact sheet hid the pointy buzz (spike doc section 14); this does not shrink.
+    Above each image: what it is, and id(same) and length against that angle's own input (length
+    compares within an angle, not across).
+    """
+    import identity, hair_length
+    angles = [("front-motionclip", "FRONT"), ("left34", "LEFT 3/4"), ("right34", "RIGHT 3/4")]
+    band, gap = 70, 16
+    f_big, f_lab = font(30, True), font(24)
+    for i, (ang, ang_label) in enumerate(angles, 1):
+        inp = HERE / "captures" / f"{ang}.png"
+        cells = [(inp, f"{ang_label}  -  INPUT (your photo)", f"length {hair_length.measure(inp)['drop']}")]
+        for style, label in styles:
+            path = GEN / space_dir / f"{ang}__{style}__s{seed}.png"
+            idn = identity.cos(identity.embed_path(inp)[0], identity.embed_path(path)[0])
+            cells.append((path, f"{ang_label}  -  {label}, seed {seed}",
+                          f"length {hair_length.measure(path)['drop']}   id(same) {idn}"))
+        W = len(cells) * 1024 + (len(cells) - 1) * gap
+        sheet = Image.new("RGB", (W, band + 1024), "white")
+        d = ImageDraw.Draw(sheet)
+        for c, (path, top, bottom) in enumerate(cells):
+            x = c * (1024 + gap)
+            d.text((x + 6, 4), top, fill="black", font=f_big)
+            d.text((x + 6, 40), bottom, fill="black", font=f_lab)
+            sheet.paste(Image.open(path).convert("RGB"), (x, band))
+        out = GEN / f"fullsize-{i}-{ang}.png"
+        sheet.save(out)
+        print(out)
+
+
 def font(size, bold=False):
     for name in (("arialbd.ttf" if bold else "arial.ttf"), "DejaVuSans.ttf"):
         try:
@@ -355,6 +389,8 @@ def build(name):
 if __name__ == "__main__":
     if sys.argv[1] == "angles":
         build_angles()
+    elif sys.argv[1] == "fullsize":  # crop fade and Long curtains, seed 0, one file per angle
+        build_fullsize([("cropfade", "crop fade"), ("curtains", "Long curtains")])
     elif sys.argv[1] == "consistency":
         build_consistency()
     elif sys.argv[1] == "pinned":  # sheet.py pinned <style> <seed> <label>
