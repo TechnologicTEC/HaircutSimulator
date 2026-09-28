@@ -55,6 +55,14 @@ written down rather than left to notice.
 > **Studio's capture path stays separate from Mirror's** (privacy note, decision 1): Studio
 > never sends a frame, buffer, canvas or mask that Mirror has touched.
 
+**Only the developer's own face is ever uploaded** (reporter's rule, live in v1, and it covers
+the spike tools as well as the app). The other camera fixtures are real people recorded for
+local Mirror testing; their consent covers local use, not transmission to a GPU. So no fixture
+other than the developer's own (`dark-blonde`, `local-webcam-static`, `local-webcam-motion`)
+goes to a Space or to any remote endpoint, even where it would fill a gap: `thin-receding-grey`
+for very short hair was proposed and declined for this reason (spike doc, "Whose face"). In the
+app, the one user is the developer, capturing himself.
+
 Transmission is permitted here, but conditionally:
 
 - Consent is explicit, per session, and states plainly what is sent and what happens to it.

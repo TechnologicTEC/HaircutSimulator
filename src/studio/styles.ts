@@ -47,14 +47,17 @@ export const STUDIO_STYLES: readonly StudioStyle[] = [
     label: 'Long curtains',
     prompt: 'Give him medium-length curtain hair parted in the middle, falling to his ears.' + KEEP,
     // Judged on seeds 0-5 on the front photo (section 10). Consistent across the three angles at
-    // seed 0, judged at full size (2026-09-28): the first style verified that way.
+    // seed 0, judged at full size (2026-09-28): the first style verified that way. One seed, and
+    // the spike's frames, not a set captured in the app.
     seed: 0,
   },
   {
     id: 'quiff',
     label: 'Textured quiff',
     // Q1s (section 16, `run.py` `STYLES["quiff-q1s"]`). ADR 0008: pinned to seed 4, the best of
-    // six on the front photo; seed 2's upside-down V is an accepted failure on other seeds.
+    // six on the front photo. Q1s fails on seed 2 (an upside-down V), an accepted failure of the
+    // wording that the app never shows, since it always uses seed 4. NOT consistent across the
+    // three angles at seeds 4 or 0, judged on contact sheets only (SPEC §8).
     prompt:
       'Give him a textured quiff: short tapered sides, and the hair on top swept up and back at the' +
       ' front, with a matte, messy texture.' +

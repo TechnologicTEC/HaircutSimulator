@@ -5,8 +5,8 @@
  * That is the shape of every input the spike generated from and judged
  * (`tools/studio-spike/prep_inputs.py`: `square()`), and it has to be square
  * here because `server/app.py` resizes whatever arrives to 1024 x 1024 without
- * cropping, which would squash a 16:9 frame. PNG until the planned PNG vs JPEG
- * comparison says otherwise (reporter, 2026-09-26).
+ * cropping, which would squash a 16:9 frame. PNG until the approved PNG vs JPEG
+ * comparison says otherwise (reporter, 2026-09-26); it has not run (2026-09-28).
  */
 
 export const SEND_SIZE = 1024;

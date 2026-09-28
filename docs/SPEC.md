@@ -12,7 +12,8 @@ them, using their own camera. Male styles for v1.
 
 Two audiences, in this order:
 
-1. The author, and friends, actually deciding on a haircut.
+1. The author, actually deciding on a haircut. v1 is local-only, on the author's own machine
+   (§6); friends were an audience while hosting was planned, which is parked (2026-09-26).
 2. Internship reviewers reading the repo.
 
 The second audience means the reasoning has to be legible, not just the code. Decisions
@@ -917,8 +918,8 @@ better threshold. §8 records what that takes.
 bounding box, computed by a GPU min/max reduction — this raises local density from 1.5% of
 frame area to 44–57% and does most of the work. The sample grid is then sized from measured
 density to target ~1024 valid samples, which holds the count between 966 and 1018 across a
-5.7× range of coverage. Below 256 valid samples no colour is reported at all, which is also
-the D10 handoff signal.
+5.7× range of coverage. Below 256 valid samples no colour is reported at all. That was also to
+be the D10 handoff signal; D10 is out of v1 (2026-09-26), so in v1 it routes nowhere.
 
 **D9 — Recolour sets chroma from the target, scaled by per-pixel lightness. It does not
 rotate existing chroma.**
@@ -1668,7 +1669,8 @@ part of what the project demonstrates.
 
 ## 8. Open
 
-**State at handoff (2026-09-19).** The D9 colour work is closed: the raw/normalised fix (below) is
+**Colour state at its handoff (2026-09-19); the Studio items below are dated where amended, most
+recently 2026-09-28.** The D9 colour work is closed: the raw/normalised fix (below) is
 done, all eight presets are accepted by eye, and the ladder is ADR 0006. **Preset values are frozen
 for the UI design work unless the reporter says otherwise.** Open and unscheduled: the window/lift
 dependence (the same preset lifts some heads far more than others; deferred, no fix proposed),
@@ -1682,24 +1684,38 @@ frame over five minutes), the still-head per-side lighting split (§4.10), windo
   messy medium and slick back** (level A: six seeds on the front photo by the worst result, then
   the three angles at seed 0; spike doc section 14). **Buzz is dropped** (ADR 0007: two wordings
   pointy on every seed, and the hairline moved back on 9 of 10 front results). **Textured quiff
-  ships** at wording Q1s, **pinned to seed 4** (ADR 0008; seed 2's upside-down V an accepted
-  failure on other seeds). **Each style holds its own seed**, the one it was judged on: crop fade
-  and Long curtains 0, the quiff 4. Open beyond v1.
+  ships** at wording Q1s, **pinned to seed 4** (ADR 0008). Q1s fails on seed 2 (an upside-down
+  V at the front); that is accepted as a failure of the wording, and the app never shows it
+  because it always uses seed 4. **Each style holds its own seed**, the one it was judged on: crop
+  fade and Long curtains 0, the quiff 4. Open beyond v1.
   There is no `style-catalog` skill; the earlier "blocks the `style-catalog` skill" referred to
   one that was never written. *First amended the same day: buzz, crop fade and Long curtains.*
 - **REOPENED 2026-09-28: whether Studio consistency across three angles is acceptable, or needs
   seed/reference pinning.** It was marked resolved on 2026-09-24 ("judged acceptable by eye, no
   seed or reference pinning", spike doc §11), but that judgement was made on a small contact
-  sheet, the same thing that hid the pointy buzz (ADR 0007). At full size the reporter sees the
-  textured quiff come out as a different haircut at each angle (seeds 4 and 0), and crop fade's
-  three-quarters swept over where its front is not. So the resolution is **in doubt, not
-  settled**, and Studio's promise of one haircut from three sides (§3) is unverified for every
-  style. *Amended 2026-09-28; was struck through as resolved on 2026-09-24.* §3's UI caveat stands.
+  sheet, the same thing that hid the pointy buzz (ADR 0007). On two later contact sheets the
+  reporter saw the textured quiff come out as a different haircut at each angle (seeds 4 and 0),
+  and crop fade's three-quarters swept over where its front is not. So the resolution is **in
+  doubt, not settled**, and Studio's promise of one haircut from three sides (§3) is unverified
+  for every style. *Amended 2026-09-28; was struck through as resolved on 2026-09-24.* §3's UI
+  caveat stands.
+
+  **What "consistent" means (reporter, 2026-09-28): would a barber say these three photos show
+  the same haircut?** Judged by the reporter, **at full size, one angle at a time**. There is no
+  numeric threshold, deliberately: the rise measure (spike doc §16) showed what inventing one
+  costs. A contact sheet is not a consistency judgement.
+
   **Judged at full size, one angle at a time (2026-09-28):** **Long curtains is consistent**
-  across the three angles, the first style verified at full size; **crop fade is not** (front
-  short and not swept, both ¾ swept over) and ships without keeping the promise; the textured
-  quiff is not (seeds 4 and 0). Open, with no mechanism proposed: what separates curtains, which
-  has a direction too (a middle parting), from crop fade and the quiff.
+  across the three angles at seed 0, the first style verified that way; **crop fade is not**
+  (front short and not swept, both ¾ swept over) and ships without keeping the promise. **The
+  textured quiff is inconsistent on contact sheets only** (`quiff-q1s-s4-angles-sheet.jpg` for
+  seed 4, `quiff-consistency-sheet.jpg` for seed 0); it has not been judged at full size. **Its
+  seed 4 and seed 0 rows were never comparable:** seed 4's front is `front.png` (the judged front
+  from §16's six-seed run), seed 0's front is `front-motionclip` (the three-angle set's), so
+  across those rows the input changed as well as the seed. Open, with no mechanism proposed: what
+  separates curtains, which has a direction too (a middle parting), from crop fade and the quiff.
+  **Every verdict above used the spike's three frames from one clip; no set captured in the app
+  has been judged**, and Long curtains' result rests on one seed.
 - **PARKED (2026-09-26): out of scope for v1, revisit only if this is ever hosted.** v1 is
   local-only, for the developer (§6). The item as it stood, kept: Privacy: Studio sends face images
   off-device. Consent flow and retention policy required

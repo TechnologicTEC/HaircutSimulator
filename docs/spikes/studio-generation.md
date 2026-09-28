@@ -6,6 +6,12 @@
 > measured; the logged-out and hosting findings (sections 6 and 12) apply again only if the app is
 > ever hosted. The Spaces as they now stand are under "Not done", below.
 
+**Since the fifth cut (2026-09-26 to 2026-09-28), through the Studio Space:** buzz on six seeds
+and a second wording, then dropped (sections 14, 15; ADR 0007); the textured quiff through three
+wordings to Q1s pinned at seed 4 (section 16; ADR 0008); and **the three-angle judgement
+reopened** (sections 11 and 16): at full size only Long curtains holds; crop fade does not; the
+quiff does not, on contact sheets.
+
 **Status: fifth cut (2026-09-24). Pick: FLUX.2-klein-4B** (section 5). Covered: the model
 survey; how ZeroGPU actually behaves; 3 generations per model on one front photo, judged by the
 developer; where klein's wait goes (section 7); cold-start options (section 8); identity spread
@@ -652,7 +658,7 @@ seed 0. On the labelled sheet its sides end near the top of the ear, which is co
 seed (0–5, the same order in every row), with the input first. Every tile is labelled on the
 sheet with its wording and seed, and has its length and identity printed under it.
 
-## 11. Three-angle set (run 2026-09-24): 9 of 9, consistent by style
+## 11. Three-angle set (run 2026-09-24): 9 of 9; consistency reopened (2026-09-28)
 
 **Inputs: the developer's frames only.** All three come from one clip (`local-webcam-motion`), so the
 lighting, room and camera are the same, and only the angle changes:
@@ -715,8 +721,9 @@ three-quarter results are restated against them.
 **Corrected reading:** with a real same-angle bar, buzz and crop fade are at or above it at both
 three-quarters, and only Long curtains falls below. See "Same-angle baselines" next.
 
-**Consistency across the three angles (Claude's reading, since confirmed by the developer; see
-his judgement below):** within
+**Consistency across the three angles (Claude's reading on the contact sheet, then agreed by the
+developer on the same sheet; both REOPENED 2026-09-28: at full size crop fade is not consistent,
+section 16):** within
 each style the three angles look like the same haircut. Buzz is short and even at all three angles.
 Crop fade keeps its faded sides and textured top. Long curtains keeps its middle part and
 jaw-length fall, and its darker-than-input colour, at all three angles.
@@ -1788,9 +1795,15 @@ different quiffs: the same person, a different haircut. The right three-quarter 
 forward with some curling back, which looks wrong and should be one direction; the left is
 alright but a bit too straight up and long.
 
-**FINDING: the three-angle consistency that held for buzz, crop fade and Long curtains at seed 0
-(section 11) does not hold for the quiff at seed 4.** That breaks Studio's promise of one haircut
-seen from three sides (SPEC §3).
+**FINDING: the quiff at seed 4 is not consistent across the three angles** (judged on this
+contact sheet, not at full size). That breaks Studio's promise of one haircut seen from three
+sides (SPEC §3). *Amended 2026-09-28: this line first said the consistency "held for buzz, crop
+fade and Long curtains at seed 0" in section 11. It did not: at full size crop fade is
+inconsistent, and buzz was only ever judged on section 11's contact sheet (below).*
+
+**Not comparable with the seed 0 row below:** this row's front is `front.png`, the judged front
+from the six-seed run; the seed 0 row's front is `front-motionclip`, section 11's. Across the
+two rows the front input changed as well as the seed.
 
 ### Which cause: seed 0 on the three angles (run 2026-09-28, 12:27 NZST)
 
@@ -1812,13 +1825,13 @@ granted** (it started the day; the next read said 298 s; 300 → 284 s). End to 
 Identity scores each angle against its own input and says nothing about consistency across
 angles; that is for the eye.
 
-**Claude's reading, not the reporter's judgement: seed 0 is inconsistent too, in the same pattern
-as seed 4.** At both seeds the right three-quarter's top goes forward, the left's is swept back,
-and the front stands up in spikes. Two seeds, three directions, the same direction per angle each
-time: **that points to the style, not the seed.** A mechanism that fits and is **not tested**:
-each three-quarter input already lies that way (`left34`'s hair sweeps back, `right34`'s fringe
-falls forward), so klein may keep each frame's existing direction, and a style with a direction is
-where that shows. Crop fade, short and textured forward, has little direction to disagree on.
+**WITHDRAWN (2026-09-28): Claude's reading of this sheet, and the mechanism it proposed.** The
+reading was that seed 0 fails in the same pattern as seed 4, so the style and not the seed is the
+cause, and it rested on crop fade as a consistent reference, which it is not (below). It also
+compared a seed 4 row whose front is a different photo (`front.png`) with a seed 0 row on
+`front-motionclip`. The mechanism offered with it was never tested and is withdrawn with it; it
+is not a finding and nothing should build on it. No mechanism is proposed for what separates
+consistent styles from inconsistent ones.
 
 **Sheet (local only):** `generated/quiff-consistency-sheet.jpg` (`sheet.py consistency`): inputs,
 then Q1s seed 0, Q1s seed 4, and crop fade seed 0 as the consistent reference; one row per
@@ -1829,8 +1842,10 @@ condition, one column per angle.
   clearly a different haircut**, smoother and more structured.
 - **Crop fade is not consistent either:** left and right are both swept over, while the front is
   short and not swept. **So crop fade does not work as the consistent reference** Claude's
-  argument rested on, and that argument (the same direction per angle at both seeds, so the style)
-  is withdrawn. Seed versus style is **not settled** by this run.
+  argument rested on; the argument and its mechanism are withdrawn (above). Seed versus style is
+  **not settled** by this run.
+- **These quiff verdicts are contact-sheet judgements**, as is the seed 4 one above; the quiff
+  has not been judged at full size.
 
 **Consequence: the three-angle judgement of section 11 is reopened.** It was judged on a small
 contact sheet (`angles-sheet.jpg`, 360 px tiles), which is the same thing that hid the pointy
@@ -1850,6 +1865,14 @@ each the input then both styles at 1024 px, lossless, labelled with length and i
 **Open question, not an answer: what separates Long curtains from crop fade and the quiff?**
 Long curtains has a direction too (a middle parting), so "styles with a direction break across
 angles" does not explain it. Unknown. No mechanism is proposed without a way to test it.
+
+**What "consistent" means (reporter, 2026-09-28): would a barber say these three photos show the
+same haircut?** Judged by the reporter, at full size, one angle at a time. No numeric threshold:
+the rise measure (above) showed what inventing one costs. A contact sheet is not a consistency
+judgement.
+
+**What these verdicts rest on:** the spike's three frames from one clip (`front-motionclip`,
+`left34`, `right34`), never a set captured in the app; and for Long curtains, one seed (0).
 
 **Date of the section 11 approval, checked against the commits:** the run is `a914f8b`
 (2026-09-24 21:14 +1200), the judgement was recorded in `297ef9a` (2026-09-24 21:26 +1200), and

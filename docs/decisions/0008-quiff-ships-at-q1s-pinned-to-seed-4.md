@@ -52,14 +52,19 @@ it is taken knowingly.
 ## Verified at the angles, and it fails (2026-09-28)
 
 Seed 4 on the left and right three-quarter inputs: **all three angles look like different quiffs**
-(reporter). The consistency that held for buzz, crop fade and Long curtains at seed 0 does not hold
-here, and that breaks Studio's promise of one haircut from three sides. Seed 0 was run on the three
-angles to tell the seed from the style as the cause (spike doc section 16). Claude read seed 0 as
-failing the same way, which would have made it the style; **the reporter's judgement differs**
-(at seed 0 the left is close to the front, the right a different haircut) and **crop fade, the
-reference that reading leaned on, is not consistent either**. Seed versus style is not settled,
-and the three-angle judgement for every style is reopened (SPEC §8). **The app still offers the
-quiff at seed 4**; nothing has been changed.
+(reporter, on a contact sheet, not at full size). That breaks Studio's promise of one haircut from
+three sides. Seed 0 was run on the three angles to tell the seed from the style as the cause
+(spike doc section 16). Claude read seed 0 as failing the same way, which would have made it the
+style; **the reporter's judgement differs** (at seed 0 the left is close to the front, the right a
+different haircut) and **crop fade, the reference that reading leaned on, is not consistent
+either**. That reading and the untested mechanism offered with it are withdrawn. The two rows
+were also never comparable: seed 4's front is `front.png`, seed 0's is `front-motionclip`.
+Seed versus style is not settled, and the three-angle judgement for every style is reopened
+(SPEC §8). **The app still offers the quiff at seed 4**; nothing has been changed.
+
+*Amended 2026-09-28: this section first said "the consistency that held for buzz, crop fade and
+Long curtains at seed 0 does not hold here". At full size crop fade does not hold, and buzz was
+only ever judged on a contact sheet.*
 
 ## What the forehead says
 

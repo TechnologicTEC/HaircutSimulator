@@ -59,8 +59,17 @@ A result reaches disk only through the user's own download.
 **No blind retries.** A failure is shown with a retry the user chooses. An automatic retry loop
 can drain the day and hides why.
 
-**Seed 0, fixed, for every style and angle.** The three-angle consistency judgement (spike doc
-section 11) was made at seed 0 on all three angles; nothing else has been judged.
+**Each style carries its own fixed seed, the one it was judged on** (reporter, 2026-09-27; ADR
+0008): crop fade 0, Long curtains 0, textured quiff **4**. The seed lives with the prompt in
+`src/studio/styles.ts`; the user cannot pick one, and the same seed is used at every angle. **Do
+not reset the quiff to seed 0**: it was pinned to seed 4 on purpose, as its best of six on the
+front photo. A seed belongs to one exact wording (the pipeline is deterministic, spike doc
+section 14), so rewording a style invalidates its seed.
+
+**Three-angle consistency is unverified for most of this** (SPEC §8, reopened 2026-09-28). Judged
+at full size, one angle at a time, only Long curtains at seed 0 holds; crop fade at seed 0 does
+not; the quiff at seeds 4 and 0 does not (judged on contact sheets). Every verdict so far used the
+spike's three frames, not a set captured in the app.
 
 **Multi-angle is three Generate presses, one per angle**, never one press that sends three. At
 3–10 s each, a full set is about 10–30 s of the 300 s. The set flow (2026-09-26): all three angles
@@ -85,8 +94,9 @@ before the first press.
   app is on `dev:lan`. That is a state with its own copy, not a generation failure.
 - Inputs: a **square crop, full frame height, centred on the face, sent as PNG** at 1024 × 1024
   (the spike's only judged inputs; `server/app.py` resizes whatever arrives to 1024 square
-  without cropping, so a non-square frame would be squashed). JPEG is the planned first
-  comparison once the UI exists; until then, PNG.
+  without cropping, so a non-square frame would be squashed). A PNG vs JPEG comparison was
+  approved on 2026-09-26 and **has not run** (checked 2026-09-28): the app encodes PNG only, and
+  every logged spike generation used a PNG input. Until it runs, PNG.
 
 ## States to build
 
@@ -98,7 +108,10 @@ Each needs real copy and a real screen. None of them is an app failure.
   progress, not a time estimate**, and after a **visible timeout** say the Space is probably
   asleep and to open it on Hugging Face. No second proxy route to read Space status.
 - **Queued / generating.** The `/call` stream gives no queue position; show "queued" and
-  "generating" without a number. End to end varied 7.6–34 s with the uplink alone.
+  "generating" without a number. End to end has measured 7.6–49.3 s, varying with the uplink alone,
+  with outliers: one call took 116 s (spike doc section 16), and one took 130 s before its
+  download broke off (section 14). Both are close to the app's 150 s timeout, which is a chosen
+  value, not a measured one.
 - **Quota refused.** "You have exceeded your free ZeroGPU quota (Ns requested vs. Ms left). Try
   again in H:MM:SS." Show the seconds left and the reset time from the message. Explain that a
   generation needs 30 s left to start, so it can be refused with seconds still showing.

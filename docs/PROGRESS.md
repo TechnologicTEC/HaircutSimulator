@@ -12,15 +12,19 @@ dead weight.
 **The one-line state:** Mirror mode works end to end at the camera frame rate. The app is
 **local-only** (2026-09-26). Studio's backend is built: the Vite proxy signs calls with the
 developer's token (piece 1), and `server/` runs FLUX.2-klein-4B as the private Space
-`Delta247/haircut-studio` (piece 2). **The Studio UI's first build works end to end against a mock
-Space and has not yet been run against the real one**; see the handoff below. Privacy, consent and hosting work is parked (`docs/studio-privacy-decisions.md`);
+`Delta247/haircut-studio` (piece 2). **The Studio UI is built and has been run against the real
+Space by the reporter**, with the three-angle set flow and a seed per style. Styles offered:
+crop fade, Long curtains, textured quiff (buzz dropped, ADR 0007). **Studio's promise of one
+haircut from three sides is reopened (SPEC §8, 2026-09-28)**: at full size only Long curtains
+holds, on one seed and the spike's frames. **Next is verifying what exists, not new styles**
+("What is next"). Privacy, consent and hosting work is parked (`docs/studio-privacy-decisions.md`);
 measurements are in `docs/spikes/studio-generation.md`. Everything in this project is decided by measurement, and the measurement
 being wrong has been the most expensive failure mode by a wide margin — hence the traps
 section below.
 
 ---
 
-## Handoff (updated 2026-09-26)
+## Handoff (2026-09-26; Studio style and angle work since then is under "What is next", to 2026-09-28)
 
 > **SCOPE CHANGE (reporter, 2026-09-26): the app is LOCAL-ONLY, for the developer on his own
 > machine.** No hosting, no public Space, no other users.
@@ -147,7 +151,7 @@ section below.
 >   Space, which takes photos, public.
 > - Studio UI (pieces 3-7): first build done, below.
 >
-> **Studio UI decisions (reporter, 2026-09-26), for pieces 3-7. Not started.**
+> **Studio UI decisions (reporter, 2026-09-26), for pieces 3-7. Built (first build below).**
 > - **Tabs** between Mirror and Studio. Mirror releases the camera before Studio opens its own;
 >   **returning to Mirror restarts the camera automatically.**
 > - **Capture → review → a separate Generate press.** Retake is free; a misjudged angle costs no
@@ -163,13 +167,16 @@ section below.
 > - **Preview mirrored; each result shown unmirrored beside its unmirrored input**, with a
 >   download button.
 > - **PNG input for now.** The PNG vs JPEG comparison is the first real use of the UI.
+>   **It has not run (checked 2026-09-28):** the app encodes PNG only (`src/studio/crop.ts`), and
+>   every generation in the spike log (81 records with an input) used a PNG capture.
 > - **SPEC §3's "consistency across angles is imperfect" caveat is shown in the UI.**
 > - **Cold start: a visible timeout, then say the Space is probably asleep and to open it on
 >   Hugging Face.** No second proxy route.
 > - **Approved defaults:** a full-height square crop centred on the face, sent at 1024 (the spike's
 >   judged inputs; `server/app.py` squashes a non-square frame); the spike's prompts copied verbatim
 >   into `src/studio/` (`run.py` `STYLES` + `KEEP`, "Long curtains" = `curtains`); **seed 0** for
->   every image; `identity` once per session and nothing sent unless it is `user`; `quota_check`
+>   every image (**superseded 2026-09-27: each style carries its own seed, the quiff 4; ADR
+>   0008**); `identity` once per session and nothing sent unless it is `user`; `quota_check`
 >   only after a generation (it is not free on the day's first call); plain `/gradio_api/call/*`
 >   with `fetch`, no `@gradio/client`, so no queue position; each refusal (quota, runs limit, GPU
 >   aborted, upload failure, proxy 503) its own state; results in page memory keyed by frame +
@@ -178,8 +185,9 @@ section below.
 > - The `gpu-budget` skill was rewritten for this local, account-tier case on 2026-09-26; its
 >   hosted-visitor findings are a closing section pointing at spike doc section 12.
 >
-> **Studio UI, first build (2026-09-26): BUILT, tested against a mock Space only. NOT yet run
-> against the real Space.** The smallest thing end to end, in `src/studio/`:
+> **Studio UI, first build (2026-09-26): BUILT, tested against a mock Space, and since run
+> against the real Space by the reporter** ("What is next"). The smallest thing end to end, in
+> `src/studio/`:
 > - **Tabs** (`App.tsx`): only one view is mounted; Mirror's teardown releases the camera before
 >   Studio opens its own, and returning to Mirror starts it without the button (`MirrorView`
 >   `autoStart`; the first visit still waits for "Turn on camera").
@@ -325,7 +333,8 @@ threshold.
 
 *History, kept as recorded. Superseded by the 2026-09-26 handoff above where they differ: option B
 is off (local-only), all privacy, consent, retention and deployment work is parked, and the daily
-keep-awake ping is dropped (piece 2: accept the wait). The `gpu-budget` skill described below was
+keep-awake ping is dropped (piece 2: accept the wait). **The three-angle "acceptable as is" below
+is REOPENED (2026-09-28)**: it was judged on a contact sheet ("What is next"). The `gpu-budget` skill described below was
 rewritten again on 2026-09-26 for the local case.*
 
 **Studio spike, second cut (2026-09-19). Pick: FLUX.2-klein-4B**, recorded in
@@ -444,9 +453,9 @@ rewritten again on 2026-09-26 for the local case.*
   is ever uploaded.
 
 Also still true: the D12 identity check runs `@serial` with absolute
-limits; the fixed fps gate read 29.1-30.2 over the last four runs (if it drops below that, read
-the frame budget it prints); a full `test:cam` has not been run since bfbb0df, only targeted
-specs and the fast gate.
+limits; the fixed fps gate read 29.1-30.2 over four runs to 2026-09-19, then **25.5 on
+2026-09-26**, with the control showing the machine rather than the change (handoff, "Mirror fast
+gate"); a full `test:cam` has not been run since bfbb0df, only targeted specs and the fast gate.
 
 ---
 
@@ -796,7 +805,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
-| Studio mode | **LOCAL-ONLY (own token); proxy (piece 1), Studio Space (piece 2) and a first UI (pieces 3-7) built; UI tested on a mock Space only** | Tabs, capture with yaw guidance, review/retake, style after capture, one Generate press, result beside input with download (`src/studio/`); `npm run test:studio` 9 passed against a mock. First real call through the proxy: 7.6 s end to end, charged 6 s. Three angles judged acceptable by eye (one person, one clip, one seed). Measurements in `docs/spikes/studio-generation.md`; parked privacy decisions and draft copy in `docs/studio-privacy-decisions.md` (decision 1 live) |
+| Studio mode | **LOCAL-ONLY (own token); proxy (piece 1), Studio Space (piece 2) and the UI (pieces 3-7) built and run against the real Space; three-angle consistency REOPENED** | Tabs, capture with yaw guidance, the three-angle set flow, review/retake, style after capture, one Generate press per angle, results beside inputs with download, a seed per style (`src/studio/`); `npm run test:studio` 11 passed against a mock. First real call through the proxy: 7.6 s end to end, charged 6 s. Three angles: at full size only Long curtains holds (seed 0, spike frames); crop fade does not; the quiff does not on contact sheets (SPEC §8). Measurements in `docs/spikes/studio-generation.md`; parked privacy decisions and draft copy in `docs/studio-privacy-decisions.md` (decision 1 live) |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
 visibly sharper. **The flat colour blocks are accepted, not gone.** They came back on the four
@@ -810,7 +819,8 @@ file's own size.
 
 - `npm test` — 86 unit tests (86 passed, 2026-09-26, Studio UI first build), ~2s.
 - `npm run test:studio` — the Studio UI against a **mock** Space behind the real proxy, fake camera
-  `dark-blonde` (the developer's own clip), plus the yaw calibration printer. 9 tests, ~2 min.
+  `dark-blonde` (the developer's own clip), plus the yaw calibration printer. 11 tests at the last
+  recorded run (f1dd8d3, 2026-09-27), ~2 min.
   Never calls the real Space. Colour maths, ramp construction, mask handling, fps meter.
 - `npm run test:cam:fast` — the gate, and the default check. 6 fixtures,
   `baselineFrameRate.spec.ts` (the fixed 24fps gate, first, in its own browser), `display.spec.ts`
@@ -1031,11 +1041,11 @@ is kept because it records why two of them sit where they do.
 
 **Known gaps, not blocking.**
 
-- **Studio's UI has not been run against the real Space** (first build, 2026-09-26). It is the half of the product
-  that handles shorter cuts, which Mirror structurally cannot: covering hair is cheap, deleting it
-  is not. See the `gpu-budget` and `privacy-boundary` skills before starting — every generation
-  spends the developer's own 300 s a day, and Studio is the only place a frame legitimately leaves
-  the device.
+- **Studio's three-angle promise is unverified in the app** (reopened 2026-09-28; "What is
+  next"). Studio is the half of the product that handles shorter cuts, which Mirror structurally
+  cannot: covering hair is cheap, deleting it is not. See the `gpu-budget` and `privacy-boundary`
+  skills before starting — every generation spends the developer's own 300 s a day, and Studio is
+  the only place a frame legitimately leaves the device.
 - **Studio is desktop-only, and phone testing is PARKED (reporter, 2026-09-26: one user, on a
   desktop).** It was a side effect, not a product decision: `dev:lan` (the only way a phone
   reaches the app) turns the Studio proxy off, because it serves the whole LAN and the proxy
@@ -1199,16 +1209,18 @@ handoff at the top.
   checks each seed reaches the Space. Pin costs, recorded: best of six on one photo, tied to this
   exact wording, **unverified at the ¾ angles**. **Verification run** (9 s, 102 → 93 s): seed 4
   on the left and right ¾ frames, id(same) 0.905 / 0.814, both above the other-clip bars; the
-  left ¾'s lowest hair row unchanged from its input (0.69). **Judged: the pin FAILS at the
-  angles** (three different quiffs; right goes forward and curls back). **Finding: three-angle
-  consistency, which held for buzz, crop fade and Long curtains at seed 0, does not hold for the
-  quiff at seed 4, breaking Studio's one-haircut-three-sides promise.** Seed 0 on the three angles
-  run to tell seed from style (14 s + ~2 s for the day's first read, granted; 300 → 284 s).
+  left ¾'s lowest hair row unchanged from its input (0.69). **Judged, on a contact sheet: the pin
+  FAILS at the angles** (three different quiffs; right goes forward and curls back), **breaking
+  Studio's one-haircut-three-sides promise for the quiff.** Seed 0 on the three angles run to
+  tell seed from style (14 s + ~2 s for the day's first read, granted; 300 → 284 s).
   **Reporter's judgement differs from Claude's reading:** at seed 0 the left ¾ is close to the
   front, the right ¾ a different haircut (smoother, more structured); and **crop fade is not
   consistent either** (both ¾ swept over, the front short and not swept), so it fails as the
-  reference and seed-versus-style is not settled. **The app still offers the quiff at seed 4;
-  app and quiff unchanged.**
+  reference and seed-versus-style is not settled. **Claude's reading and the untested mechanism
+  offered with it are withdrawn** (spike doc section 16). **The two quiff rows were never
+  comparable:** seed 4's front is `front.png`, seed 0's is `front-motionclip`, so the input
+  changed with the seed. Both quiff verdicts are contact-sheet judgements, not full size. **The
+  app still offers the quiff at seed 4; app and quiff unchanged.**
 - **THE THREE-ANGLE JUDGEMENT IS REOPENED (SPEC §8, 2026-09-28).** The 24 September "acceptable as
   is" was judged on a small contact sheet, the same thing that hid the pointy buzz. Studio's
   one-haircut-three-sides promise is unverified for every style. **Before any more style work:**
@@ -1223,13 +1235,35 @@ handoff at the top.
   its check (buzz and Long curtains overlap), so it is not reported. **Testing level A, decided:** six seeds on the
   front photo by the worst result, then the three angles at seed 0: 9 generations, ~45 s
   (27-90 s) per style if its first wording passes, +6 per failed wording. No wording written,
-  nothing generated.
+  nothing generated. **On hold: no new styles until what exists is verified (below).**
+- **What "consistent" means (reporter, 2026-09-28): would a barber say these three photos show
+  the same haircut?** Judged by the reporter, at full size, one angle at a time. No numeric
+  threshold: the failed rise measure showed what inventing one costs. A contact sheet is not a
+  consistency judgement. Recorded in SPEC §8.
+
+**NEXT (reporter, 2026-09-28): verify what exists, not new styles. In order, each costed and
+approved before anything runs:**
+1. **Judge a three-angle set captured in the actual app.** Every verdict so far used the spike's
+   three frames from one clip; the app crops differently (up to 157 px of 1024 off the spike's
+   centre on a ¾ turn, accepted 2026-09-26) and captures a new frame each time. Style is picked
+   after capture, so one captured set serves every style. Cost at 3-10 s per image: **one style,
+   3 generations, 9-30 s** (measured three-angle sets cost 9-14 s: section 11's rows 13 / 9 / 9 s,
+   the quiff's seed 0 row 14 s); **all three styles, 9 generations, 27-90 s** (section 11's nine:
+   31 s). Judged at full size, one angle at a time, from the downloads.
+2. **Long curtains on a second seed, three angles.** Its consistency rests on one seed and one
+   clip. `run.py` on `front-motionclip`, `left34`, `right34` (the seed 0 set's own frames, so
+   only the seed changes): **3 generations, 9-30 s.** No existing image can stand in: section 10's
+   other seeds are on `front.png`, which is exactly the mismatch the quiff rows had.
+- Quota: 284 s left after 12:27 NZST on 2026-09-28 and nothing generated since; the day resets
+  24 h after that day's first GPU call (the granted read at the start of the 12:27 run), so about
+  12:27 NZST on 2026-09-29. Admission needs 30 s left per call.
 
 **Done: the Studio UI's first run against the real Space, by the reporter** (one Generate press:
 about 3-10 s of the account's 300 s). The yaw targets and the crop centre are decided (handoff,
-"Studio UI, first build"). After it, the approved PNG vs JPEG input comparison on the reporter's
-face. (The list below keeps its numbering because the handoff cites items 4, 6
-and 7.)
+"Studio UI, first build"). **The approved PNG vs JPEG input comparison on the reporter's face
+has NOT run** (checked 2026-09-28): the app encodes PNG only and every logged spike generation
+used a PNG input. It is not in the verification order above. (The list below keeps its numbering
+because the handoff cites items 4, 6 and 7.)
 
 1. **UI design work, started 2026-09-19.** Preset values are frozen unless the reporter says
    otherwise. What has been done since is not recorded here; the Mirror open items are in the

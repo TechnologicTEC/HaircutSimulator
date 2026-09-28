@@ -46,19 +46,27 @@ src/
 server/         Hugging Face Space (separate deploy)
 tools/          spikes and diagnostics, not shipped
 docs/
+  PROGRESS.md   the entry point and handoff
   SPEC.md
   decisions/    one ADR per significant call, including rejected approaches
+  spikes/       measurement records (studio-generation.md: the Studio model, quota and styles)
+  studio-privacy-decisions.md   parked with hosting, except decision 1
 ```
 
 ## Commands
 
 ```
-npm run dev        # vite on localhost — a secure context, so plain http is fine
-npm run dev:lan    # https over the LAN, for testing on a phone
-npm run test       # unit
-npm run test:cam   # camera fixtures — see the camera-testing skill
+npm run dev            # vite on localhost — a secure context, so plain http is fine
+npm run dev:lan        # https over the LAN, for a phone; Mirror only: the Studio proxy is off
+                       # on it (it would spend the account's quota for the whole LAN)
+npm run test           # unit
+npm run test:cam:fast  # the camera gate, and the default check
+npm run test:cam       # full camera run, ~26 min: only when a step is done, and announced
+npm run test:studio    # Studio UI against a mock Space; never calls the real one
 npm run build
 ```
+
+Camera suites are described in the camera-testing skill and in PROGRESS ("Test suites").
 
 ## Conventions
 
