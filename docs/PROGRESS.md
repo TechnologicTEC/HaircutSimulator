@@ -1212,9 +1212,14 @@ handoff at the top.
 - **THE THREE-ANGLE JUDGEMENT IS REOPENED (SPEC §8, 2026-09-28).** The 24 September "acceptable as
   is" was judged on a small contact sheet, the same thing that hid the pointy buzz. Studio's
   one-haircut-three-sides promise is unverified for every style. **Before any more style work:**
-  crop fade and Long curtains, seed 0, all three angles, at full size one angle at a time, for the
-  reporter to judge: `tools/studio-spike/generated/fullsize-{1-front-motionclip,2-left34,3-right34}.png`
-  (existing images, nothing generated). A rise measure was built and failed
+  crop fade and Long curtains, seed 0, all three angles, at full size one angle at a time
+  (`tools/studio-spike/generated/fullsize-{1-front-motionclip,2-left34,3-right34}.png`, existing
+  images). **Judged: Long curtains is consistent across all three angles**, the first style
+  verified at full size; **crop fade is inconsistent** (front short and not swept, both ¾ swept
+  over) **and ships in the app despite not keeping the promise.** Open, no mechanism proposed:
+  what separates curtains (which has a direction too, a middle parting) from crop fade and the
+  quiff. The §11 approval's date checked against the commits: 24 September (`297ef9a`), as
+  recorded. A rise measure was built and failed
   its check (buzz and Long curtains overlap), so it is not reported. **Testing level A, decided:** six seeds on the
   front photo by the worst result, then the three angles at seed 0: 9 generations, ~45 s
   (27-90 s) per style if its first wording passes, +6 per failed wording. No wording written,

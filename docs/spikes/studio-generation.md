@@ -1841,6 +1841,21 @@ full size, one angle at a time (existing images, nothing generated): `generated/
 front-motionclip.png`, `fullsize-2-left34.png`, `fullsize-3-right34.png` (`sheet.py fullsize`),
 each the input then both styles at 1024 px, lossless, labelled with length and id(same).
 
+**Reporter's judgement at full size (2026-09-28), one angle at a time:**
+- **Long curtains: the same haircut across all three angles.** **The first style verified
+  consistent at full size** rather than on a contact sheet.
+- **Crop fade: inconsistent**, as judged on the quiff sheet: the front short and not swept, both
+  three-quarters swept over. **It ships in the app without keeping the three-angle promise.**
+
+**Open question, not an answer: what separates Long curtains from crop fade and the quiff?**
+Long curtains has a direction too (a middle parting), so "styles with a direction break across
+angles" does not explain it. Unknown. No mechanism is proposed without a way to test it.
+
+**Date of the section 11 approval, checked against the commits:** the run is `a914f8b`
+(2026-09-24 21:14 +1200), the judgement was recorded in `297ef9a` (2026-09-24 21:26 +1200), and
+SPEC §8 was marked resolved in `c22b9bf` (2026-09-24 22:29 +1200). **24 September, as the docs
+say**; nothing on the 25th.
+
 ## Not done
 
 Held until the developer asks: the failure-mode inputs (profiles, the 480p shorter cut, simulated

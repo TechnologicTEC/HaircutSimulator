@@ -1694,8 +1694,12 @@ frame over five minutes), the still-head per-side lighting split (§4.10), windo
   textured quiff come out as a different haircut at each angle (seeds 4 and 0), and crop fade's
   three-quarters swept over where its front is not. So the resolution is **in doubt, not
   settled**, and Studio's promise of one haircut from three sides (§3) is unverified for every
-  style. Next: crop fade and Long curtains, seed 0, judged at full size one angle at a time.
-  *Amended 2026-09-28; was struck through as resolved on 2026-09-24.* §3's UI caveat stands.
+  style. *Amended 2026-09-28; was struck through as resolved on 2026-09-24.* §3's UI caveat stands.
+  **Judged at full size, one angle at a time (2026-09-28):** **Long curtains is consistent**
+  across the three angles, the first style verified at full size; **crop fade is not** (front
+  short and not swept, both ¾ swept over) and ships without keeping the promise; the textured
+  quiff is not (seeds 4 and 0). Open, with no mechanism proposed: what separates curtains, which
+  has a direction too (a middle parting), from crop fade and the quiff.
 - **PARKED (2026-09-26): out of scope for v1, revisit only if this is ever hosted.** v1 is
   local-only, for the developer (§6). The item as it stood, kept: Privacy: Studio sends face images
   off-device. Consent flow and retention policy required

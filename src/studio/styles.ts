@@ -38,14 +38,16 @@ export const STUDIO_STYLES: readonly StudioStyle[] = [
     id: 'cropfade',
     label: 'Crop fade',
     prompt: 'Give him a short textured French crop with a skin fade on the sides.' + KEEP,
-    // Judged at seed 0 on the front photo (section 5) and across the three angles (section 11).
+    // Judged at seed 0 on the front photo (section 5). NOT consistent across the three angles at
+    // full size (2026-09-28: front short and not swept, both 3/4 swept over; SPEC §8). Ships anyway.
     seed: 0,
   },
   {
     id: 'curtains',
     label: 'Long curtains',
     prompt: 'Give him medium-length curtain hair parted in the middle, falling to his ears.' + KEEP,
-    // Judged on seeds 0-5 on the front photo (section 10), and at seed 0 across the angles (11).
+    // Judged on seeds 0-5 on the front photo (section 10). Consistent across the three angles at
+    // seed 0, judged at full size (2026-09-28): the first style verified that way.
     seed: 0,
   },
   {
