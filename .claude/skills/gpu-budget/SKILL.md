@@ -66,10 +66,11 @@ not reset the quiff to seed 0**: it was pinned to seed 4 on purpose, as its best
 front photo. A seed belongs to one exact wording (the pipeline is deterministic, spike doc
 section 14), so rewording a style invalidates its seed.
 
-**Three-angle consistency is unverified for most of this** (SPEC §8, reopened 2026-09-28). Judged
-at full size, one angle at a time, only Long curtains at seed 0 holds; crop fade at seed 0 does
-not; the quiff at seeds 4 and 0 does not (judged on contact sheets). Every verdict so far used the
-spike's three frames, not a set captured in the app.
+**Three-angle consistency is verified for Long curtains only** (SPEC §8, 2026-09-28: seeds 0 and
+1 on the spike frames and seed 0 on an app capture, full size). Crop fade fails on both inputs.
+The quiff fails on the spike frames and holds on an app capture, with a different look. **The
+input photo changes the result** for the same wording and seed, so a seed judged on one photo
+does not promise the judged image on the next capture.
 
 **Multi-angle is three Generate presses, one per angle**, never one press that sends three. At
 3–10 s each, a full set is about 10–30 s of the 300 s. The set flow (2026-09-26): all three angles

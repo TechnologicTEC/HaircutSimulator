@@ -1,0 +1,64 @@
+# The metric scripts' environment: identity.py, hair_length.py, hairline.py, sheet.py.
+# Pinned from `pip freeze` (2026-09-28) of the venv created 2026-09-26 21:46 for section 14's
+# re-run of the metrics (docs/spikes/studio-generation.md), which reproduced the earlier values
+# exactly; the length, identity and forehead figures from section 14 on come from it, and section
+# 17's control reproduced sections 11 and 14 in it. The environment behind sections 5-11 was not
+# recorded and no longer exists; the section 14 control is what ties those figures to this one.
+#
+# Python 3.11.9 (Windows, python.org build). A separate venv: run.py (the Space client) runs on
+# the system Python instead and does not need any of this.
+#
+#   py -3.11 -m venv tools/studio-spike/.venv-metrics      (gitignored: .venv*/)
+#   tools/studio-spike/.venv-metrics/Scripts/python -m pip install -r tools/studio-spike/requirements-metrics.txt
+#
+# Model files, which pip does not install:
+#   - MediaPipe selfie_multiclass_256x256.tflite (hair mask, the model Mirror uses), read from
+#     public/models/, restored by `npm run vendor`.
+#     sha256 c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0
+#   - insightface buffalo_l (ArcFace identity, detector keypoints, 106-point contour), downloaded
+#     by insightface on first use to ~/.insightface/models/buffalo_l/ (non-commercial research
+#     licence: a measurement tool only).
+#     buffalo_l.zip sha256 80ffe37d8a5940d59a7384c201a2a38d4741f2f3c51eef46ebb28218a7b0ca2f
+#
+# Control before trusting a new environment (all must reproduce exactly):
+#   captures/front.png length 0.23; first-cut klein buzz seed 0 length 0.09, identity 0.8593;
+#   crop fade seed 0 identity 0.8895 (section 14); Long curtains seed 0 on front-motionclip /
+#   left34 / right34: length 1.10 / 1.07 / 1.13, id(same) 0.72 / 0.71 / 0.66 (sections 11, 17).
+absl-py==2.5.0
+certifi==2026.7.22
+cffi==2.1.1
+charset-normalizer==3.5.1
+colorama==0.4.6
+contourpy==1.3.3
+cycler==0.12.1
+flatbuffers==25.12.19
+fonttools==4.66.0
+idna==3.20
+ImageIO==2.37.4
+insightface==2.0
+kiwisolver==1.5.1
+lazy-loader==0.6
+matplotlib==3.11.2
+mediapipe==1.0.1
+ml_dtypes==0.6.0
+networkx==3.6.1
+numpy==2.4.6
+onnx==1.23.0
+onnxruntime==1.30.0
+opencv-contrib-python==5.0.0.93
+opencv-python==5.0.0.93
+packaging==26.3
+pillow==12.3.0
+protobuf==7.36.2
+pycparser==3.0
+pyparsing==3.3.3
+python-dateutil==2.9.0.post0
+requests==2.34.2
+scikit-image==0.26.0
+scipy==1.17.1
+six==1.17.0
+sounddevice==0.5.6
+tifffile==2026.3.3
+tqdm==4.70.1
+typing_extensions==4.16.0
+urllib3==2.8.0

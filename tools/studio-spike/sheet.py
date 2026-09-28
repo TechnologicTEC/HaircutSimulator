@@ -334,7 +334,8 @@ def build_fullsize_curtains_seeds():
 
     Seed 0 is section 11's set (spike Space); seed 1 ran on the Studio Space (2026-09-28). The two
     Spaces give bit-identical images for the same inputs (section 14), so only the seed differs.
-    Seed 1 is an arbitrary second seed, not a preferred one.
+    Seed 1 is the reporter's earlier best for this wording (section 10, the 19 September judgement
+    of seeds 0 and 1).
     """
     import identity, hair_length
     runs = [("haircut-spike-klein", 0), ("haircut-studio", 1)]

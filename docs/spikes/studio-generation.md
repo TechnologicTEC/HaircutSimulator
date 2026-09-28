@@ -9,8 +9,11 @@
 **Since the fifth cut (2026-09-26 to 2026-09-28), through the Studio Space:** buzz on six seeds
 and a second wording, then dropped (sections 14, 15; ADR 0007); the textured quiff through three
 wordings to Q1s pinned at seed 4 (section 16; ADR 0008); and **the three-angle judgement
-reopened** (sections 11 and 16): at full size only Long curtains holds; crop fade does not; the
-quiff does not, on contact sheets.
+reopened** (sections 11 and 16), then checked (section 17): **Long curtains is verified**
+(seeds 0 and 1, spike frames and an app capture); crop fade fails on both inputs (on the app's
+front, an upside-down V, the same artefact as the quiff's seed 2); the quiff fails on the spike
+frames but holds on the app capture with a different, gelled look. **Finding: the input photo
+changes the result**, which no wording verdict had tested (section 17).
 
 **Status: fifth cut (2026-09-24). Pick: FLUX.2-klein-4B** (section 5). Covered: the model
 survey; how ZeroGPU actually behaves; 3 generations per model on one front photo, judged by the
@@ -1907,14 +1910,51 @@ is the app set's charge, read across two readings rather than per call). The dow
 
 **Images (local only):** `generated/fullsize-app-{1-front,2-left,3-right}.png` (`sheet.py
 fullsize-app`): one file per angle, the three styles at 1024 px, lossless, each labelled with
-style, seed and length. **Awaiting the reporter's judgement.**
+style, seed and length.
+
+**Reporter's judgement (2026-09-28, full size, one angle at a time, barber test):**
+- **Crop fade: not consistent.** Left and right ¾ are the same haircut; the front differs, **an
+  upside-down V spiking up in the middle** where the sides are relatively flat. **The same
+  artefact as the quiff's seed 2 on `front.png`** (section 16), so it is a pattern on front
+  angles across two styles, not a one-off. (On the spike frames crop fade also failed, differently:
+  front short and not swept, both ¾ swept over.)
+- **Long curtains: consistent**, roughly the same haircut at all three angles. Holds again, on a
+  new capture.
+- **Textured quiff: consistent**, the same haircut at all three angles, **but it does not look
+  like the quiffs from the spike testing: much more gelled and spiked up.**
+
+### FINDING: the input photo changes the result, and that was never tested (2026-09-28)
+
+**Same wording (Q1s), same seed (4), a different result**: on the spike's frames the quiff at seed
+4 was judged the best of six on the front and came out as three different quiffs across the
+angles; on the reporter's app capture it is consistent across the angles but a different look,
+gelled and spiked. The pipeline is deterministic for a fixed input (section 14), so what changed
+is the input photo: the reporter's app capture instead of the spike's frame (the framing, room,
+light and hair on the day all come with it; which of those matters is not separated). ADR 0008
+wrote this down as a cost of pinning ("a new capture is a new input: the pinned seed does not give
+the judged image, only the judged seed"); it is now observed.
+
+**Consequences, recorded (reporter):**
+1. **Every wording verdict so far was made on one input photo and may not transfer.** The
+   curtains wordings (section 10), buzz (section 14) and the quiff wordings (section 16) were
+   each judged on `front.png` alone; the three-angle checks on section 11's frames from one clip.
+   A wording or a seed that passes on one photo is not shown to pass on another.
+2. **The crop-centre decision qualifies for revisiting.** It was accepted on 2026-09-26 with
+   "revisit only if the output looks wrong" (PROGRESS, handoff): the app centres the square on
+   the landmark mean, up to 157 px of 1024 off the spike's by-eye centre on a ¾ turn. The output
+   now differs from the spike's on the same wording and seed. Framing is one of the things the
+   new input changed, not shown to be the cause.
+
+Nothing was changed or generated on this finding (reporter: wait).
 
 ### Long curtains on a second seed (run 2026-09-28, 13:28-13:29 NZST): 3 of 3, 12 s
 
 `run.py studio` on section 11's three frames (`front-motionclip`, `left34`, `right34`), seed 1,
-the app's Long curtains prompt, Studio Space. **Seed 1 is an arbitrary second seed, not a
-preferred one**: the six-seed judgement of this wording (section 10) was "all six are curtains"
-with no best picked. Identity `user` each time; every quota read refused and free. **Charged 6, 3,
+the app's Long curtains prompt, Studio Space. **Seed 1 is the reporter's earlier best for the
+original curtains wording**: the 19 September judgement of seeds 0 and 1 (section 10) reads
+"original: seed 1 best"; the later six-seed judgement named no best. *(Corrected 2026-09-28: this
+section and the commit that added it, `89859e0`, first called seed 1 arbitrary.)* Identity `user`
+each time; every quota read refused and free. **Charged 6, 3,
 3 s = 12 s** (253 → 241 s). End to end 12.1, 8.6, 8.8 s.
 
 Seed 0 is section 11's images from the spike Space; the two Spaces give bit-identical images for
@@ -1935,7 +1975,20 @@ the same input, prompt and seed (section 14), so only the seed differs between t
 
 **Images (local only):** `generated/fullsize-curtains-seeds-{1-front-motionclip,2-left34,3-right34}.png`
 (`sheet.py fullsize-curtains-seeds`): one file per angle, input then seed 0 then seed 1 at 1024 px,
-lossless, labelled with length and id(same). **Awaiting the reporter's judgement.**
+lossless, labelled with length and id(same).
+
+**Reporter's judgement (2026-09-28, full size, barber test): Long curtains holds across the three
+angles on seed 1 as well as seed 0.** Seed 1's low left ¾ identity (0.58) did not show as a
+different haircut.
+
+**Long curtains is VERIFIED consistent across angles**, no longer resting on one seed: three
+full-size judgements (spike frames at seed 0 and at seed 1; the app capture at seed 0), plus the
+24 September contact sheet. It is the only v1 style that is.
+
+**Metrics environment, now permanent:** `tools/studio-spike/requirements-metrics.txt` pins the
+venv every figure since section 14 was measured in (Python 3.11.9, insightface 2.0, mediapipe
+1.0.1, opencv 5.0.0.93), with the model files' sha256 and the control values a new environment
+must reproduce. `run.py` runs on the system Python (gradio_client 2.7.1, huggingface_hub 1.21.0).
 
 ## Not done
 

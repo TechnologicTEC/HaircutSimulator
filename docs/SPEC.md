@@ -1696,8 +1696,8 @@ frame over five minutes), the still-head per-side lighting split (§4.10), windo
   sheet, the same thing that hid the pointy buzz (ADR 0007). On two later contact sheets the
   reporter saw the textured quiff come out as a different haircut at each angle (seeds 4 and 0),
   and crop fade's three-quarters swept over where its front is not. So the resolution is **in
-  doubt, not settled**, and Studio's promise of one haircut from three sides (§3) is unverified
-  for every style. *Amended 2026-09-28; was struck through as resolved on 2026-09-24.* §3's UI
+  doubt, not settled**, and Studio's promise of one haircut from three sides (§3) was unverified
+  for every style (since then verified for Long curtains only, below). *Amended 2026-09-28; was struck through as resolved on 2026-09-24.* §3's UI
   caveat stands.
 
   **What "consistent" means (reporter, 2026-09-28): would a barber say these three photos show
@@ -1714,8 +1714,24 @@ frame over five minutes), the still-head per-side lighting split (§4.10), windo
   from §16's six-seed run), seed 0's front is `front-motionclip` (the three-angle set's), so
   across those rows the input changed as well as the seed. Open, with no mechanism proposed: what
   separates curtains, which has a direction too (a middle parting), from crop fade and the quiff.
-  **Every verdict above used the spike's three frames from one clip; no set captured in the app
-  has been judged**, and Long curtains' result rests on one seed.
+
+  **Verified 2026-09-28 (spike doc §17), full size, barber test, including a set captured in the
+  app:**
+  - **Long curtains: VERIFIED consistent.** Three full-size judgements: spike frames at seed 0
+    and at seed 1 (the reporter's earlier best for that wording), and the app capture at seed 0.
+    The only v1 style that keeps §3's promise.
+  - **Crop fade: not consistent on either input.** On the app capture the ¾ views agree and the
+    front has an upside-down V spiking up in the middle, the same artefact as the quiff's seed 2
+    on `front.png`: a pattern on front angles across two styles.
+  - **Textured quiff: consistent on the app capture, inconsistent on the spike frames**, and on
+    the app capture it does not look like the spike's quiffs (much more gelled and spiked up).
+
+  **FINDING (2026-09-28): the input photo changes the result, and it was never tested.** The
+  quiff at the same wording and the same seed 4 gave a different result on the reporter's app
+  capture than on the spike's frame; the pipeline is deterministic for a fixed input (spike doc
+  §14), so the photo is what changed. Consequences: **every wording verdict so far was made on
+  one input photo and may not transfer**, and **the crop-centre decision** (accepted 2026-09-26,
+  "revisit only if the output looks wrong") **qualifies for revisiting**. Nothing is changed yet.
 - **PARKED (2026-09-26): out of scope for v1, revisit only if this is ever hosted.** v1 is
   local-only, for the developer (§6). The item as it stood, kept: Privacy: Studio sends face images
   off-device. Consent flow and retention policy required

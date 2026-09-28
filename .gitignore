@@ -31,6 +31,7 @@ dist-ssr/
 coverage/
 .vite/
 __pycache__/
+.venv*/
 *.local
 
 # Self-signed dev certificates

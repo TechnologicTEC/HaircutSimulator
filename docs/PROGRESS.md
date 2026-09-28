@@ -15,9 +15,11 @@ developer's token (piece 1), and `server/` runs FLUX.2-klein-4B as the private S
 `Delta247/haircut-studio` (piece 2). **The Studio UI is built and has been run against the real
 Space by the reporter**, with the three-angle set flow and a seed per style. Styles offered:
 crop fade, Long curtains, textured quiff (buzz dropped, ADR 0007). **Studio's promise of one
-haircut from three sides is reopened (SPEC §8, 2026-09-28)**: at full size only Long curtains
-holds, on one seed and the spike's frames. **Next is verifying what exists, not new styles**
-("What is next"). Privacy, consent and hosting work is parked (`docs/studio-privacy-decisions.md`);
+haircut from three sides is reopened (SPEC §8, 2026-09-28)**: **Long curtains is verified**
+(two seeds, spike frames and an app capture); crop fade fails; the quiff fails on the spike
+frames and holds on an app capture, looking different. **Finding: the input photo changes the
+result**, so every wording verdict so far (one photo each) may not transfer, and the crop-centre
+decision qualifies for revisiting. **Waiting on the reporter; no new styles** ("What is next"). Privacy, consent and hosting work is parked (`docs/studio-privacy-decisions.md`);
 measurements are in `docs/spikes/studio-generation.md`. Everything in this project is decided by measurement, and the measurement
 being wrong has been the most expensive failure mode by a wide margin — hence the traps
 section below.
@@ -232,7 +234,10 @@ section below.
 >    **108 px (left ¾) and 157 px (right ¾) of 1024** off the spike's head centre on a turned head,
 >    **−2 / +28 px** facing the camera: a ¾ capture is framed up to ~15% off the judged inputs.
 >    The spike's centre was placed by eye, so correcting to it would match a guess with code.
->    **Revisit only if the output looks wrong.**
+>    **Revisit only if the output looks wrong.** **That condition is now met (2026-09-28):** the
+>    same wording and seed gave a different quiff on an app capture than on the spike's frame
+>    ("What is next", FINDING). Framing is one thing the new input changed, not shown to be the
+>    cause. Not revisited yet.
 > - The sign was measured, not chosen: MediaPipe's raw angle is negative on the left ¾, as
 >   insightface's is (`YAW_SIGN` = +1).
 > - On `dark-blonde` (the developer's clip) the guidance found a face in 19 of 20 samples over 2 s,
@@ -805,7 +810,7 @@ pipeline → recoloured canvas, at 30fps (the camera's ceiling) on a 33.3ms budg
 | View handedness | Done | "Mirrored" (default) / "As others see you". One flag for both screen passes; display only (D12) |
 | Stop / restart | Done | A restart reopens unselected and mirrored, and the picture agrees: the loop's target is reset too. `drawnTargetId` reports what was actually drawn |
 | Camera resolution | Done | 1920×1080; inference does not scale with it, +1.6ms for 6.75× the pixels |
-| Studio mode | **LOCAL-ONLY (own token); proxy (piece 1), Studio Space (piece 2) and the UI (pieces 3-7) built and run against the real Space; three-angle consistency REOPENED** | Tabs, capture with yaw guidance, the three-angle set flow, review/retake, style after capture, one Generate press per angle, results beside inputs with download, a seed per style (`src/studio/`); `npm run test:studio` 11 passed against a mock. First real call through the proxy: 7.6 s end to end, charged 6 s. Three angles: at full size only Long curtains holds (seed 0, spike frames); crop fade does not; the quiff does not on contact sheets (SPEC §8). Measurements in `docs/spikes/studio-generation.md`; parked privacy decisions and draft copy in `docs/studio-privacy-decisions.md` (decision 1 live) |
+| Studio mode | **LOCAL-ONLY (own token); proxy (piece 1), Studio Space (piece 2) and the UI (pieces 3-7) built and run against the real Space; three-angle consistency REOPENED** | Tabs, capture with yaw guidance, the three-angle set flow, review/retake, style after capture, one Generate press per angle, results beside inputs with download, a seed per style (`src/studio/`); `npm run test:studio` 11 passed against a mock. First real call through the proxy: 7.6 s end to end, charged 6 s. Three angles (full size, barber test): Long curtains verified (seeds 0 and 1, spike frames and an app capture); crop fade does not hold on either input; the quiff fails on the spike frames and holds on an app capture with a different look. The input photo changes the result (SPEC §8). Measurements in `docs/spikes/studio-generation.md`; parked privacy decisions and draft copy in `docs/studio-privacy-decisions.md` (decision 1 live) |
 
 **Judged by eye on a real head**, which is the only way most of this can be assessed: 1080p is
 visibly sharper. **The flat colour blocks are accepted, not gone.** They came back on the four
@@ -1255,17 +1260,40 @@ approved before anything runs:**
    only the seed changes): **3 generations, 9-30 s.** No existing image can stand in: section 10's
    other seeds are on `front.png`, which is exactly the mismatch the quiff rows had.
 
-**Both RAN (2026-09-28); both AWAITING THE REPORTER'S JUDGEMENT** (spike doc section 17):
+**Both RAN and JUDGED (2026-09-28, full size, barber test; spike doc section 17):**
 1. **App set: generated by the reporter, all three styles from one captured set, 9 generations,
    31 s** (284 → 253 s). Full-size images, one per angle: `generated/fullsize-app-{1-front,
    2-left,3-right}.png`. **The app downloads results only, not the captured frames**, so there is
    no input tile and no id(same); length only. The downloads (`studio-*-seed*.png`) are gitignored
-   wherever they land; copies in `generated/app-set-2026-09-28/`.
-2. **Long curtains seed 1: 3 of 3, 12 s charged (6, 3, 3; 253 → 241 s).** Seed 1 is **arbitrary,
-   not a preferred seed**: section 10's six-seed judgement was "all six are curtains", no best.
-   id(same) 0.72 / **0.58** / 0.66 (seed 0: 0.72 / 0.71 / 0.66; the seed 0 control reproduced
-   section 11 exactly). Full size, input then seed 0 then seed 1: `generated/fullsize-curtains-
-   seeds-{1-front-motionclip,2-left34,3-right34}.png`.
+   wherever they land; copies in `generated/app-set-2026-09-28/`. **Judged:**
+   - **Crop fade: not consistent.** ¾ views the same haircut; the front has **an upside-down V
+     spiking up in the middle**, the same artefact as the quiff's seed 2: **a pattern on front
+     angles across two styles.**
+   - **Long curtains: consistent** again.
+   - **Textured quiff: consistent across the angles, but much more gelled and spiked up** than
+     the spike's quiffs.
+2. **Long curtains seed 1: 3 of 3, 12 s charged (6, 3, 3; 253 → 241 s).** Seed 1 is **the
+   reporter's earlier best for the original curtains wording** (section 10, 19 September:
+   "original: seed 1 best"). *(Corrected: `89859e0` first recorded it as arbitrary.)* id(same)
+   0.72 / **0.58** / 0.66 (seed 0: 0.72 / 0.71 / 0.66; the seed 0 control reproduced section 11
+   exactly). Full size, input then seed 0 then seed 1: `generated/fullsize-curtains-seeds-
+   {1-front-motionclip,2-left34,3-right34}.png`. **Judged: holds across the angles on seed 1 as
+   well.**
+
+**Long curtains is VERIFIED consistent**: three full-size judgements (spike frames at seeds 0 and
+1, an app capture at seed 0) plus the 24 September contact sheet. The only v1 style that is.
+
+**FINDING: the input photo changes the result, and it was never tested.** The quiff at the same
+wording (Q1s) and the same seed (4) came out differently on the reporter's app capture than on
+the spike's frame; the pipeline is deterministic for a fixed input, so the photo is what
+changed. Consequences (reporter): **every wording verdict so far was made on one input photo
+(`front.png`) and may not transfer**, and **the crop-centre decision ("revisit only if the output
+looks wrong", handoff) now qualifies for revisiting.** **Nothing changed or generated on it yet
+(reporter: wait).**
+
+**Metrics environment now permanent:** `tools/studio-spike/requirements-metrics.txt` (pinned
+freeze, Python 3.11.9, model hashes, and the control values a new environment must reproduce).
+The venv it was taken from sat in a temporary scratchpad.
 - Quota: **241 s left at 13:29 NZST on 2026-09-28**; the day resets about 12:27 NZST on
   2026-09-29 (24 h after its first GPU call). Admission needs 30 s left per call.
 

@@ -66,6 +66,15 @@ Seed versus style is not settled, and the three-angle judgement for every style 
 Long curtains at seed 0 does not hold here". At full size crop fade does not hold, and buzz was
 only ever judged on a contact sheet.*
 
+## On a capture from the app, the pin gives a different quiff (2026-09-28)
+
+The reporter's own three-angle set, captured in the app, at Q1s and seed 4: **consistent across
+the three angles, but not the quiff that was judged**: much more gelled and spiked up than the
+spike's quiffs. Same wording, same seed; only the input photo changed. This is the first cost
+listed above ("the pinned seed does not give the judged image, only the judged seed"), now
+observed. The pin was chosen on one photo, and what it selects on another is not known in
+advance. Nothing is changed yet (spike doc section 17, SPEC §8).
+
 ## What the forehead says
 
 All six Q1s seeds sit at or below the developer's real forehead range (0.512-0.550 against
