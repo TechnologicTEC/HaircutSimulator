@@ -11,6 +11,8 @@ tests/fixtures/camera/*
 !tests/fixtures/camera/fixtures.md
 captures/
 generated/
+# The app's Studio downloads (studio-<angle>-<style>-seed<n>.png), wherever they land.
+studio-*-seed*.png
 *.y4m
 *.webm
 *.mp4

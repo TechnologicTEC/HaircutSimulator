@@ -1879,6 +1879,64 @@ judgement.
 SPEC §8 was marked resolved in `c22b9bf` (2026-09-24 22:29 +1200). **24 September, as the docs
 say**; nothing on the 25th.
 
+## 17. Verification of the shipped styles (2026-09-28)
+
+Not new styles: the reporter's order (PROGRESS, "What is next") is to verify what the app offers.
+Judged by the barber test (section 16): would a barber say the three photos show the same
+haircut, at full size, one angle at a time.
+
+### A three-angle set captured in the app (reporter, 2026-09-28)
+
+The reporter captured front, left ¾ and right ¾ in the app and generated all three styles at the
+app's seeds (crop fade 0, Long curtains 0, quiff 4): **9 generations, 31 s** (284 s left after
+12:27, 253 s at 13:28 before anything else ran; the app was the only spend in between, so this
+is the app set's charge, read across two readings rather than per call). The downloads are
+`studio-<angle>-<style>-seed<n>.png`; copies in `generated/app-set-2026-09-28/`, and a
+`.gitignore` rule keeps the originals out of git wherever they land.
+
+- **The app downloads the result only, not the captured frame**, so these images have no input
+  tile and no id(same). Length only (lowest hair; not comparable across angles):
+
+| | front | left ¾ | right ¾ |
+|---|---|---|---|
+| crop fade, seed 0 | 0.09 | 0.55 | 0.52 |
+| Long curtains, seed 0 | 1.11 | 0.99 | 0.90 |
+| textured quiff, seed 4 | 0.09 | 0.66 | 0.61 |
+
+- Framing is the app's own crop (centred on the landmark mean), not the spike's by-eye centre.
+
+**Images (local only):** `generated/fullsize-app-{1-front,2-left,3-right}.png` (`sheet.py
+fullsize-app`): one file per angle, the three styles at 1024 px, lossless, each labelled with
+style, seed and length. **Awaiting the reporter's judgement.**
+
+### Long curtains on a second seed (run 2026-09-28, 13:28-13:29 NZST): 3 of 3, 12 s
+
+`run.py studio` on section 11's three frames (`front-motionclip`, `left34`, `right34`), seed 1,
+the app's Long curtains prompt, Studio Space. **Seed 1 is an arbitrary second seed, not a
+preferred one**: the six-seed judgement of this wording (section 10) was "all six are curtains"
+with no best picked. Identity `user` each time; every quota read refused and free. **Charged 6, 3,
+3 s = 12 s** (253 → 241 s). End to end 12.1, 8.6, 8.8 s.
+
+Seed 0 is section 11's images from the spike Space; the two Spaces give bit-identical images for
+the same input, prompt and seed (section 14), so only the seed differs between the rows.
+
+| | front | left ¾ | right ¾ |
+|---|---|---|---|
+| seed 0: length / id(same) | 1.10 / 0.72 | 1.07 / 0.71 | 1.13 / 0.66 |
+| **seed 1: length / id(same)** | **1.29 / 0.72** | **1.22 / 0.58** | **1.17 / 0.66** |
+| real same-angle bar (section 11) | cross-clip front 0.81 | other clip 0.69-0.70 | 0.74-0.76 other clip / 0.87-0.90 same clip |
+
+- **Control:** the seed 0 values, re-measured in the same run, reproduce section 11 exactly.
+  Metrics environment: insightface 2.0, mediapipe 1.0.1, opencv 5.0 (as section 14).
+- Seed 1's left ¾ id(same) 0.58 is below that angle's other-clip bar; seed 0's 0.71 was at it.
+  Identity says nothing about consistency across angles; that is for the eye.
+- Seed 1's front length, 1.29, is longer than any of section 10's six seeds (1.04-1.16), but those
+  were on `front.png`, a different photo, so the two are not comparable.
+
+**Images (local only):** `generated/fullsize-curtains-seeds-{1-front-motionclip,2-left34,3-right34}.png`
+(`sheet.py fullsize-curtains-seeds`): one file per angle, input then seed 0 then seed 1 at 1024 px,
+lossless, labelled with length and id(same). **Awaiting the reporter's judgement.**
+
 ## Not done
 
 Held until the developer asks: the failure-mode inputs (profiles, the 480p shorter cut, simulated

@@ -15,6 +15,8 @@ in the first column of every row. A seed a row does not have is left as an empty
     python tools/studio-spike/sheet.py pinned quiff-q1s 4 "textured quiff Q1s"
     python tools/studio-spike/sheet.py consistency
     python tools/studio-spike/sheet.py fullsize
+    python tools/studio-spike/sheet.py fullsize-curtains-seeds
+    python tools/studio-spike/sheet.py fullsize-app
 """
 
 import pathlib
@@ -312,6 +314,63 @@ def build_fullsize(styles, space_dir="haircut-spike-klein", seed=0):
         print(out)
 
 
+def save_fullsize(cells, out, band=70, gap=16):
+    """cells: (image path, top label, bottom label). Every image at its full 1024 px, lossless."""
+    f_big, f_lab = font(30, True), font(24)
+    W = len(cells) * 1024 + (len(cells) - 1) * gap
+    sheet = Image.new("RGB", (W, band + 1024), "white")
+    d = ImageDraw.Draw(sheet)
+    for c, (path, top, bottom) in enumerate(cells):
+        x = c * (1024 + gap)
+        d.text((x + 6, 4), top, fill="black", font=f_big)
+        d.text((x + 6, 40), bottom, fill="black", font=f_lab)
+        sheet.paste(Image.open(path).convert("RGB"), (x, band))
+    sheet.save(out)
+    print(out)
+
+
+def build_fullsize_curtains_seeds():
+    """Long curtains, seed 0 against seed 1, one file per angle, full size: input, seed 0, seed 1.
+
+    Seed 0 is section 11's set (spike Space); seed 1 ran on the Studio Space (2026-09-28). The two
+    Spaces give bit-identical images for the same inputs (section 14), so only the seed differs.
+    Seed 1 is an arbitrary second seed, not a preferred one.
+    """
+    import identity, hair_length
+    runs = [("haircut-spike-klein", 0), ("haircut-studio", 1)]
+    for i, (ang, ang_label) in enumerate(
+            [("front-motionclip", "FRONT"), ("left34", "LEFT 3/4"), ("right34", "RIGHT 3/4")], 1):
+        inp = HERE / "captures" / f"{ang}.png"
+        cells = [(inp, f"{ang_label}  -  INPUT (your photo)", f"length {hair_length.measure(inp)['drop']}")]
+        for space_dir, seed in runs:
+            path = GEN / space_dir / f"{ang}__curtains__s{seed}.png"
+            idn = identity.cos(identity.embed_path(inp)[0], identity.embed_path(path)[0])
+            cells.append((path, f"{ang_label}  -  Long curtains, seed {seed}",
+                          f"length {hair_length.measure(path)['drop']}   id(same) {idn}"))
+        save_fullsize(cells, GEN / f"fullsize-curtains-seeds-{i}-{ang}.png")
+
+
+APP_SET = GEN / "app-set-2026-09-28"
+
+
+def build_fullsize_app_set():
+    """The reporter's own three-angle set, captured and generated in the app (2026-09-28).
+
+    One file per angle, full size: crop fade (seed 0), Long curtains (seed 0), quiff (seed 4), the
+    app's seeds. The app downloads only the result, so there is no input tile and no id(same);
+    length only (not comparable across angles).
+    """
+    import hair_length
+    styles = [("cropfade", 0, "crop fade"), ("curtains", 0, "Long curtains"), ("quiff", 4, "textured quiff")]
+    for i, (ang, ang_label) in enumerate([("front", "FRONT"), ("left", "LEFT 3/4"), ("right", "RIGHT 3/4")], 1):
+        cells = []
+        for style, seed, label in styles:
+            path = APP_SET / f"studio-{ang}-{style}-seed{seed}.png"
+            cells.append((path, f"APP  {ang_label}  -  {label}, seed {seed}",
+                          f"length {hair_length.measure(path)['drop']}   (no input: the app downloads the result only)"))
+        save_fullsize(cells, GEN / f"fullsize-app-{i}-{ang}.png")
+
+
 def font(size, bold=False):
     for name in (("arialbd.ttf" if bold else "arial.ttf"), "DejaVuSans.ttf"):
         try:
@@ -391,6 +450,10 @@ if __name__ == "__main__":
         build_angles()
     elif sys.argv[1] == "fullsize":  # crop fade and Long curtains, seed 0, one file per angle
         build_fullsize([("cropfade", "crop fade"), ("curtains", "Long curtains")])
+    elif sys.argv[1] == "fullsize-curtains-seeds":  # Long curtains seed 0 vs seed 1, one file per angle
+        build_fullsize_curtains_seeds()
+    elif sys.argv[1] == "fullsize-app":  # the app-captured set, 2026-09-28, one file per angle
+        build_fullsize_app_set()
     elif sys.argv[1] == "consistency":
         build_consistency()
     elif sys.argv[1] == "pinned":  # sheet.py pinned <style> <seed> <label>
