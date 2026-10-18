@@ -2023,6 +2023,28 @@ A**, and section 17 found the input photo changes the result. Prompts: `run.py` 
 **Images (local only):** `generated/suggestions/` (`sheet.py suggestions`): `00-overview-sheet.jpg`,
 input first and every tile labelled, and `01-…` to `12-…` at full 1024 px.
 
+### The model's own pick: one open prompt, eight seeds (run 2026-10-18)
+
+At the reporter's request, klein chose the style itself: "Give him a completely new, stylish
+haircut that suits his face, a style very different from his current hair." + the keep-everything
+suffix (`run.py` `STYLES["sug-open"]`), no style named, `front.png`, seeds 0-7. **8 of 8 ran.
+Charged 7, 3, 3, 7, 6, 3, 3, 3 s = 35 s** (244 → 209 s). End to end 12.0-22.9 s.
+
+| Seed | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| Length | 0.11 | 0.13 | 0.09 | 0.09 | 0.13 | 0.09 | 0.16 | 0.09 |
+| Identity vs input | 0.834 | 0.840 | 0.749 | 0.838 | 0.846 | 0.853 | 0.846 | 0.826 |
+
+**Claude's reading, not the reporter's judgement: klein suggests one haircut.** All eight are
+variations on short faded sides with a dark, textured top swept up into spikes; the seed changes
+the details, not the style. Asked to choose, it reaches for height on top, the tendency already
+seen on buzz and the quiff (sections 14, 16), and darkens the hair. So an open prompt does not
+give a range of suggestions from this model; variety has to be named in the prompt.
+
+**Images (local only):** `generated/suggestions/open/` (`sheet.py suggestions-open`):
+`00-open-sheet.jpg`, input first and every tile labelled with seed, length and identity, and
+`open-seed0.png` to `open-seed7.png` at full size.
+
 ## Not done
 
 Held until the developer asks: the failure-mode inputs (profiles, the 480p shorter cut, simulated

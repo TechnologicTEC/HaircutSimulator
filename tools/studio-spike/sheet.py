@@ -18,6 +18,7 @@ in the first column of every row. A seed a row does not have is left as an empty
     python tools/studio-spike/sheet.py fullsize-curtains-seeds
     python tools/studio-spike/sheet.py fullsize-app
     python tools/studio-spike/sheet.py suggestions
+    python tools/studio-spike/sheet.py suggestions-open
 """
 
 import pathlib
@@ -401,14 +402,51 @@ def build_suggestions(cols=4):
         else:
             path, bottom = None, "not run"
         cells.append((path, f"{n}. {label}, seed 0", bottom))
+    grid(cells, "Suggested styles on your front photo, seed 0, Studio Space (2026-10-18).  "
+                "Length: 0 = eye level, 1.0 = chin.", out_dir / "00-overview-sheet.jpg", cols)
+
+
+def build_open_suggestions(seeds=range(8), cols=3):
+    """The model's own picks (2026-10-18): one open prompt naming no style ("sug-open"), seeds 0-7
+    on the front photo. Input first; each tile labelled with its seed, length and identity. Copies
+    each full-size result to generated/suggestions/open/."""
+    import shutil
+    out_dir = GEN / "suggestions" / "open"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    ref = HERE / "captures" / "front.png"
+    e_ref = identity.embed_path(ref)[0]
+    cells = [(ref, "INPUT (your photo)", f"length {hair_length.measure(ref)['drop']}")]
+    for s in seeds:
+        path = GEN / "haircut-studio" / f"front__sug-open__s{s}.png"
+        shutil.copy(path, out_dir / f"open-seed{s}.png")
+        cells.append((path, f"the model's pick, seed {s}",
+                      f"length {hair_length.measure(path)['drop']}   "
+                      f"identity {identity.cos(e_ref, identity.embed_path(path)[0])}"))
+    grid(cells, "The model's own picks: \"a completely new, stylish haircut that suits his face, very "
+                "different from his current hair\", one prompt, seeds 0-7 (2026-10-18).",
+         out_dir / "00-open-sheet.jpg", cols)
+
+
+def grid(cells, title, out, cols):
+    """cells: (image path or None, label above, label below); input first, one tile per cell."""
     rows = -(-len(cells) // cols)
     cell_h = HEAD + TILE + FOOT
-    title_h = 44
-    sheet = Image.new("RGB", (cols * (TILE + PAD) + PAD, title_h + rows * (cell_h + PAD) + PAD), "white")
-    d = ImageDraw.Draw(sheet)
+    W = cols * (TILE + PAD) + PAD
     f_title, f_lab = font(22, True), font(18)
-    d.text((PAD, 10), "Suggested styles on your front photo, seed 0, Studio Space (2026-10-18).  "
-                      "Length: 0 = eye level, 1.0 = chin.", fill="black", font=f_title)
+    # Wrap the title to the sheet's width so a long prompt is printed whole, not clipped.
+    probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    lines, cur = [], ""
+    for w in title.split():
+        if probe.textlength((cur + " " + w).strip(), font=f_title) > W - 2 * PAD:
+            lines.append(cur); cur = w
+        else:
+            cur = (cur + " " + w).strip()
+    lines.append(cur)
+    title_h = 14 + 28 * len(lines)
+    sheet = Image.new("RGB", (W, title_h + rows * (cell_h + PAD) + PAD), "white")
+    d = ImageDraw.Draw(sheet)
+    for k, line in enumerate(lines):
+        d.text((PAD, 8 + 28 * k), line, fill="black", font=f_title)
     for i, (path, top, bottom) in enumerate(cells):
         x = PAD + (i % cols) * (TILE + PAD)
         y = title_h + (i // cols) * (cell_h + PAD)
@@ -418,7 +456,6 @@ def build_suggestions(cols=4):
         else:
             d.rectangle((x, y + HEAD, x + TILE, y + HEAD + TILE), outline="#bbbbbb", fill="#f2f2f2")
         d.text((x, y + HEAD + TILE + 5), bottom, fill="black", font=f_lab)
-    out = out_dir / "00-overview-sheet.jpg"
     sheet.save(out, quality=92)
     print(out)
 
@@ -508,6 +545,8 @@ if __name__ == "__main__":
         build_fullsize_app_set()
     elif sys.argv[1] == "suggestions":  # the 2026-10-18 suggested styles, front photo, seed 0
         build_suggestions()
+    elif sys.argv[1] == "suggestions-open":  # the model's own picks, one open prompt, seeds 0-7
+        build_open_suggestions()
     elif sys.argv[1] == "consistency":
         build_consistency()
     elif sys.argv[1] == "pinned":  # sheet.py pinned <style> <seed> <label>

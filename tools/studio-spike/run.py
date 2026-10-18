@@ -100,6 +100,10 @@ STYLES = {
     "sug-pompadour": ("Give him a pompadour: the hair on top brushed up and back into a rounded volume"
                       " at the front, short tapered sides." + KEEP),
     "sug-man-bun": ("Give him long hair pulled back and tied in a bun at the back of his head." + KEEP),
+    # The model's own pick (reporter, 2026-10-18): no style named, so klein chooses; each seed is a
+    # separate choice. No negations ("not curtains"), which this project's wordings avoid.
+    "sug-open": ("Give him a completely new, stylish haircut that suits his face, a style very"
+                 " different from his current hair." + KEEP),
 }
 
 PLANS = {
