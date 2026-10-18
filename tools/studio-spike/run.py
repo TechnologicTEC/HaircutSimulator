@@ -74,6 +74,32 @@ STYLES = {
                             " short back and sides with the ears showing." + KEEP),
     "curtains-cm": ("Give him curtain hair parted in the middle, about 10 centimetres long on top and"
                     " 3 centimetres on the sides." + KEEP),
+    # Suggestions for the reporter to look at (2026-10-18): styles Claude picked from his front photo
+    # (light brown, straight, medium-short with a side-swept fringe; oval face), across lengths.
+    # Exploratory, one seed each on one photo: not judged as v1 styles, not level A.
+    "sug-side-part": ("Give him a classic short side part: hair combed neatly to one side with a clear"
+                      " parting, tapered short at the sides." + KEEP),
+    "sug-slick-back": ("Give him a slicked-back haircut: the hair on top combed straight back off his"
+                       " forehead with a light shine, short neat sides." + KEEP),
+    "sug-messy-medium": ("Give him messy medium-length hair: tousled, textured and loose, covering the"
+                         " tops of his ears." + KEEP),
+    "sug-ivy-league": ("Give him an Ivy League haircut: a longer crew cut with the top swept lightly to"
+                       " the side and short tapered sides." + KEEP),
+    "sug-caesar": ("Give him a Caesar cut: short all over, with a short straight fringe brushed forward"
+                   " onto his forehead." + KEEP),
+    "sug-flow": ("Give him mid-length flow hair: swept back from his forehead, tucked behind his ears"
+                 " and reaching his collar." + KEEP),
+    "sug-shoulder-layers": ("Give him shoulder-length layered hair, straight with soft layers, parted"
+                            " slightly to the side." + KEEP),
+    "sug-mullet": ("Give him a modern textured mullet: short textured top and sides, longer at the back"
+                   " reaching his neck." + KEEP),
+    "sug-undercut": ("Give him an undercut: very short sides, and a long top swept over to one side."
+                     + KEEP),
+    "sug-curly-fringe": ("Give him a curly fringe: loose permed curls on top falling onto his forehead,"
+                         " with a low taper at the sides." + KEEP),
+    "sug-pompadour": ("Give him a pompadour: the hair on top brushed up and back into a rounded volume"
+                      " at the front, short tapered sides." + KEEP),
+    "sug-man-bun": ("Give him long hair pulled back and tied in a bun at the back of his head." + KEEP),
 }
 
 PLANS = {

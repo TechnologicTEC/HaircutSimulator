@@ -1293,9 +1293,16 @@ looks wrong", handoff) now qualifies for revisiting.** **Nothing changed or gene
 
 **Metrics environment now permanent:** `tools/studio-spike/requirements-metrics.txt` (pinned
 freeze, Python 3.11.9, model hashes, and the control values a new environment must reproduce).
-The venv it was taken from sat in a temporary scratchpad.
-- Quota: **241 s left at 13:29 NZST on 2026-09-28**; the day resets about 12:27 NZST on
-  2026-09-29 (24 h after its first GPU call). Admission needs 30 s left per call.
+The venv it was taken from sat in a temporary scratchpad, and by 2026-10-18 it was broken; it is
+rebuilt from the file as `tools/studio-spike/.venv-metrics` (gitignored), controls exact.
+
+**Aside (2026-10-18, reporter's request): twelve suggested styles** on the front photo, seed 0,
+12 of 12, **54 s** (spike doc section 18; images in `generated/suggestions/`). Exploratory, not
+v1 style work. The Space had been asleep; a restart reached RUNNING in 48.9 s.
+- Quota: **244 s left at 22:38 NZST on 2026-10-18**; the day resets about 22:32 NZST on
+  2026-10-19 (24 h after its first GPU call). Admission needs 30 s left per call.
+- **The verification work is paused, not finished**, at the reporter's say-so; it resumes from
+  the FINDING above, with nothing changed on it yet.
 
 **Done: the Studio UI's first run against the real Space, by the reporter** (one Generate press:
 about 3-10 s of the account's 300 s). The yaw targets and the crop centre are decided (handoff,

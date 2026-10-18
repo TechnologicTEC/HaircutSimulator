@@ -1990,6 +1990,39 @@ venv every figure since section 14 was measured in (Python 3.11.9, insightface 2
 1.0.1, opencv 5.0.0.93), with the model files' sha256 and the control values a new environment
 must reproduce. `run.py` runs on the system Python (gradio_client 2.7.1, huggingface_hub 1.21.0).
 
+## 18. Suggested styles for the reporter to look at (run 2026-10-18, 22:32-22:38 NZST)
+
+An aside from the verification work, at the reporter's request: Claude picked twelve styles across
+lengths from his front photo (light brown, straight, medium-short, side-swept fringe) and generated
+each once. **Exploratory: one seed (0), one photo (`front.png`); not judged as v1 styles, not level
+A**, and section 17 found the input photo changes the result. Prompts: `run.py` `STYLES["sug-*"]`.
+
+- **The Studio Space was SLEEPING** (idle since 2026-09-28). A restart reached RUNNING in **48.9 s**
+  (the restart range was 59-69 s); not woken by a request, given the 14-minute wake in section 8.
+- **12 of 12 ran. Charged 10, 6, 6, 4, 3, 3, 3, 3, 4, 6, 3, 3 s = 54 s** (298 → 244 s), plus about
+  2 s for the day's first quota read, granted (300 → 298). End to end 10.4-23.2 s.
+- **Metrics environment rebuilt from `requirements-metrics.txt`**: the scratchpad venv had lost its
+  `pyvenv.cfg`. The new `tools/studio-spike/.venv-metrics` (gitignored) reproduced every control
+  value exactly.
+
+| # | Style | Length | Identity vs input |
+|---|---|---|---|
+| 1 | short side part | 0.16 | 0.918 |
+| 2 | Ivy League | 0.11 | 0.901 |
+| 3 | Caesar cut | 0.10 | 0.913 |
+| 4 | slick back | 0.10 | 0.858 |
+| 5 | pompadour | 0.10 | 0.839 |
+| 6 | undercut, long top | 0.10 | 0.897 |
+| 7 | curly fringe, low taper | 0.23 | 0.775 |
+| 8 | messy medium | 0.91 | 0.796 |
+| 9 | modern mullet | 1.07 | 0.905 |
+| 10 | mid-length flow | 1.11 | 0.805 |
+| 11 | shoulder-length layers | 1.39 | 0.709 |
+| 12 | long hair, man bun | 1.00 | 0.831 |
+
+**Images (local only):** `generated/suggestions/` (`sheet.py suggestions`): `00-overview-sheet.jpg`,
+input first and every tile labelled, and `01-…` to `12-…` at full 1024 px.
+
 ## Not done
 
 Held until the developer asks: the failure-mode inputs (profiles, the 480p shorter cut, simulated
