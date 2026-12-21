@@ -1,6 +1,8 @@
 # Hairstyle try-on — architecture spec
 
-Status: draft 1, written after Spike 2 (hair mask feasibility).
+Status: **project stopped (2026-12-22)**, unfinished and not maintained. This is the final version
+of the spec, kept as a record; nothing still open in it is scheduled.
+First written as draft 1, after Spike 2 (hair mask feasibility), and amended since.
 Everything in "Findings" is measured. Everything in "Decisions" traces to a finding.
 
 ---

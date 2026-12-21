@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+**This project was stopped on 2026-12-22.** It is unfinished and not maintained. Do not pick up
+open items or start new work unless the developer explicitly asks. The rules below still apply
+to any change that is made.
+
 Virtual hairstyle try-on. Browser app, camera-based. Male styles, v1.
 
 **Start with `docs/PROGRESS.md`.** It is the entry point: what works, what is open, what is

@@ -1,5 +1,10 @@
 # Progress
 
+> **PROJECT STOPPED (2026-12-22).** The developer has stopped this project. It is unfinished and
+> not maintained, and nothing below is scheduled. The last development commit was on 2026-10-18.
+> This file is kept as the final record: "What is open" and "What is next" describe where things
+> stood, not work that is coming.
+
 Entry point for a reviewer, and the handoff into a new conversation. Updated in the same commit
 as any task that changes what works, what is open, or what is next — so `git log -1 --
 docs/PROGRESS.md` dates it, and a task whose commit did not touch this file has left it stale.
@@ -19,7 +24,7 @@ haircut from three sides is reopened (SPEC §8, 2026-09-28)**: **Long curtains i
 (two seeds, spike frames and an app capture); crop fade fails; the quiff fails on the spike
 frames and holds on an app capture, looking different. **Finding: the input photo changes the
 result**, so every wording verdict so far (one photo each) may not transfer, and the crop-centre
-decision qualifies for revisiting. **Waiting on the reporter; no new styles** ("What is next"). Privacy, consent and hosting work is parked (`docs/studio-privacy-decisions.md`);
+decision qualifies for revisiting. **No further work is planned** (stopped 2026-12-22). Privacy, consent and hosting work is parked (`docs/studio-privacy-decisions.md`);
 measurements are in `docs/spikes/studio-generation.md`. Everything in this project is decided by measurement, and the measurement
 being wrong has been the most expensive failure mode by a wide margin — hence the traps
 section below.
@@ -1170,6 +1175,9 @@ is kept because it records why two of them sit where they do.
 ---
 
 ## What is next
+
+**Nothing: the project was stopped on 2026-12-22.** The rest of this section is the plan as it
+stood then, kept as a record.
 
 **Nothing here is blocking.** The black blocks were accepted by eye. Decisions are in the
 handoff at the top.
